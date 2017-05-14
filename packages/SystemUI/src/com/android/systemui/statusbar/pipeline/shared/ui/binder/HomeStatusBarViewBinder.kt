@@ -29,6 +29,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.animation.Interpolators
 import com.android.systemui.android.batterybar.BatteryBarController
+import com.android.systemui.android.logo.LogoImage
 import com.android.systemui.clock.ClockModernization
 import com.android.systemui.display.dagger.PerDisplaySingleton
 import com.android.systemui.lifecycle.repeatWhenAttached
@@ -110,6 +111,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         legacyNotificationIcons?.hideInitially()
 
         val batteryBar: BatteryBarController = view.requireViewById(R.id.battery_bar)
+        val leftLogo: LogoImage = view.requireViewById(R.id.statusbar_logo)
 
         view.repeatWhenAttached {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -227,6 +229,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     viewModel.isNotificationIconContainerVisibleFlow.collect {
                         legacyNotificationIcons?.adjustVisibility(it)
                         batteryBar.adjustVisibility(it)
+                        leftLogo.adjustVisibility(it)
                     }
                 }
 
