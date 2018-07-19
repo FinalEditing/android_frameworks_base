@@ -676,10 +676,9 @@ final class WifiDisplayController implements DumpUtils.Dump {
         }
 
         if (handlePreExistingConnection(device)) {
-            Slog.i(TAG, "already handle the preexisting p2p connection status");
+            Slog.i(TAG, "Already handle the preexisting P2P connection status");
             return;
         }
-
         mDesiredDevice = device;
         mConnectionRetriesLeft = CONNECT_MAX_RETRIES;
         updateConnection();
@@ -1066,6 +1065,12 @@ final class WifiDisplayController implements DumpUtils.Dump {
                 disconnect();
             }
 
+            if (mDesiredDevice != null) {
+                Slog.i(TAG, "Reconnect new device: " + mDesiredDevice.deviceName);
+                updateConnection();
+                return;
+            }
+
             // After disconnection for a group, for some reason we have a tendency
             // to get a peer change notification with an empty list of peers.
             // Perform a fresh scan.
@@ -1192,7 +1197,7 @@ final class WifiDisplayController implements DumpUtils.Dump {
             Slog.e(TAG, "Invalid mWifiP2pManager");
             return false;
         }
-        Slog.i(TAG, "handle the preexisting p2p connection status");
+        if (DEBUG) Slog.i(TAG, "Handle the preexisting P2P connection status");
         mWifiP2pManager.requestGroupInfo(mWifiP2pChannel, new GroupInfoListener() {
             @Override
             public void onGroupInfoAvailable(WifiP2pGroup info) {
@@ -1200,17 +1205,20 @@ final class WifiDisplayController implements DumpUtils.Dump {
                     return;
                 }
                 if (contains(info, device)) {
-                    Slog.i(TAG, "already connected to the desired device: " + device.deviceName);
+                    if (DEBUG) Slog.i(TAG, "Already connected to the desired device: "
+                            + device.deviceName);
+                    updateConnection();
                     handleConnectionChanged(mNetworkInfo);
                 } else {
                     mWifiP2pManager.removeGroup(mWifiP2pChannel, new ActionListener() {
                         @Override
                         public void onSuccess() {
-                            Slog.i(TAG, "disconnect the old device");
+                            Slog.i(TAG, "Disconnect the old device");
                         }
+
                         @Override
                         public void onFailure(int reason) {
-                            Slog.i(TAG, "Failed to disconnect the old device: reason=" + reason);
+                            Slog.w(TAG, "Failed to disconnect the old device: reason=" + reason);
                         }
                     });
                 }
