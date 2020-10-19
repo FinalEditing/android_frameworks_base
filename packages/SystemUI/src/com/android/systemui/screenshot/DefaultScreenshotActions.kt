@@ -106,6 +106,15 @@ constructor(
             }
         }
 
+    fun quickDeleteButton() =
+        ActionButton(deleteAppearance) {
+            debugLog(LogConfig.DEBUG_ACTIONS) { "Delete tapped" }
+            screenshotLogger.log(ScreenshotEvent.SCREENSHOT_DELETE_TAPPED, request)
+            defer { result ->
+                actionExecutor.sendPendingIntent(actionIntentCreator.createDelete(result.uri))
+            }
+        }
+
     fun editButton() =
         ActionButton(editAppearance) {
             debugLog(LogConfig.DEBUG_ACTIONS) { "Edit tapped" }
