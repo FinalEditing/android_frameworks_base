@@ -7155,6 +7155,9 @@ public final class Settings {
         @android.annotation.Hide
         public static final String FP_ERROR_VIBRATE = "fp_error_vibrate";
 
+        @android.annotation.Hide
+        public static final String UDFPS_ANIM_STYLE = "udfps_anim_style";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
