@@ -98,6 +98,8 @@ constructor(
             actionsCallback.provideActionButton(actions.editButton())
             actionsCallback.provideActionButton(actions.quickDeleteButton())
         }
+
+        actionsCallback.provideActionButton(actions.lensButton())
     }
 
     override fun onScrollChipReady(onClick: ScrollClickCallback) {
