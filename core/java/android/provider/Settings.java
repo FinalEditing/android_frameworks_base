@@ -15262,6 +15262,17 @@ public final class Settings {
 
         @android.annotation.Hide
         public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
+        
+        /**
+         * Show lyric in status bar when playing music
+         * <ul>
+         *    <li> 0 = disabled </li>
+         *    <li> 1 = enabled </li>
+         * </ul>
+         */
+        @android.annotation.Hide
+        @Readable
+        public static final String STATUS_BAR_SHOW_LYRIC = "status_bar_show_lyric";
     }
 
     /**
