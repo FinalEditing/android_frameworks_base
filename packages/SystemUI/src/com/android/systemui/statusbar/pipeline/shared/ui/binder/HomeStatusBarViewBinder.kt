@@ -18,6 +18,12 @@ package com.android.systemui.statusbar.pipeline.shared.ui.binder
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
 import android.view.View
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -38,6 +44,8 @@ import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBar
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.utils.lifecycle.repeatOnLifecycle
 import javax.inject.Inject
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -63,6 +71,10 @@ interface HomeStatusBarViewBinder {
 
 @PerDisplaySingleton
 class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinder {
+    private data class Padding(
+        val start: Int, val top: Int, val end: Int, val bottom: Int,
+    )
+
     override fun bind(
         displayId: Int,
         view: View,
@@ -83,6 +95,10 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                 view.requireViewById<View>(R.id.notificationIcons)
             }
         val batteryView: View? = view.findViewById(R.id.battery_composable_view)
+
+        val leftPaddingInit = leftClock.capturePadding()
+        val centerPaddingInit = centerClock?.capturePadding()
+        val rightPaddingInit = rightClock?.capturePadding()
 
         // GONE because this shouldn't take space in the layout
         primaryChipView.hideInitially(state = View.GONE)
@@ -127,14 +143,40 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                 }
 
                 if (!ClockModernization.isEnabled) {
+                    val context = view.context
+                    val showClockChip = MutableStateFlow(context.readClockChipEnabled())
                     launch {
+                        val chipObserver =
+                            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                                override fun onChange(selfChange: Boolean) {
+                                    showClockChip.value = context.readClockChipEnabled()
+                                }
+                            }
+                        context.contentResolver.registerContentObserver(
+                            Settings.System.getUriFor(Settings.System.STATUSBAR_CLOCK_CHIP),
+                            false,
+                            chipObserver,
+                            UserHandle.USER_ALL,
+                        )
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            context.contentResolver.unregisterContentObserver(chipObserver)
+                        }
+                    }
+
+                    launch {
+                        var lastChipEnabled: Boolean? = null
+                        var lastActiveClock: Clock? = null
                         combine(
                                 viewModel.isClockVisible,
                                 viewModel.clockPosition,
                                 viewModel.hideStartSideContentForHeadsUp,
-                                ::Triple,
-                            )
-                            .collect { (visibilityModel, position, hideForHeadsUp) ->
+                                showClockChip,
+                            ) { visibilityModel, position, hideForHeadsUp, showChip ->
+                                ClockBindState(visibilityModel, position, hideForHeadsUp, showChip)
+                            }
+                            .collect { (visibilityModel, position, hideForHeadsUp, showChip) ->
                                 val activeClock =
                                     when (position) {
                                         ClockPosition.Start -> leftClock
@@ -151,6 +193,25 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                         visibilityModel
                                     }
                                 )
+
+                                // Only touch chip UI when needed
+                                if (
+                                    lastChipEnabled != showChip || lastActiveClock !== activeClock
+                                ) {
+                                    applyClockChip(
+                                        context = context,
+                                        enabled = showChip,
+                                        activeClock = activeClock,
+                                        clocks =
+                                            listOf(
+                                                leftClock to leftPaddingInit,
+                                                centerClock to centerPaddingInit,
+                                                rightClock to rightPaddingInit,
+                                            ),
+                                    )
+                                    lastChipEnabled = showChip
+                                    lastActiveClock = activeClock
+                                }
                             }
                     }
                 }
@@ -196,6 +257,48 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                 }
             }
         }
+    }
+
+    private data class ClockBindState(
+        val visibilityModel: VisibilityModel,
+        val position: ClockPosition,
+        val hideForHeadsUp: Boolean,
+        val showChip: Boolean,
+    )
+
+    private fun Context.readClockChipEnabled(): Boolean =
+        Settings.System.getIntForUser(
+            contentResolver,
+            Settings.System.STATUSBAR_CLOCK_CHIP,
+            0,
+            UserHandle.USER_CURRENT,
+        ) == 1
+
+    private fun View.capturePadding() = Padding(paddingStart, paddingTop, paddingEnd, paddingBottom)
+
+    private fun dpToPx(context: Context, dp: Int): Int {
+        return (dp * context.resources.displayMetrics.density).toInt()
+    }
+
+    private fun applyClockChip(
+        context: Context,
+        enabled: Boolean,
+        activeClock: Clock,
+        clocks: List<Pair<Clock?, Padding?>>,
+    ) {
+        // Always reset first so the previous active clock loses chip when position changes
+        clocks.forEach { (clock, padding) ->
+            if (clock == null || padding == null) return@forEach
+            clock.setBackgroundResource(0)
+            clock.setPaddingRelative(padding.start, padding.top, padding.end, padding.bottom)
+        }
+
+        if (!enabled) return
+
+        val hPad = dpToPx(context, 10)
+        val vPad = dpToPx(context, 2)
+        activeClock.setBackgroundResource(R.drawable.sb_date_bg)
+        activeClock.setPaddingRelative(hPad, vPad, hPad, vPad)
     }
 
     private fun SystemEventAnimationState.isAnimatingChip() =
