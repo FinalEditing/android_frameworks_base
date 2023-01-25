@@ -731,7 +731,7 @@ class ContextImpl extends Context {
                                 + UserHandle.myUserId() + ") is unlocked");
                     }
                 } else {
-                    if (!um.isUserUnlockingOrUnlocked(UserHandle.myUserId())) {
+                    if (!um.isUserUnlockingOrUnlocked(getUserId())) {
                         throw new IllegalStateException("SharedPreferences in "
                                 + "credential encrypted storage are not available until after "
                                 + "user (id:" + UserHandle.myUserId() + ") is unlocked");
