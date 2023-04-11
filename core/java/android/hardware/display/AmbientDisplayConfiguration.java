@@ -116,6 +116,12 @@ public class AmbientDisplayConfiguration {
                 && dozePickupSensorAvailable();
     }
 
+    @android.annotation.Hide
+    public boolean pickupGestureAmbient(int user) {
+        return boolSettingDefaultOff(Settings.Secure.DOZE_PICK_UP_GESTURE_AMBIENT, user)
+                && pickupGestureEnabled(user);
+    }
+
     @Hide
     public boolean dozePickupSensorAvailable() {
         return mContext.getResources().getBoolean(R.bool.config_dozePulsePickup);
@@ -148,6 +154,12 @@ public class AmbientDisplayConfiguration {
     @Hide
     public boolean doubleTapSensorAvailable() {
         return !TextUtils.isEmpty(doubleTapSensorType());
+    }
+
+    @android.annotation.Hide
+    public boolean tapGestureAmbient(int user) {
+        return boolSettingDefaultOff(Settings.Secure.DOZE_TAP_GESTURE_AMBIENT, user)
+                && tapGestureEnabled(user);
     }
 
     @Hide
