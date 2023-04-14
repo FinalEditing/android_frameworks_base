@@ -370,8 +370,12 @@ public class InternetDetailsContentController implements AccessPointController.A
             registerInternetTelephonyCallback(mTelephonyManager, mDefaultDataSubId);
             refreshHasActiveSubIdOnDdsInternal();
 
-            mConnectivityManager.registerDefaultNetworkCallback(
-                    connectivityCallback, mHandler);
+            try {
+                mConnectivityManager.registerDefaultNetworkCallback(
+                        connectivityCallback, mHandler);
+            } catch (Exception e) {
+                // Do nothing
+            }
             mConnectivityManager.registerBestMatchingNetworkCallback(
                     mSatelliteNetworkRequest, satelliteNetworkCallback, mHandler);
         });
