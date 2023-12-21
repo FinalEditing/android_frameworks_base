@@ -14054,6 +14054,22 @@ public final class Settings {
         @android.annotation.Hide
         public static final String DOZE_PICK_UP_GESTURE_VIBRATE = "doze_pick_up_gesture_vibrate";
 
+        /**
+         * Whether to turn off Private DNS {@link #PRIVATE_DNS_MODE}
+         * when a VPN is connected
+         * <p>
+         * Set to 1 for true and 0 for false. Default 0.
+         */
+        @android.annotation.Hide
+        public static final String VPN_ENFORCE_DNS = "vpn_enforce_dns";
+
+        /**
+         * A setting used to store the last mode of {@link #PRIVATE_DNS_MODE}
+         * used for {@link #VPN_ENFORCE_DNS}
+         * Not for backup!
+         */
+        @android.annotation.Hide
+        public static final String VPN_ENFORCE_DNS_STORE = "vpn_enforce_dns_store";
 
         /**
          * Secure settings which can be accessed by instant apps.
