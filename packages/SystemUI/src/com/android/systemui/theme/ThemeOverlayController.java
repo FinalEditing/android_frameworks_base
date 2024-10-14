@@ -203,6 +203,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
     // If the overlays being created carry the pure black dark mode values.
     private boolean mUseBlackTheme;
     protected int mCurrentUser;
+    private final RisingThemeController mThemeController;
 
     // Defers changing themes until Setup Wizard is done.
     private boolean mDeferredThemeEvaluation;
@@ -543,6 +544,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
                 .isFinishedInStateWhereWithScene(KeyguardState.Companion::deviceIsAsleepInState);
 
         mIsKeyguardOnAsleepState = mJavaAdapter.stateInApp(isFinishedInAsleepStateFlow, false);
+        mThemeController = new RisingThemeController(mContext, mBgHandler);
     }
 
     @Override
@@ -570,6 +572,7 @@ public class ThemeOverlayController implements CoreStartable, Dumpable {
         filter.addAction(Intent.ACTION_PROFILE_ADDED);
         filter.addAction(Intent.ACTION_WALLPAPER_CHANGED);
         filter.addAction(Intent.ACTION_USER_UNLOCKED);
+        mThemeController.observeSettings(() -> reevaluateSystemTheme(true));
         mBroadcastDispatcher.registerReceiver(mBroadcastReceiver, filter, mMainExecutor,
                 UserHandle.ALL);
         mSecureSettings.registerContentObserverForUserSync(
