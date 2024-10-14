@@ -1200,4 +1200,9 @@
     <dimen name="app_lock_spacing_l">24dp</dimen>
     <dimen name="app_lock_spacing_xl">32dp</dimen>
     <dimen name="app_lock_top_margin">24sp</dimen>
+
+    <!-- Custom clocks -->
+    <dimen name="presentation_clock_text_size">50dp</dimen>
+    <dimen name="large_clock_text_size">150dp</dimen>
+    <dimen name="small_clock_text_size">86dp</dimen>
 </resources>
