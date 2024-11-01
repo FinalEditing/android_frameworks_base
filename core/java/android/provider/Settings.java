@@ -7191,6 +7191,15 @@ public final class Settings {
         @android.annotation.Hide
         public static final String MEDIA_WAVEFORM_SEEKBAR = "media_waveform_seekbar";
 
+        @android.annotation.Hide
+        public static final String STATUSBAR_EXTRA_PADDING_START = "statusbar_extra_padding_start";
+
+        @android.annotation.Hide
+        public static final String STATUSBAR_EXTRA_PADDING_TOP = "statusbar_extra_padding_top";
+
+        @android.annotation.Hide
+        public static final String STATUSBAR_EXTRA_PADDING_END = "statusbar_extra_padding_end";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
