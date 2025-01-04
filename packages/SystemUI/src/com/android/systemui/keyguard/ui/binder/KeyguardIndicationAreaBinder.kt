@@ -60,7 +60,6 @@ object KeyguardIndicationAreaBinder {
             previous?.let { indicationController.indicationArea = it }
             indicationController.dispose()
         }
-        indicationController.setIndicationAreaTop(view)
 
         val indicationText: TextView = view.requireViewById(R.id.keyguard_indication_text)
         val indicationTextBottom: TextView =
