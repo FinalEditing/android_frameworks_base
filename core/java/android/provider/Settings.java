@@ -13864,6 +13864,21 @@ public final class Settings {
         public static final String ENABLE_LOCKSCREEN_QUICK_SETTINGS = "enable_lockscreen_quick_settings";
 
         /**
+         * Pulse lockscreen music visualizer
+         */
+        @android.annotation.Hide
+        public static final String LOCKSCREEN_PULSE_ENABLED = "lockscreen_pulse_enabled";
+
+        @android.annotation.Hide
+        public static final String PULSE_BAR_COUNT = "pulse_bar_count";
+
+        @android.annotation.Hide
+        public static final String PULSE_ROUNDED_BARS = "pulse_rounded_bars";
+
+        @android.annotation.Hide
+        public static final String PULSE_COLOR = "pulse_color";
+
+        /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
          *
