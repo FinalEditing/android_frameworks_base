@@ -5982,7 +5982,8 @@ public final class Settings {
          * @see #DEFAULT_RINGTONE2_URI
          *
          */
-        /** @hide */
+        @android.annotation.Hide
+        @Readable
         public static final String RINGTONE2 = "ringtone2";
 
         /**
