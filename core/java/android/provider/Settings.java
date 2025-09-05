@@ -15253,6 +15253,7 @@ public final class Settings {
          * no optimization mode is applied.
          */
         @Hide
+        @Readable
         public static final String CHARGE_OPTIMIZATION_MODE = "charge_optimization_mode";
 
         /**
