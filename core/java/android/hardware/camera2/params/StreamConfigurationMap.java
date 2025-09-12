@@ -1373,6 +1373,7 @@ public final class StreamConfigurationMap {
      *
      * @throws IllegalArgumentException if the format was not user-defined
      */
+    @android.annotation.Hide
     static int checkArgumentFormat(int format) {
         if (!ImageFormat.isPublicFormat(format) && !PixelFormat.isPublicFormat(format)) {
             throw new IllegalArgumentException(String.format(
