@@ -354,6 +354,8 @@ constructor(
 
         iconManager = tintedIconManagerFactory.create(iconContainer, StatusBarLocation.QS)
         iconManager.setTint(fgColor, bgColor)
+        iconContainer.setIsUsingQs(true)
+        iconContainer.setNetworkTrafficColor(fgColor)
 
         // Configure the correct margins for the system icon container
         val statusIcons = mView.requireViewById<AlphaOptimizedLinearLayout>(R.id.statusIcons)
@@ -439,6 +441,8 @@ constructor(
             statusOverlayHoverListenerFactory.createListener(systemIconsHoverContainer)
         hoverListenerDisposableHandle = hoverListener.start()
         systemIconsHoverContainer.setOnHoverListener(hoverListener)
+
+        iconContainer.setIsUsingQs(true)
     }
 
     override fun onViewDetached() {
@@ -452,6 +456,7 @@ constructor(
         systemIconsHoverContainer.setOnHoverListener(null)
         hoverListenerDisposableHandle?.dispose()
         hoverListenerDisposableHandle = null
+        iconContainer.setIsUsingQs(false)
     }
 
     fun disable(state1: Int, state2: Int, animate: Boolean) {
