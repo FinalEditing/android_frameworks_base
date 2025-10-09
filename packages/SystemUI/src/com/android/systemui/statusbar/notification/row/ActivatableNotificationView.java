@@ -133,6 +133,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
      */
     private boolean mIsStackLayoutVisible;
     protected boolean mIsBlurSupported;
+    protected boolean mIsLockscreenBlurSupported;
     protected boolean mUseTransparent;
 
     public ActivatableNotificationView(Context context, AttributeSet attrs) {
@@ -367,6 +368,11 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
 
     public void setIsBlurSupported(boolean isBlurSupported) {
         mIsBlurSupported = isBlurSupported;
+        updateIfNeeded();
+    }
+
+    public void setIsLockscreenBlurSupported(boolean isBlurSupported) {
+        mIsLockscreenBlurSupported = isBlurSupported;
         updateIfNeeded();
     }
 

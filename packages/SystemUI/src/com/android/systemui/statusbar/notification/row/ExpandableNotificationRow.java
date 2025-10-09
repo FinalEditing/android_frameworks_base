@@ -5529,6 +5529,7 @@ public class ExpandableNotificationRow extends ActivatableNotificationView
 
     @Override
     protected boolean usesTransparentBackground() {
+        if (mOnKeyguard) return mIsLockscreenBlurSupported;
         // If the parent check determines that the background is opaque, it should be opaque.
         if (!super.usesTransparentBackground()) {
             return false;

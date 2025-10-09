@@ -124,6 +124,9 @@ constructor(
     /** Whether notification row translucency is enabled via user setting. */
     val isTranslucentSupported: StateFlow<Boolean> = repository.isTranslucentSupported
 
+    /** Whether lockscreen notification translucency is enabled via user setting. */
+    val isLockscreenTranslucentSupported: StateFlow<Boolean> = repository.isLockscreenTranslucentSupported
+
     /** Radius of blur to be applied on the window root view. */
     @Deprecated("Will be removed once DepthControllerCleanup flag is launched.")
     val blurRadiusRequestedByShade: StateFlow<Float> = repository.blurRequestedByShade.asStateFlow()
