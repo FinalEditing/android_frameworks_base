@@ -7580,6 +7580,12 @@ public final class Settings {
         @android.annotation.Hide
         public static final String LOCK_GLYMPS_CUSTOM_URLS = "lock_glymps_custom_urls";
 
+        @android.annotation.Hide
+        public static final String LOCK_GLYMPS_CHANGE_ON = "lock_glymps_change_on";
+
+        @android.annotation.Hide
+        public static final String LOCK_GLYMPS_TIMER_INTERVAL = "lock_glymps_timer_interval";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
