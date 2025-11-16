@@ -7227,6 +7227,68 @@ public final class Settings {
         public static final String STATUSBAR_CLOCK_CHIP_GRADIENT_MASK_TEXT = "statusbar_clock_chip_gradient_mask_text";
 
         /**
+         * Whether now playing is enabled
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_ENABLED = "nowplaying_enabled";
+
+        /**
+         * Whether to use accent color (true) or white (false)
+         * 0 = White (default), 1 = Accent color
+         * @hide
+         */
+        public static final String NOWPLAYING_USE_ACCENT_COLOR = "nowplaying_use_accent_color";
+
+        /**
+         * Whether to show app icon above track title.
+         * Shows music app icon or default music note icon.
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_ICON_STYLE = "nowplaying_icon_style";
+
+        /**
+         * Now playing track icon size
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_ICON_SIZE = "nowplaying_icon_size";
+
+        /**
+         * Whether to use compact single-line style.
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_USE_COMPACT_STYLE = "nowplaying_use_compact_style";
+
+        /**
+         * Now playing vertical position (0.0 - 1.0)
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_VERTICAL_POSITION = "nowplaying_vertical_position";
+
+        /**
+         * Now playing track text size
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_TRACK_TEXT_SIZE = "nowplaying_track_text_size";
+
+        /**
+         * Now playing artist text size
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_ARTIST_TEXT_SIZE = "nowplaying_artist_text_size";
+
+        /**
+         * Whether to show now playing on AOD
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_SHOW_ON_AOD = "nowplaying_show_on_aod";
+
+        /**
+         * Whether to show now playing on lockscreen
+         */
+        @android.annotation.Hide
+        public static final String NOWPLAYING_SHOW_ON_LOCKSCREEN = "nowplaying_show_on_lockscreen";
+
+        /**
          * Whether to show the battery bar
          */
         @android.annotation.Hide
