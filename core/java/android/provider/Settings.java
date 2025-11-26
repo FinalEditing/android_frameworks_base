@@ -7535,6 +7535,30 @@ public final class Settings {
         @android.annotation.Hide
         public static final String DOZE_TRIGGER_DOUBLETAP = "doze_trigger_doubletap";
 
+        @android.annotation.Hide
+        public static final String CHARGING_ANIMATION_ENABLED = "charging_animation_enabled";
+
+        @android.annotation.Hide
+        public static final String CHARGING_ANIMATION_STYLE = "charging_animation_style";
+
+        @android.annotation.Hide
+        public static final String CHARGING_RIPPLE_OPACITY = "charging_ripple_opacity";
+
+        @android.annotation.Hide
+        public static final String CHARGING_GLOW_INTENSITY = "charging_glow_intensity";
+
+        @android.annotation.Hide
+        public static final String CHARGING_ARC_COUNT = "charging_arc_count";
+
+        @android.annotation.Hide
+        public static final String CHARGING_COLOR_MODE = "charging_color_mode";
+
+        @android.annotation.Hide
+        public static final String CHARGING_SHOW_ON_AOD = "charging_show_on_aod";
+
+        @android.annotation.Hide
+        public static final String CHARGING_SHOW_ON_LOCKSCREEN = "charging_show_on_lockscreen";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
