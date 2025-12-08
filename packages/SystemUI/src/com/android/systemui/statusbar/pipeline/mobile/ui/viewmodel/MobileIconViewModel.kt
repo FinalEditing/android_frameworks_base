@@ -34,6 +34,7 @@ import com.android.systemui.statusbar.pipeline.mobile.domain.model.SignalIconMod
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.MobileContentDescription
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.MobileContentDescriptionComponents
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
+import com.android.systemui.statusbar.pipeline.mobile.ui.SignalIconLoader
 import com.android.systemui.statusbar.pipeline.shared.ConnectivityConstants
 import com.android.systemui.statusbar.pipeline.shared.data.model.DataActivityModel
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
@@ -76,6 +77,7 @@ interface MobileIconViewModelCommon {
     val activityOutVisible: Flow<Boolean>
     val activityContainerVisible: Flow<Boolean>
     val showHd: Flow<Boolean>
+    val showRoamingBeside: Flow<Boolean>
 }
 
 /**
@@ -98,6 +100,7 @@ class MobileIconViewModel(
     constants: ConnectivityConstants,
     mobileContextProvider: MobileContextProvider,
     applicationContext: Context,
+    signalIconLoader: SignalIconLoader,
     scope: CoroutineScope,
 ) : MobileIconViewModelCommon {
 
@@ -113,6 +116,7 @@ class MobileIconViewModel(
             airplaneModeInteractor,
             contextProvider,
             constants,
+            signalIconLoader,
             scope,
         )
     }
@@ -187,6 +191,9 @@ class MobileIconViewModel(
     }
 
     override val showHd: Flow<Boolean> = vmProvider.flatMapLatest { it.showHd }
+
+    override val showRoamingBeside: Flow<Boolean> =
+        vmProvider.flatMapLatest { it.showRoamingBeside }
 }
 
 /** Representation of this network when it is non-terrestrial (e.g., satellite) */
@@ -283,6 +290,7 @@ private class CarrierBasedSatelliteViewModelImpl(
     override val activityOutVisible: Flow<Boolean> = flowOf(false)
     override val activityContainerVisible: Flow<Boolean> = flowOf(false)
     override val showHd: Flow<Boolean> = flowOf(false)
+    override val showRoamingBeside: Flow<Boolean> = flowOf(false)
 }
 
 /** Terrestrial (cellular) icon. */
@@ -293,6 +301,7 @@ private class CellularIconViewModel(
     airplaneModeInteractor: AirplaneModeInteractor,
     contextProvider: Lazy<Context>,
     constants: ConnectivityConstants,
+    private val signalIconLoader: SignalIconLoader,
     scope: CoroutineScope,
 ) : MobileIconViewModelCommon {
     override val isVisible: StateFlow<Boolean> =
@@ -489,6 +498,21 @@ private class CellularIconViewModel(
             }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
+
+    override val showRoamingBeside: Flow<Boolean> =
+        combine(
+            isRoamingVisible,
+            networkTypeIcon,
+        ) { isRoaming, netTypeIcon ->
+            isRoaming && netTypeIcon != null && signalIconLoader.hasOverlayIcons()
+        }
+        .distinctUntilChanged()
+        .logDiffsForTable(
+            iconInteractor.tableLogBuffer,
+            columnName = "showRoamingBeside",
+            initialValue = false,
+        )
+        .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     private val activity: Flow<DataActivityModel?> =
         if (!constants.shouldShowActivityConfig) {
