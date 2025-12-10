@@ -75,8 +75,13 @@ constructor(@Application private val context: Context, wifiViewModel: WifiViewMo
         )
 
     override val visible: Boolean
-        get() = wifiIcon is WifiIcon.Visible
+        get() = wifiIcon is WifiIcon.Visible || wifiIcon is WifiIcon.VisibleWithOverlay
 
     override val icon: Icon?
-        get() = (wifiIcon as? WifiIcon.Visible)?.icon
+        get() =
+            when (val icon = wifiIcon) {
+                is WifiIcon.Visible -> icon.icon
+                is WifiIcon.VisibleWithOverlay -> icon.icon
+                else -> null
+            }
 }
