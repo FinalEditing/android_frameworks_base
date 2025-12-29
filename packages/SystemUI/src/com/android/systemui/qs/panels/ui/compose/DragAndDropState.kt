@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.toRect
 import com.android.systemui.common.ui.compose.gestures.detectDragGesturesByPointerType
+import com.android.systemui.qs.panels.shared.flags.QsImmediateMouseDrag
 import com.android.systemui.qs.panels.shared.model.SizedTile
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.pipeline.shared.TileSpec
@@ -189,7 +190,7 @@ fun Modifier.dragAndDropTileSource(
     sizedTile: SizedTile<EditTileViewModel>,
     dragAndDropState: DragAndDropState,
     dragType: DragType,
-    isImmediateMouseDragEnabled: Boolean,
+    isImmediateMouseDragEnabled: Boolean = QsImmediateMouseDrag.isEnabled,
     onDragStart: () -> Unit,
 ): Modifier {
     val dragState by rememberUpdatedState(dragAndDropState)

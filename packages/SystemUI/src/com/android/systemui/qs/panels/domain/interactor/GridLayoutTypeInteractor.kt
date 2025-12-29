@@ -19,7 +19,6 @@ package com.android.systemui.qs.panels.domain.interactor
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.qs.panels.shared.model.GridLayoutType
 import com.android.systemui.qs.panels.shared.model.InfiniteGridLayoutType
-import com.android.systemui.qs.panels.shared.model.PaginatedGridLayoutType
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import javax.inject.Inject
 
@@ -28,6 +27,5 @@ class GridLayoutTypeInteractor
 @Inject
 constructor(private val shadeModeInteractor: ShadeModeInteractor) {
     val layout: GridLayoutType
-        get() =
-            if (shadeModeInteractor.isDualShade) InfiniteGridLayoutType else PaginatedGridLayoutType
+        get() = InfiniteGridLayoutType
 }

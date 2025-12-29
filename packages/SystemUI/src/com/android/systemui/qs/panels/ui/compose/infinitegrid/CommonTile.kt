@@ -27,6 +27,7 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -186,6 +188,21 @@ fun LargeTileContent(
                 size = { CommonTileDefaults.LargeTileIconSize },
             )
         }
+
+        if (toggleClick != null) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(CommonTileDefaults.TileDividerHeight)
+                    .background(colors.secondaryLabel)
+            )
+        }
+
+        Spacer(
+            modifier = Modifier
+                .width(0.5.dp)
+                .height(CommonTileDefaults.TileDividerHeight)
+        )
 
         // Labels
         LargeTileLabels(
@@ -468,10 +485,19 @@ object CommonTileDefaults {
     val ChevronSize = 14.dp
     val TileEndPadding = 12.dp
     val TileArrangementPadding = 6.dp
+    val IconSize = 24.dp
+    val TileStartPadding = 23.dp
+    val TileDualTargetEndPadding = 8.dp
+    val InactiveCornerRadius = 100.dp
+    val ActiveCornerRadius = 100.dp
     val TileLabelBlurWidth = 32.dp
+    val TileDividerHeight = 16.dp
+    val TilePaddingLarge = 10.dp
     const val TILE_MARQUEE_ITERATIONS = 1
     const val TILE_INITIAL_DELAY_MILLIS = 2000
 
+    @Composable fun tileHeight() = dimensionResource(id = R.dimen.custom_qs_tile_height)
+    
     @Composable
     fun longPressLabelSettings() = stringResource(id = R.string.accessibility_long_click_tile)
 
