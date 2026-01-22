@@ -564,7 +564,7 @@ public class NotificationShelf extends ActivatableNotificationView {
             }
         }
 
-        if (needsToResetOverrideTint) {
+        if (mIsBlurSupported && needsToResetOverrideTint) {
             setTintColor(NO_COLOR);
             setOverrideTintColor(NO_COLOR, 0 /* overrideAmount */);
         }

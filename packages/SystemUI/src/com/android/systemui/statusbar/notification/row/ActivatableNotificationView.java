@@ -161,9 +161,16 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     }
 
     protected void updateColors() {
-        mNormalColor = SurfaceEffectColors.surfaceEffect1(getContext());
-        mOpaqueColor = mContext.getColor(
-                com.android.internal.R.color.materialColorSurfaceContainer);
+        if (mIsBlurSupported) {
+            mNormalColor = SurfaceEffectColors.surfaceEffect1(getContext());
+            mOpaqueColor = mContext.getColor(
+                    com.android.internal.R.color.materialColorSurfaceContainer);
+        } else {
+            mNormalColor = mContext.getColor(
+                    com.android.internal.R.color.materialColorSurfaceContainerHigh);
+            mOpaqueColor = mContext.getColor(
+                    com.android.internal.R.color.materialColorSurfaceContainer);
+        }
         mTintedRippleColor = mContext.getColor(
                 R.color.notification_ripple_tinted_color);
         mNormalRippleColor = mContext.getColor(
@@ -360,7 +367,9 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
     public void setIsBlurSupported(boolean isBlurSupported) {
         boolean usedTransparentBackground = usesTransparentBackground();
         mIsBlurSupported = isBlurSupported;
+        mBackgroundNormal.setIsBlurSupported(isBlurSupported);
         if (usedTransparentBackground != usesTransparentBackground()) {
+            updateColors();
             updateBackgroundTint();
             setShouldBlurBehind();
         }

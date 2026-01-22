@@ -498,7 +498,9 @@ public class ExpandableNotificationRowController implements NotifViewController 
             }
         });
 
-        collectFlow(mView, mWindowRootViewBlurInteractor.isBlurCurrentlySupported(),
+        collectFlow(
+                mView,
+                mWindowRootViewBlurInteractor.isTranslucentSupported(),
                 mView::setIsBlurSupported);
     }
 
