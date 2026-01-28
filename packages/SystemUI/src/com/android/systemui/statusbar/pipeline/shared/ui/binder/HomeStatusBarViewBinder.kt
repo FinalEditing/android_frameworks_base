@@ -20,6 +20,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
 import android.database.ContentObserver
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
@@ -149,12 +150,12 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
                 if (!ClockModernization.isEnabled) {
                     val context = view.context
-                    val showClockChip = MutableStateFlow(context.readClockChipEnabled())
+                    val clockChipStyle = MutableStateFlow(context.readClockChipStyle())
                     launch {
                         val chipObserver =
                             object : ContentObserver(Handler(Looper.getMainLooper())) {
                                 override fun onChange(selfChange: Boolean) {
-                                    showClockChip.value = context.readClockChipEnabled()
+                                    clockChipStyle.value = context.readClockChipStyle()
                                 }
                             }
                         context.contentResolver.registerContentObserver(
@@ -171,17 +172,17 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     }
 
                     launch {
-                        var lastChipEnabled: Boolean? = null
+                        var lastChipStyle: Int? = null
                         var lastActiveClock: Clock? = null
                         combine(
                                 viewModel.isClockVisible,
                                 viewModel.clockPosition,
                                 viewModel.hideStartSideContentForHeadsUp,
-                                showClockChip,
-                            ) { visibilityModel, position, hideForHeadsUp, showChip ->
-                                ClockBindState(visibilityModel, position, hideForHeadsUp, showChip)
+                                clockChipStyle,
+                            ) { visibilityModel, position, hideForHeadsUp, chipStyle ->
+                                ClockBindState(visibilityModel, position, hideForHeadsUp, chipStyle)
                             }
-                            .collect { (visibilityModel, position, hideForHeadsUp, showChip) ->
+                            .collect { (visibilityModel, position, hideForHeadsUp, chipStyle) ->
                                 val activeClock =
                                     when (position) {
                                         ClockPosition.Start -> leftClock
@@ -201,11 +202,11 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
                                 // Only touch chip UI when needed
                                 if (
-                                    lastChipEnabled != showChip || lastActiveClock !== activeClock
+                                    lastChipStyle != chipStyle || lastActiveClock !== activeClock
                                 ) {
                                     applyClockChip(
                                         context = context,
-                                        enabled = showChip,
+                                        chipStyle = chipStyle,
                                         activeClock = activeClock,
                                         clocks =
                                             listOf(
@@ -214,7 +215,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                                 rightClock to rightPaddingInit,
                                             ),
                                     )
-                                    lastChipEnabled = showChip
+                                    lastChipStyle = chipStyle
                                     lastActiveClock = activeClock
                                 }
                             }
@@ -268,16 +269,16 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val visibilityModel: VisibilityModel,
         val position: ClockPosition,
         val hideForHeadsUp: Boolean,
-        val showChip: Boolean,
+        val chipStyle: Int,
     )
 
-    private fun Context.readClockChipEnabled(): Boolean =
+    private fun Context.readClockChipStyle(): Int =
         Settings.System.getIntForUser(
             contentResolver,
             Settings.System.STATUSBAR_CLOCK_CHIP,
             0,
             UserHandle.USER_CURRENT,
-        ) == 1
+        )
 
     private fun View.capturePadding() = Padding(paddingStart, paddingTop, paddingEnd, paddingBottom)
 
@@ -287,7 +288,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
     private fun applyClockChip(
         context: Context,
-        enabled: Boolean,
+        chipStyle: Int,
         activeClock: Clock,
         clocks: List<Pair<Clock?, Padding?>>,
     ) {
@@ -296,14 +297,45 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
             if (clock == null || padding == null) return@forEach
             clock.setBackgroundResource(0)
             clock.setPaddingRelative(padding.start, padding.top, padding.end, padding.bottom)
+            // Reset text color - Clock will handle it via DarkIconDispatcher
         }
 
-        if (!enabled) return
+        if (chipStyle == 0) return
 
-        val hPad = dpToPx(context, 10)
-        val vPad = dpToPx(context, 2)
-        activeClock.setBackgroundResource(R.drawable.sb_date_bg)
-        activeClock.setPaddingRelative(hPad, vPad, hPad, vPad)
+        val clockBackgrounds = listOf(
+            R.drawable.sb_date_bg1,
+            R.drawable.sb_date_bg2,
+            R.drawable.sb_date_bg3,
+            R.drawable.sb_date_bg4,
+            R.drawable.sb_date_bg5,
+            R.drawable.sb_date_bg6,
+            R.drawable.sb_date_bg7,
+            R.drawable.sb_date_bg8,
+            R.drawable.sb_date_bg9,
+            R.drawable.sb_date_bg10,
+            R.drawable.sb_date_bg11,
+            R.drawable.sb_date_bg12
+        )
+
+        if (chipStyle < 1 || chipStyle > clockBackgrounds.size) {
+            return
+        }
+
+        val chipTopBottomPadding = context.resources.getDimensionPixelSize(
+            R.dimen.status_bar_clock_chip_tb_padding)
+        val chipLeftRightPadding = context.resources.getDimensionPixelSize(
+            R.dimen.status_bar_clock_chip_lr_padding)
+
+        activeClock.setBackgroundResource(clockBackgrounds[chipStyle - 1])
+        activeClock.setPadding(
+            chipLeftRightPadding,
+            chipTopBottomPadding,
+            chipLeftRightPadding,
+            chipTopBottomPadding
+        )
+        activeClock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER)
+        // Set text color to white for visibility on colored chip backgrounds
+        activeClock.setTextColor(Color.WHITE)
     }
 
     private fun SystemEventAnimationState.isAnimatingChip() =
