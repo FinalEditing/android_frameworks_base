@@ -13887,6 +13887,15 @@ public final class Settings {
         @android.annotation.Hide
         public static final String PULSE_RENDERER = "pulse_renderer";
 
+        @android.annotation.Hide
+        public static final String PULSE_SHOW_ON_AMBIENT = "pulse_show_on_ambient";
+
+        @android.annotation.Hide
+        public static final String PULSE_HEIGHT_MULTIPLIER = "pulse_height_multiplier";
+
+        @android.annotation.Hide
+        public static final String PULSE_CUSTOM_COLOR = "pulse_custom_color";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
