@@ -647,6 +647,7 @@ android_library {
         "androidx.window_window",
         "androidx.window_window-core",
         "animationlib",
+        "ax_platform_hooks",
         "clipboard_flags_lib",
         "com.android.systemui.dump_dagger",
         "com.android.systemui.util.time_dagger",
