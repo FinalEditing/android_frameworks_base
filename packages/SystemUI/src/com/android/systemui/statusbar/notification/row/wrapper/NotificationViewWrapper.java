@@ -482,4 +482,7 @@ public abstract class NotificationViewWrapper implements TransformableView {
             expandButton.setDefaultFocusHighlightEnabled(false);
         }
     }
+
+    public void setProgressBarIndeterminateAnimationRunning(boolean running) {
+    }
 }
