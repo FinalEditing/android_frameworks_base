@@ -318,6 +318,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         )
 
         if (chipStyle < 1 || chipStyle > clockBackgrounds.size) {
+            activeClock.setStaticColor(false)
             return
         }
 
@@ -337,7 +338,10 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         // Set text color to white for visibility on filled chip backgrounds
         // Styles 2 and 8 are outline-only (transparent background), so use normal color
         if (chipStyle != 2 && chipStyle != 8) {
+            activeClock.setStaticColor(true)
             activeClock.setTextColor(Color.WHITE)
+        } else {
+            activeClock.setStaticColor(false)
         }
         // For outline styles (2, 8), let Clock's DarkIconDispatcher handle the color
     }
