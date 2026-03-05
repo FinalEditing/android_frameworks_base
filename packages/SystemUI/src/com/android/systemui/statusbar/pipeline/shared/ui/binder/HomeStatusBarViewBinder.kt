@@ -150,20 +150,28 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
                 if (!ClockModernization.isEnabled) {
                     val context = view.context
-                    val clockChipStyle = MutableStateFlow(context.readClockChipStyle())
+                    val clockChipConfig = MutableStateFlow(context.readClockChipConfig())
                     launch {
                         val chipObserver =
                             object : ContentObserver(Handler(Looper.getMainLooper())) {
                                 override fun onChange(selfChange: Boolean) {
-                                    clockChipStyle.value = context.readClockChipStyle()
+                                    clockChipConfig.value = context.readClockChipConfig()
                                 }
                             }
-                        context.contentResolver.registerContentObserver(
-                            Settings.System.getUriFor(Settings.System.STATUSBAR_CLOCK_CHIP),
-                            false,
-                            chipObserver,
-                            UserHandle.USER_ALL,
-                        )
+                        listOf(
+                                Settings.System.STATUSBAR_CLOCK_CHIP,
+                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_START_COLOR,
+                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR,
+                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE,
+                            )
+                            .forEach { key ->
+                                context.contentResolver.registerContentObserver(
+                                    Settings.System.getUriFor(key),
+                                    false,
+                                    chipObserver,
+                                    UserHandle.USER_ALL,
+                                )
+                            }
                         try {
                             awaitCancellation()
                         } finally {
@@ -172,17 +180,17 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     }
 
                     launch {
-                        var lastChipStyle: Int? = null
+                        var lastChipConfig: ClockChipConfig? = null
                         var lastActiveClock: Clock? = null
                         combine(
                                 viewModel.isClockVisible,
                                 viewModel.clockPosition,
                                 viewModel.hideStartSideContentForHeadsUp,
-                                clockChipStyle,
-                            ) { visibilityModel, position, hideForHeadsUp, chipStyle ->
-                                ClockBindState(visibilityModel, position, hideForHeadsUp, chipStyle)
+                                clockChipConfig,
+                            ) { visibilityModel, position, hideForHeadsUp, chipConfig ->
+                                ClockBindState(visibilityModel, position, hideForHeadsUp, chipConfig)
                             }
-                            .collect { (visibilityModel, position, hideForHeadsUp, chipStyle) ->
+                            .collect { (visibilityModel, position, hideForHeadsUp, chipConfig) ->
                                 val activeClock =
                                     when (position) {
                                         ClockPosition.Start -> leftClock
@@ -200,13 +208,19 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                     }
                                 )
 
-                                // Only touch chip UI when needed
+                                // Only touch chip UI when needed. Gradient colors and angle
+                                // only matter for the custom gradient style.
+                                val gradientParamsChanged =
+                                    chipConfig.style == CHIP_STYLE_CUSTOM_GRADIENT &&
+                                        lastChipConfig != chipConfig
                                 if (
-                                    lastChipStyle != chipStyle || lastActiveClock !== activeClock
+                                    lastChipConfig?.style != chipConfig.style ||
+                                        lastActiveClock !== activeClock ||
+                                        gradientParamsChanged
                                 ) {
                                     applyClockChip(
                                         context = context,
-                                        chipStyle = chipStyle,
+                                        chipStyle = chipConfig.style,
                                         activeClock = activeClock,
                                         clocks =
                                             listOf(
@@ -214,8 +228,11 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                                 centerClock to centerPaddingInit,
                                                 rightClock to rightPaddingInit,
                                             ),
+                                        gradientStartColor = chipConfig.gradientStartColor,
+                                        gradientEndColor = chipConfig.gradientEndColor,
+                                        gradientAngle = chipConfig.gradientAngle,
                                     )
-                                    lastChipStyle = chipStyle
+                                    lastChipConfig = chipConfig
                                     lastActiveClock = activeClock
                                 }
                             }
@@ -269,15 +286,47 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val visibilityModel: VisibilityModel,
         val position: ClockPosition,
         val hideForHeadsUp: Boolean,
-        val chipStyle: Int,
+        val chipConfig: ClockChipConfig,
     )
 
-    private fun Context.readClockChipStyle(): Int =
-        Settings.System.getIntForUser(
-            contentResolver,
-            Settings.System.STATUSBAR_CLOCK_CHIP,
-            0,
-            UserHandle.USER_CURRENT,
+    private data class ClockChipConfig(
+        val style: Int,
+        val gradientStartColor: Int,
+        val gradientEndColor: Int,
+        val gradientAngle: Float,
+    )
+
+    private fun Context.readClockChipConfig(): ClockChipConfig =
+        ClockChipConfig(
+            style =
+                Settings.System.getIntForUser(
+                    contentResolver,
+                    Settings.System.STATUSBAR_CLOCK_CHIP,
+                    0,
+                    UserHandle.USER_CURRENT,
+                ),
+            gradientStartColor =
+                Settings.System.getIntForUser(
+                    contentResolver,
+                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_START_COLOR,
+                    Color.parseColor("#FF6B6B"),
+                    UserHandle.USER_CURRENT,
+                ),
+            gradientEndColor =
+                Settings.System.getIntForUser(
+                    contentResolver,
+                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR,
+                    Color.parseColor("#4ECDC4"),
+                    UserHandle.USER_CURRENT,
+                ),
+            gradientAngle =
+                Settings.System.getIntForUser(
+                        contentResolver,
+                        Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE,
+                        0,
+                        UserHandle.USER_CURRENT,
+                    )
+                    .toFloat(),
         )
 
     private fun View.capturePadding() = Padding(paddingStart, paddingTop, paddingEnd, paddingBottom)
@@ -291,6 +340,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         chipStyle: Int,
         activeClock: Clock,
         clocks: List<Pair<Clock?, Padding?>>,
+        gradientStartColor: Int = Color.parseColor("#FF6B6B"),
+        gradientEndColor: Int = Color.parseColor("#4ECDC4"),
+        gradientAngle: Float = 0f,
     ) {
         // Always reset first so the previous active clock loses chip when position changes
         clocks.forEach { (clock, padding) ->
@@ -301,6 +353,11 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         }
 
         if (chipStyle == 0) return
+
+        if (chipStyle == CHIP_STYLE_CUSTOM_GRADIENT) {
+            applyGradient(activeClock, gradientStartColor, gradientEndColor, gradientAngle, context)
+            return
+        }
 
         val clockBackgrounds = listOf(
             R.drawable.sb_date_bg1,
@@ -344,6 +401,41 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
             activeClock.setStaticColor(false)
         }
         // For outline styles (2, 8), let Clock's DarkIconDispatcher handle the color
+    }
+
+    private fun applyGradient(
+        clock: Clock,
+        startColor: Int,
+        endColor: Int,
+        angleDeg: Float,
+        context: Context,
+    ) {
+        val chipTopBottomPadding = context.resources.getDimensionPixelSize(
+            R.dimen.status_bar_clock_chip_tb_padding)
+        val chipLeftRightPadding = context.resources.getDimensionPixelSize(
+            R.dimen.status_bar_clock_chip_lr_padding)
+        val cornerPx = try {
+            context.resources.getDimension(R.dimen.chip_corner_radius)
+        } catch (e: Exception) {
+            chipTopBottomPadding * 2f
+        }
+        val existing = clock.background as? ClockChipGradientDrawable
+        if (existing != null) {
+            existing.updateColors(startColor, endColor)
+            existing.updateAngle(angleDeg)
+        } else {
+            clock.background = ClockChipGradientDrawable(
+                startColor = startColor,
+                endColor = endColor,
+                angleDeg = angleDeg,
+                cornerRadiusPx = cornerPx,
+            )
+        }
+        clock.setPadding(chipLeftRightPadding, chipTopBottomPadding,
+            chipLeftRightPadding, chipTopBottomPadding)
+        clock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER)
+        clock.setStaticColor(true)
+        clock.setTextColor(Color.WHITE)
     }
 
     private fun SystemEventAnimationState.isAnimatingChip() =
@@ -454,6 +546,8 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
     }
 
     companion object {
+        private const val CHIP_STYLE_CUSTOM_GRADIENT = 13
+
         /** Animation durations for status bar. Used to be defined in the fragment */
         const val FADE_IN_DURATION = 320
         const val FADE_OUT_DURATION = 160
