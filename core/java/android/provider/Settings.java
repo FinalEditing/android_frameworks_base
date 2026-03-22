@@ -6907,6 +6907,9 @@ public final class Settings {
         @android.annotation.Hide
         public static final String SCREENSHOT_CLIPBOARD_ONLY = "screenshot_clipboard_only";
 
+        @android.annotation.Hide
+        public static final String HIDE_STATUS_BAR_IN_SCREENSHOT = "hide_status_bar_in_screenshot";
+
         /**
          * Whether allowing pocket service to register sensors and dispatch informations.
          *   0 = disabled
