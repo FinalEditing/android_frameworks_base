@@ -7286,6 +7286,9 @@ public final class Settings {
         @android.annotation.Hide
         public static final String NOWPLAYING_TAP_TO_EXPAND = "nowplaying_tap_to_expand";
 
+        @android.annotation.Hide
+        public static final String NOTIFICATION_BG_ALTERNATE_COLOR = "notification_bg_alternate_color";
+
         /**
          * Whether to show the battery bar
          */
