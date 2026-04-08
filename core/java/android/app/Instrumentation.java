@@ -85,7 +85,6 @@ import java.util.Set;
 import java.util.StringJoiner;
 import java.util.concurrent.TimeoutException;
 
-import com.android.internal.util.android.AttestationHooks;
 import com.android.internal.util.android.PerAppsPropsUtils;
 import com.android.internal.util.android.PixelPropsUtils;
 
@@ -1385,7 +1384,6 @@ public class Instrumentation {
         Application app = getFactory(context.getPackageName())
                 .instantiateApplication(cl, className);
         app.attach(context);
-        AttestationHooks.setProps(context);
         PixelPropsUtils.setProps(context);
         PerAppsPropsUtils.setProps(context);
         return app;
@@ -1406,7 +1404,6 @@ public class Instrumentation {
             ClassNotFoundException {
         Application app = (Application)clazz.newInstance();
         app.attach(context);
-        AttestationHooks.setProps(context);
         PixelPropsUtils.setProps(context);
         PerAppsPropsUtils.setProps(context);
         return app;
