@@ -7444,6 +7444,19 @@ public final class Settings {
         @android.annotation.Hide
         public static final String EDGE_LIGHT_STYLE = "edge_light_style";
 
+        /** 
+         * Edge light glow spread
+        */
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_SPREAD = "edge_light_spread";
+
+        /** 
+         * Edge light glow intensity
+         * @hide 
+         */
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_INTENSITY = "edge_light_intensity";
+
         /**
          * Edge light animation effect type
          */
