@@ -14381,6 +14381,21 @@ public final class Settings {
         @Readable
         public static final String DESKTOP_EFFECTS_CAMERA_FRAMING =
                 "desktop-effects-camera-framing";
+
+        @android.annotation.Hide
+        public static final String SPOOF_PIF_CONFIG = "spoof_pif_config";
+
+        @android.annotation.Hide
+        public static final String SPOOF_GAMEPROPS_CONFIG = "spoof_gameprops_config";
+
+        @android.annotation.Hide
+        public static final String SPOOF_TRICKYSTORE_TARGET = "spoof_trickystore_target";
+
+        @android.annotation.Hide
+        public static final String SPOOF_TRICKYSTORE_KEYBOX = "spoof_trickystore_keybox";
+
+        @android.annotation.Hide
+        public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
     }
 
     /**
