@@ -35,6 +35,7 @@ import android.view.Display
 import android.view.Display.DEFAULT_DISPLAY
 import android.view.SurfaceControl
 import android.view.View
+import android.view.ViewRootImpl
 import androidx.annotation.VisibleForTesting
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
@@ -118,6 +119,8 @@ constructor(
     private var keyguardAnimator: Animator? = null
     private var notificationAnimator: Animator? = null
     private var updateScheduled: Boolean = false
+    private var lastAppliedBlurTuple: Triple<Int, Boolean, Float>? = null
+    private var lastAppliedBlurVri: ViewRootImpl? = null
     @VisibleForTesting var shadeExpansion = 0f
     private var isClosed: Boolean = true
     private var isOpen: Boolean = false
@@ -399,8 +402,14 @@ constructor(
             val (blur, zoomOutFromShadeRadius) = computeBlurAndZoomOut()
             val opaque = shouldBlurBeOpaque
             val blurScale = zoomOutAsScale(zoomOutFromShadeRadius)
+            val cur = Triple(blur, opaque, blurScale)
+            val vri = root.viewRootImpl
             TrackTracer.instantForGroup("shade", "shade_blur_radius", blur)
-            blurUtils.applyBlur(root.viewRootImpl, blur, opaque, blurScale)
+            if (cur != lastAppliedBlurTuple || vri !== lastAppliedBlurVri) {
+                lastAppliedBlurTuple = cur
+                lastAppliedBlurVri = vri
+                blurUtils.applyBlur(vri, blur, opaque, blurScale)
+            }
             onBlurApplied(blur, zoomOutFromShadeRadius)
         }
 
