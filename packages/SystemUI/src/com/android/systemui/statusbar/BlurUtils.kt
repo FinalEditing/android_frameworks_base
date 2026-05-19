@@ -141,9 +141,32 @@ constructor(
         }
     }
 
-    fun applyBlur(viewRootImpl: ViewRootImpl?, radius: Int, opaque: Boolean, scale: Float = 1.0f) {
+    /**
+     * Applies background blurs to a {@link ViewRootImpl}.
+     *
+     * @param viewRootImpl The window root.
+     * @param radius blur radius in pixels.
+     * @param opaque if surface is opaque, regardless or having blurs or no.
+     * @param scale blur scale effect relative to 1.0
+     * @return false if the blur could not be applied (no valid surface), true otherwise.
+     */
+    fun applyBlur(
+        viewRootImpl: ViewRootImpl?,
+        radius: Int,
+        opaque: Boolean,
+        scale: Float = 1.0f,
+    ): Boolean {
         if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
-            return
+            if (
+                earlyWakeupEnabled &&
+                    lastAppliedBlur != 0 &&
+                    radius == 0 &&
+                    !persistentEarlyWakeupRequired
+            ) {
+                immediateEarlyWakeupEnd(APPLY_BLUR_TRACE_NAME)
+            }
+            lastTargetViewRootImpl = null
+            return false
         }
         updateTransactionApplier(viewRootImpl)
 
@@ -151,14 +174,22 @@ constructor(
             applyLayeredBlur(viewRootImpl, radius, opaque, scale)
             lastAppliedBlur = radius
         } else {
-            val builder = SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
+            val builder =
+                SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
             builder.withOpaque(opaque)
             transactionApplier.scheduleApply(builder.build())
         }
+        return true
     }
 
-    private fun applyLayeredBlur(viewRootImpl: ViewRootImpl, radius: Int, opaque: Boolean, scale: Float) {
-        val builder = SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
+    private fun applyLayeredBlur(
+        viewRootImpl: ViewRootImpl,
+        radius: Int,
+        opaque: Boolean,
+        scale: Float,
+    ) {
+        val builder =
+            SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
 
         val enhancedRadius = (radius * 1.2f).toInt()
         builder.withBackgroundBlurRadius(enhancedRadius)
@@ -167,16 +198,22 @@ constructor(
             builder.withBackgroundBlurScale(scale)
         }
 
-        if (lastAppliedBlur == 0 && radius != 0) {
-            Trace.instantForTrack(TRACE_TAG_APP, TRACK_NAME, "notifyRendererForGpuLoadUp")
-            viewRootImpl.notifyRendererForGpuLoadUp("applyBlur")
-
+        if (radius != 0) {
+            if (lastAppliedBlur == 0) {
+                Trace.instantForTrack(TRACE_TAG_APP, TRACK_NAME, "notifyRendererForGpuLoadUp")
+                viewRootImpl.notifyRendererForGpuLoadUp("applyBlur")
+            }
             if (!earlyWakeupEnabled) {
                 earlyWakeupStartNextFrame(builder, APPLY_BLUR_TRACE_NAME)
             }
         }
 
-        if (earlyWakeupEnabled && lastAppliedBlur != 0 && radius == 0 && !persistentEarlyWakeupRequired) {
+        if (
+            earlyWakeupEnabled &&
+                lastAppliedBlur != 0 &&
+                radius == 0 &&
+                !persistentEarlyWakeupRequired
+        ) {
             earlyWakeupEndNextFrame(builder, APPLY_BLUR_TRACE_NAME)
         }
 
