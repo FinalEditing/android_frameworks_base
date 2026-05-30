@@ -21,6 +21,7 @@ import android.util.AttributeSet
 import android.view.View
 import com.android.internal.annotations.VisibleForTesting
 import com.android.systemui.statusbar.phone.NotificationIconContainer
+import com.android.systemui.statusbar.StatusBarIconView
 import kotlin.math.max
 
 /** The NotificationIconContainer for the NotificationShelf. */
@@ -32,10 +33,23 @@ constructor(context: Context, attrs: AttributeSet? = null) :
     /** Whether the notification shelf is aligned to end. */
     var alignToEnd = false
 
+    private var mAlignToCenterShelf = false
+
+    override fun setAlignToCenter(alignToCenter: Boolean) {
+        super.setAlignToCenter(alignToCenter)
+        mAlignToCenterShelf = alignToCenter
+    }
+
+    override fun isAlignToCenter(): Boolean = mAlignToCenterShelf
+
     /**
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.
      */
     public override fun getLeftBound(): Float {
+
+        if (mAlignToCenterShelf) {
+            return centeredIconLeftBound()
+        }
 
         if (isAlignedToRight) {
             return (max(width - actualWidth, 0) + actualPaddingStart)
@@ -49,10 +63,38 @@ constructor(context: Context, attrs: AttributeSet? = null) :
     @VisibleForTesting
     public override fun getRightBound(): Float {
 
+        if (mAlignToCenterShelf) {
+            val contentWidth = calculateCenteredContentWidth()
+            val blockLeft = centeredBlockLeft(contentWidth)
+            return (blockLeft + contentWidth - actualPaddingEnd).coerceAtMost(width.toFloat())
+        }
+
         if (isAlignedToRight) {
             return width - actualPaddingEnd
         }
         return actualWidth - actualPaddingEnd
+    }
+
+    private fun centeredIconLeftBound(): Float {
+        val contentWidth = calculateCenteredContentWidth()
+        val blockLeft = centeredBlockLeft(contentWidth)
+        return (blockLeft + actualPaddingStart).coerceAtLeast(0f)
+    }
+
+    private fun centeredBlockLeft(contentWidth: Float): Float {
+        return ((width - contentWidth) / 2f).coerceAtLeast(0f)
+    }
+
+    private fun calculateCenteredContentWidth(): Float {
+        if (iconSize == 0) return actualWidth.toFloat()
+        var visibleCount = 0
+        for (i in 0 until childCount) {
+            val iconView = getChildAt(i) as? StatusBarIconView ?: continue
+            val state = getIconState(iconView) ?: continue
+            if (!state.hidden) visibleCount++
+        }
+        if (visibleCount == 0) return 0f
+        return calculateWidthFor(visibleCount.toFloat())
     }
 
     /**
@@ -61,6 +103,15 @@ constructor(context: Context, attrs: AttributeSet? = null) :
      * when RTL.
      */
     override fun getRtlIconTranslationX(iconState: IconState, iconView: View): Float {
+
+        if (mAlignToCenterShelf) {
+            val contentWidth = calculateCenteredContentWidth()
+            val blockLeft = centeredBlockLeft(contentWidth)
+            val iconLeft = (blockLeft + actualPaddingStart).coerceAtLeast(0f)
+            val iconRight = (blockLeft + contentWidth - actualPaddingEnd).coerceAtMost(width.toFloat())
+            return (iconRight - (iconState.xTranslation - iconLeft) - iconView.width)
+                .coerceAtLeast(0f)
+        }
 
         if (!isLayoutRtl) {
             return iconState.xTranslation
