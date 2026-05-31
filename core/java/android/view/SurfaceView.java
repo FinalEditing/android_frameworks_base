@@ -2944,4 +2944,8 @@ public class SurfaceView extends View implements ViewRootImpl.SurfaceChangedCall
     public CharSequence getAccessibilityClassName() {
         return SurfaceView.class.getName();
     }
+
+    @android.annotation.Hide
+    public void setExcludeSnapshot(boolean exclude) {
+    }
 }
