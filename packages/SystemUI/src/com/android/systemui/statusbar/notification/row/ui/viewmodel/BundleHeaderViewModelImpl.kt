@@ -58,6 +58,10 @@ constructor(private val interactor: BundleInteractor) :
 
     override var backgroundDrawable by mutableStateOf<Drawable?>(null)
 
+    override var useBlurBackground by mutableStateOf(false)
+
+    override var isOnKeyguard by mutableStateOf(false)
+
     override val numberOfChildrenContentDescription: String
         get() = interactor.numberOfChildrenContentDescription
 
@@ -88,6 +92,10 @@ constructor(private val interactor: BundleInteractor) :
 
     override fun setExpansionState(isExpanded: Boolean) {
         interactor.setExpansionState(isExpanded)
+    }
+
+    override fun setIsOnKeyguard(isOnKeyguard: Boolean) {
+        this.isOnKeyguard = isOnKeyguard
     }
 
     @AssistedFactory

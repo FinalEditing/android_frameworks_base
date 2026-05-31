@@ -40,6 +40,10 @@ interface BundleHeaderViewModel {
 
     var backgroundDrawable: Drawable?
 
+    var useBlurBackground: Boolean
+
+    var isOnKeyguard: Boolean
+
     val numberOfChildrenContentDescription: String
 
     val headerContentDescription: String
@@ -55,4 +59,6 @@ interface BundleHeaderViewModel {
     fun onHeaderClicked()
 
     fun setExpansionState(isExpanded: Boolean)
+
+    fun setIsOnKeyguard(isOnKeyguard: Boolean)
 }
