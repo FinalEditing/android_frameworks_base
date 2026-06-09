@@ -39,7 +39,6 @@ import com.android.systemui.res.R;
 import com.android.systemui.statusbar.StatusBarIconView;
 import com.android.systemui.statusbar.notification.stack.AnimationFilter;
 import com.android.systemui.statusbar.notification.stack.AnimationProperties;
-import com.android.systemui.statusbar.notification.shared.NotificationMinimalism;
 import com.android.systemui.statusbar.notification.stack.ViewState;
 
 import java.util.HashMap;
@@ -562,7 +561,7 @@ public class NotificationIconContainer extends ViewGroup {
      * @return The right boundary (not the RTL compatible end) of the area that icons can be added.
      */
     protected float getRightBound() {
-        if (mAlignToCenter && NotificationMinimalism.isEnabled()) {
+        if (mAlignToCenter) {
             float contentWidth = computeVisibleIconsWidth();
             float blockLeft = centeredBlockLeft(contentWidth);
             return blockLeft + contentWidth - getActualPaddingEnd();
@@ -607,7 +606,7 @@ public class NotificationIconContainer extends ViewGroup {
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.
      */
     protected float getLeftBound() {
-        if (mAlignToCenter && NotificationMinimalism.isEnabled()) {
+        if (mAlignToCenter) {
             float contentWidth = computeVisibleIconsWidth();
             float blockLeft = centeredBlockLeft(contentWidth);
             return blockLeft + getActualPaddingStart();

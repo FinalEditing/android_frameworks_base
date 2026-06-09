@@ -39,7 +39,6 @@ import com.android.systemui.keyguard.ui.viewmodel.KeyguardRootViewModel
 import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
-import com.android.systemui.statusbar.notification.shared.NotificationMinimalism
 import com.android.systemui.statusbar.notification.icon.ui.viewbinder.AlwaysOnDisplayNotificationIconViewStore
 import com.android.systemui.statusbar.notification.icon.ui.viewbinder.NotificationIconContainerViewBinder
 import com.android.systemui.statusbar.notification.icon.ui.viewbinder.StatusBarIconViewBindingFailureTracker
@@ -115,7 +114,7 @@ constructor(
             setGoneMargin(nicId, BOTTOM, bottomMargin)
             setVisibility(nicId, if (isVisible.value) VISIBLE else GONE)
 
-            if (NotificationMinimalism.isEnabled && isCentered) {
+            if (isCentered) {
                 connect(nicId, START, PARENT_ID, START, horizontalMargin)
                 connect(nicId, END, PARENT_ID, END, horizontalMargin)
             } else if (!isFullWidthShade) {
@@ -137,7 +136,6 @@ constructor(
     }
 
     private fun isCenterAlignmentEnabled(): Boolean {
-        if (!NotificationMinimalism.isEnabled) return false
         return Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
@@ -152,7 +150,6 @@ constructor(
     }
 
     private fun registerCenterIconsObserver(constraintLayout: ConstraintLayout) {
-        if (!NotificationMinimalism.isEnabled) return
         centerIconsObserver = object : ContentObserver(Handler(context.mainLooper)) {
             override fun onChange(selfChange: Boolean) {
                 applyCenterAlignment()

@@ -196,9 +196,6 @@ public class NotificationShelf extends ActivatableNotificationView {
     }
 
     private void registerCenterAlignObserver() {
-        if (!NotificationMinimalism.isEnabled()) {
-            return;
-        }
         mCenterAlignObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
             @Override
             public void onChange(boolean selfChange) {
@@ -225,9 +222,6 @@ public class NotificationShelf extends ActivatableNotificationView {
     }
 
     private boolean isCenterAlignmentEnabled() {
-        if (!NotificationMinimalism.isEnabled()) {
-            return false;
-        }
         return Settings.System.getIntForUser(
                 mContext.getContentResolver(),
                 Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
@@ -441,7 +435,7 @@ public class NotificationShelf extends ActivatableNotificationView {
             mShelfIcons.setAlignToEnd(isAlignedToEnd());
             mShelfIcons.setActualLayoutWidth((int) actualWidth);
         }
-        if (mAlignToCenter && NotificationMinimalism.isEnabled()) {
+        if (mAlignToCenter) {
             setCenteredBackground(actualWidth);
         } else {
             setBackgroundWidth((int) actualWidth);
@@ -476,11 +470,18 @@ public class NotificationShelf extends ActivatableNotificationView {
     public void getBoundsOnScreen(Rect outRect, boolean clipToParent) {
         super.getBoundsOnScreen(outRect, clipToParent);
         final int actualWidth = getActualWidth();
-        final boolean alignedToRight = isAlignedToRight();
-        if (alignedToRight) {
-            outRect.left = outRect.right - actualWidth;
+        if (mAlignToCenter) {
+            final int fullWidth = outRect.width();
+            final int left = outRect.left + (fullWidth - actualWidth) / 2;
+            outRect.left = left;
+            outRect.right = left + actualWidth;
         } else {
-            outRect.right = outRect.left + actualWidth;
+            final boolean alignedToRight = isAlignedToRight();
+            if (alignedToRight) {
+                outRect.left = outRect.right - actualWidth;
+            } else {
+                outRect.right = outRect.left + actualWidth;
+            }
         }
     }
 
@@ -525,8 +526,15 @@ public class NotificationShelf extends ActivatableNotificationView {
     public boolean pointInView(float localX, float localY, float slop) {
         final float left, right;
 
-        left = getShelfLeftBound();
-        right = getShelfRightBound();
+        if (mAlignToCenter) {
+            final float screenWidth = getWidth();
+            final float actualWidth = getActualWidth();
+            left = (screenWidth - actualWidth) / 2f;
+            right = left + actualWidth;
+        } else {
+            left = getShelfLeftBound();
+            right = getShelfRightBound();
+        }
 
         final float top = Math.max(mClipTopAmount, mTopOverlap);
         final float bottom = getActualHeight();
