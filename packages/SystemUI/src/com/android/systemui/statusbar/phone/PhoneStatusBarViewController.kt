@@ -112,7 +112,6 @@ private constructor(
 
     // System icons popup controller
     private var systemIconsPopupController: SystemIconsPopupController? = null
-    private var isPopupShowing = false
     private val vibrator = context.getSystemService(android.os.Vibrator::class.java)
 
     // Creates a [View.OnTouchListener] that only handles mouse click events.
@@ -250,10 +249,8 @@ private constructor(
             onShowPowerMenu = { globalActionsComponent.get().handleShowGlobalActionsMenu() }
         )
 
-        // Set up long click listener for system icons popup
         endSideContainer.setOnLongClickListener { toggleSystemIconsPopup() }
-        endSideContainer.isLongClickable = true
-        
+
         endSideHoverListenerDisposableHandle?.dispose()
         val hoverListener =
             statusOverlayHoverListenerFactory.createDarkAwareListener(endSideContainer)
@@ -310,29 +307,22 @@ private constructor(
         systemIconsPopupController?.let { controller ->
             if (controller.isShowing) {
                 controller.hidePopup()
-                isPopupShowing = false
             } else {
                 vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-
                 controller.showPopup(endSideContainer)
-                isPopupShowing = true
             }
         }
         return true
     }
-    
+
     @VisibleForTesting
     public override fun onViewDetached() {
         tunerService.removeTunable(this)
-        if (isPopupShowing) {
-            systemIconsPopupController?.hidePopup()
-            isPopupShowing = false
-        }
+        systemIconsPopupController?.hidePopup()
         systemIconsPopupController = null
         removeDarkReceivers()
         startSideContainer.setOnHoverListener(null)
         endSideContainer.setOnHoverListener(null)
-        endSideContainer.setOnClickListener(null)
         endSideContainer.setOnLongClickListener(null)
         progressProvider?.setReadyToHandleTransition(false)
         configurationController.removeCallback(configurationListener)
