@@ -265,6 +265,14 @@ public class AutomaticBrightnessController {
     private long mShortTermModelTimeoutTimeMillis = SHORT_TERM_MODEL_TIMEOUT_TIME_NOT_SET;
     private long mPausedShortTermModelTimeoutTimeMillis = SHORT_TERM_MODEL_TIMEOUT_TIME_NOT_SET;
 
+    // When true, the screen-off short-term-model timeout (MSG_INVALIDATE_CURRENT_SHORT_TERM_MODEL)
+    // fully resets the model (clears the user's manual adjustment) instead of merely invalidating
+    // it. Stock AOSP only invalidates, so a manual brightness set is kept at a similar ambient lux
+    // and only forgotten once the light changes drastically -- which reads as "min stays stuck
+    // across lock/unlock". With this enabled (+ a short config_autoBrightnessShortTermModelTimeout)
+    // any real screen-off forgets the manual set, so unlocking returns to the auto curve.
+    private final boolean mResetShortTermModelOnScreenOff;
+
     // Controls Brightness range.
     private final HighBrightnessModeController mHbmController;
 
@@ -353,6 +361,8 @@ public class AutomaticBrightnessController {
         mScreenBrightnessThresholdsIdle = screenBrightnessThresholdsIdle;
         mShortTermModel = new ShortTermModel();
         mPausedShortTermModel = new ShortTermModel();
+        mResetShortTermModelOnScreenOff = mContext.getResources().getBoolean(
+                com.android.internal.R.bool.config_autoBrightnessResetShortTermModelOnScreenOff);
         mHandler = new AutomaticBrightnessHandler(looper);
         mAmbientLightRingBuffer =
             new AmbientLightRingBuffer(mNormalLightSensorRate, mAmbientLightHorizonLong, mClock);
@@ -1439,7 +1449,14 @@ public class AutomaticBrightnessController {
                     break;
 
                 case MSG_INVALIDATE_CURRENT_SHORT_TERM_MODEL:
-                    mShortTermModel.invalidate();
+                    // Stock: only invalidate, so a same-lux manual set survives lock/unlock and is
+                    // revalidated by maybeReset(). When the device opts in, fully reset so any
+                    // real screen-off forgets the manual adjustment and unlock returns to the curve.
+                    if (mResetShortTermModelOnScreenOff) {
+                        resetShortTermModel();
+                    } else {
+                        mShortTermModel.invalidate();
+                    }
                     mShortTermModelTimeoutTimeMillis = SHORT_TERM_MODEL_TIMEOUT_TIME_NOT_SET;
                     break;
 
