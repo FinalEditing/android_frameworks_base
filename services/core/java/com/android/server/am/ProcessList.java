@@ -156,6 +156,7 @@ import android.util.EventLog;
 import android.util.LongSparseArray;
 import android.util.Pair;
 import android.util.Slog;
+import android.util.BoostFramework;
 import android.util.SparseArray;
 import android.util.SparseBooleanArray;
 import android.util.TimeUtils;
@@ -219,6 +220,9 @@ public final class ProcessList extends ProcessListInternal
     static final String TAG = TAG_WITH_CLASS_NAME ? "ProcessList" : TAG_AM;
 
     static final String TAG_PROCESS_OBSERVERS = TAG + POSTFIX_PROCESS_OBSERVERS;
+
+    /** BoostFramework Object for first-launch hints */
+    public static BoostFramework mPerfServiceStartHint = new BoostFramework();
 
     // A system property to control if app data isolation is enabled.
     static final String ANDROID_APP_DATA_ISOLATION_ENABLED_PROPERTY =
@@ -295,6 +299,7 @@ public final class ProcessList extends ProcessListInternal
     // LMK_START_MONITORING
     // LMK_BOOT_COMPLETED
     // LMK_PROCS_PRIO
+    // LMK_UPDATE_LAZY_KILL_FLAG
     static final byte LMK_TARGET = 0;
     static final byte LMK_PROCPRIO = 1;
     static final byte LMK_PROCREMOVE = 2;
@@ -307,6 +312,7 @@ public final class ProcessList extends ProcessListInternal
     static final byte LMK_START_MONITORING = 9; // Start monitoring if delayed earlier
     static final byte LMK_BOOT_COMPLETED = 10;
     static final byte LMK_PROCS_PRIO = 11;  // Batch option for LMK_PROCPRIO
+    static final byte LMK_UPDATE_LAZY_KILL_FLAG = 12;
 
     // Low Memory Killer Daemon command codes.
     // These must be kept in sync with async_event_type definitions in lmkd.h
@@ -1541,6 +1547,41 @@ public final class ProcessList extends ProcessListInternal
         }
     }
 
+    /**
+     * Set the out-of-memory badness adjustment for a process, with keepalive weight.
+     *
+     * @param pid The process identifier to set.
+     * @param uid The uid of the app
+     * @param amt Adjustment value -- lmkd allows -1000 to +1000
+     * @param weight Process weight
+     *
+     * {@hide}
+     */
+    public static void setOomAdjExt(int pid, int uid, int amt, int weight, boolean forLmkdOnly) {
+        // This indicates that the process is not started yet and so no need to proceed further.
+        if (pid <= 0) {
+            return;
+        }
+        if (amt == UNKNOWN_ADJ)
+            return;
+
+        long start = SystemClock.elapsedRealtime();
+        ByteBuffer buf = ByteBuffer.allocate(4 * 7);
+        buf.putInt(LMK_PROCPRIO);
+        buf.putInt(pid);
+        buf.putInt(uid);
+        buf.putInt(amt);
+        buf.putInt(weight);
+        buf.putInt(0); // PROC_TYPE_APP
+        buf.putInt(forLmkdOnly ? 1 : 0);
+        writeLmkd(buf, null);
+        long now = SystemClock.elapsedRealtime();
+        if ((now-start) > 250) {
+            Slog.w("ActivityManager", "SLOW OOM ADJ: " + (now-start) + "ms for pid " + pid
+                    + " = " + amt);
+        }
+    }
+
 
     // The max size for PROCS_PRIO cmd in LMKD
     private static final int MAX_PROCS_PRIO_PACKET_SIZE = 3;
@@ -1587,6 +1628,51 @@ public final class ProcessList extends ProcessListInternal
         writeLmkd(buf, null);
     }
 
+    /**
+     * Set the out-of-memory badness adjustment for a list of processes with weights.
+     *
+     * @param apps App list to adjust their respective oom score.
+     * @param weights App weights to be used for the lmkd.
+     *
+     * {@hide}
+     */
+    public static void batchSetOomAdjExt(ArrayList<ProcessRecordInternal> apps,
+                ArrayList<Integer> weights) {
+        final int totalApps = apps.size();
+        if (totalApps == 0) {
+            return;
+        }
+
+        final int MAX_OOM_ADJ_BATCH_LENGTH_EXT = ((4 * 6) * MAX_PROCS_PRIO_PACKET_SIZE) + 4;
+        ByteBuffer buf = ByteBuffer.allocate(MAX_OOM_ADJ_BATCH_LENGTH_EXT);
+        int total_procs_in_buf = 0;
+        buf.putInt(LMK_PROCS_PRIO);
+        for (int i = 0; i < totalApps; i++) {
+            final int pid = apps.get(i).getPid();
+            final int amt = apps.get(i).getCurAdj();
+            final int uid = apps.get(i).uid;
+            final int weight = weights.get(i);
+            final boolean forLmkdOnly = apps.get(i).isZramWrittenBack();
+            if (pid <= 0 || amt == UNKNOWN_ADJ) continue;
+            if (total_procs_in_buf >= MAX_PROCS_PRIO_PACKET_SIZE) {
+                writeLmkd(buf, null);
+                buf.clear();
+                total_procs_in_buf = 0;
+                buf = ByteBuffer.allocate(MAX_OOM_ADJ_BATCH_LENGTH_EXT);
+                buf.putInt(LMK_PROCS_PRIO);
+            }
+            buf.putInt(pid);
+            buf.putInt(uid);
+            buf.putInt(amt);
+            buf.putInt(weight);
+            buf.putInt(0);  // Default proc type to PROC_TYPE_APP
+            buf.putInt(forLmkdOnly ? 1 : 0);
+            total_procs_in_buf++;
+        }
+        writeLmkd(buf, null);
+    }
+
+
     /*
      * @hide
      */
@@ -1598,6 +1684,23 @@ public final class ProcessList extends ProcessListInternal
         ByteBuffer buf = ByteBuffer.allocate(4 * 2);
         buf.putInt(LMK_PROCREMOVE);
         buf.putInt(pid);
+        writeLmkd(buf, null);
+    }
+
+    /**
+     * Update the Lazy Kill flag for the Low Memory Killer (LMK) daemon.
+     * This function enables or disables the lazy kill mechanism that controls
+     * how aggressively the system terminates processes during memory pressure,
+     * specifically affecting UI process handling.
+     *
+     * @param enable true to enable lazy kill for UI processes, false to disable it
+     *
+     * {@hide}
+     */
+    public static void updateLmkLazyKillFLag(boolean enable) {
+        ByteBuffer buf = ByteBuffer.allocate(4 * 2);
+        buf.putInt(LMK_UPDATE_LAZY_KILL_FLAG);
+        buf.putInt(enable ? 1 : 0);
         writeLmkd(buf, null);
     }
 
@@ -2759,6 +2862,16 @@ public final class ProcessList extends ProcessListInternal
                 storageManagerInternal.prepareStorageDirs(userId, pkgDataInfoMap.keySet(),
                         app.processName);
             }
+            if (mPerfServiceStartHint != null) {
+                if ((hostingRecord.getType() != null)
+                       && (hostingRecord.getType().equals(HostingRecord.HOSTING_TYPE_NEXT_ACTIVITY)
+                               || hostingRecord.getType().equals(HostingRecord.HOSTING_TYPE_NEXT_TOP_ACTIVITY))) {
+                    if (startResult != null) {
+                        mPerfServiceStartHint.perfHint(BoostFramework.VENDOR_HINT_FIRST_LAUNCH_BOOST,
+                                app.processName, startResult.pid, BoostFramework.Launch.TYPE_START_PROC);
+                    }
+                }
+            }
             checkSlow(startTime, "startProcess: returned from zygote!");
             return startResult;
         } finally {
@@ -2796,6 +2909,9 @@ public final class ProcessList extends ProcessListInternal
             int zygotePolicyFlags, boolean allowWhileBooting, boolean isolated, int isolatedUid,
             boolean isSdkSandbox, int sdkSandboxUid, String sdkSandboxClientAppPackage,
             String abiOverride, String entryPoint, String[] entryPointArgs, Runnable crashHandler) {
+        if (QtiBackgroundManager.getInstance().shouldPreventProcessStart(processName, info)) {
+            return null;
+        }
         long startTime = SystemClock.uptimeMillis();
         final long startTimeNs = SystemClock.elapsedRealtimeNanos();
         ProcessRecord app;
