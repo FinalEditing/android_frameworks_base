@@ -444,7 +444,7 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
      */
     @SystemServerLock(LockGuard.INDEX_WINDOW)
     final Object mGlobalLockWithoutBoost = mGlobalLock;
-    ActivityTaskSupervisor mTaskSupervisor;
+    public ActivityTaskSupervisor mTaskSupervisor;
     private LaunchParamsControllerV2 mLaunchParamsControllerV2;
     ActivityClientController mActivityClientController;
     WindowContainerVisibilityHelper mVisibilityHelper;

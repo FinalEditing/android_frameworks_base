@@ -28,6 +28,7 @@ import android.content.Context;
 import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.Trace;
+import android.util.BoostFramework.ScrollOptimizer;
 import android.util.Log;
 import android.view.KinematicScrollerSystem;
 import android.view.ViewConfiguration;
@@ -207,6 +208,9 @@ public class OverScroller {
         mScrollerX.mFinished = mScrollerY.mFinished = finished;
         if (finished) {
             endAnimationTrace();
+            if (mMode == FLING_MODE) {
+                ScrollOptimizer.setFlingFlag(ScrollOptimizer.FLING_END);
+            }
         }
     }
 
@@ -329,6 +333,9 @@ public class OverScroller {
     public boolean computeScrollOffset() {
         if (isFinished()) {
             endAnimationTrace();
+            if (mMode == FLING_MODE) {
+                ScrollOptimizer.setFlingFlag(ScrollOptimizer.FLING_END);
+            }
             return false;
         }
 
@@ -368,6 +375,9 @@ public class OverScroller {
                     }
                 }
 
+                if (isFinished()) {
+                    ScrollOptimizer.setFlingFlag(ScrollOptimizer.FLING_END);
+                }
                 break;
         }
 
@@ -410,6 +420,7 @@ public class OverScroller {
      * @param duration Duration of the scroll in milliseconds.
      */
     public void startScroll(int startX, int startY, int dx, int dy, int duration) {
+        ScrollOptimizer.setFlingFlag(ScrollOptimizer.FLING_END);
         mMode = SCROLL_MODE;
         mScrollerX.startScroll(startX, dx, duration);
         mScrollerY.startScroll(startY, dy, duration);
@@ -485,6 +496,8 @@ public class OverScroller {
             }
         }
 
+        ScrollOptimizer.setFlingFlag(ScrollOptimizer.FLING_START);
+
         mMode = FLING_MODE;
         mScrollerX.fling(startX, velocityX, minX, maxX, overX);
         mScrollerY.fling(startY, velocityY, minY, maxY, overY);
@@ -557,6 +570,9 @@ public class OverScroller {
      * @see #forceFinished(boolean)
      */
     public void abortAnimation() {
+        if (mMode == FLING_MODE) {
+            ScrollOptimizer.setFlingFlag(ScrollOptimizer.FLING_END);
+        }
         mScrollerX.finish();
         mScrollerY.finish();
         endAnimationTrace();
@@ -589,6 +605,7 @@ public class OverScroller {
 
     static class SplineOverScroller {
         // Initial position
+        private Context mContext;
         private int mStart;
 
         // Current position
@@ -708,6 +725,7 @@ public class OverScroller {
 
         SplineOverScroller(Context context, LongSupplier clock, boolean flywheel,
                 boolean isHorizontal) {
+            mContext = context;
             mFinished = true;
             mClock = clock;
             mFlywheel = flywheel;
@@ -1057,9 +1075,10 @@ public class OverScroller {
          */
         boolean update() {
             final long time = mClock.getAsLong();
-            final long currentTime = time - mStartTime;
+            final long adjustedTime = ScrollOptimizer.getAdjustedAnimationClock(time);
+            final long currentTime = adjustedTime - mStartTime;
 
-            if (currentTime == 0) {
+            if (currentTime <= 0) {
                 // Skip work but report that we're still going if we have a nonzero duration.
                 return mDuration > 0;
             }

@@ -74,6 +74,7 @@ import static android.os.Process.THREAD_GROUP_RESTRICTED;
 import static android.os.Process.THREAD_GROUP_TOP_APP;
 import static android.os.Process.THREAD_PRIORITY_DISPLAY;
 import static android.os.Process.THREAD_PRIORITY_TOP_APP_BOOST;
+import static android.os.Process.setCgroupProcsProcessGroup;
 
 import static com.android.internal.FrameworksBaseTrackEventOuterClass.AndroidProcessStateChangedEvent.CPU_TIME_REASONS;
 import static com.android.internal.FrameworksBaseTrackEventOuterClass.AndroidProcessStateChangedEvent.CUR_CAPABILITY_FLAGS;
@@ -155,6 +156,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.util.ArraySet;
 import android.util.IndentingPrintWriter;
+import android.util.BoostFramework;
 import android.util.Slog;
 import android.util.SparseArray;
 import android.util.SparseBooleanArray;
@@ -378,6 +380,18 @@ public abstract class OomAdjuster {
      * OOM scores.
      */
     @GuardedBy("mServiceLock")
+    // BService aging propagation (flags/props; path may be commented).
+    int mMinBServiceAgingTime = 5000;
+    int mBServiceAppThreshold = 5;
+    boolean mEnableBServicePropagation = false;
+    // Process in same process Group keep in same cgroup
+    boolean mEnableProcessGroupCgroupFollow = false;
+    boolean mProcessGroupCgroupFollowDex2oatOnly = false;
+    // Enable hooks for background apps transition
+    boolean mEnableBgt = false;
+
+    public static BoostFramework mPerf = new BoostFramework();
+
     protected final ArrayList<ProcessRecordInternal> mProcsToOomAdj = new ArrayList<>();
 
     /**
@@ -443,6 +457,13 @@ public abstract class OomAdjuster {
 
         /** Sets the OOM adjustment score for a single process. */
         void setOomAdj(int pid, int uid, @OomAdjust int adj, boolean forLmkdOnly);
+
+        /** Sets the OOM adjustment score with a keepalive weight for a single process. */
+        void setOomAdjExt(int pid, int uid, @OomAdjust int adj, int weight, boolean forLmkdOnly);
+
+        /** Sets the OOM adjustment scores with keepalive weights for a list of processes. */
+        void batchSetOomAdjExt(ArrayList<ProcessRecordInternal> procsToOomAdj,
+                ArrayList<Integer> weights);
 
         /**
          * Notifies the client component to evaluate and apply process freeze state changes.
@@ -797,7 +818,25 @@ public abstract class OomAdjuster {
 
         mLogger = new OomAdjusterDebugLogger(this, mOomConstants);
 
+        if (mPerf != null) {
+            mMinBServiceAgingTime = Integer.valueOf(mPerf.perfGetProp(
+                    "ro.vendor.qti.sys.fw.bservice_age", "5000"));
+            mBServiceAppThreshold = Integer.valueOf(mPerf.perfGetProp(
+                    "ro.vendor.qti.sys.fw.bservice_limit", "5"));
+            mEnableBServicePropagation = Boolean.parseBoolean(mPerf.perfGetProp(
+                    "ro.vendor.qti.sys.fw.bservice_enable", "false"));
+            mEnableProcessGroupCgroupFollow = Boolean.parseBoolean(mPerf.perfGetProp(
+                    "ro.vendor.qti.cgroup_follow.enable", "false"));
+            mProcessGroupCgroupFollowDex2oatOnly = Boolean.parseBoolean(mPerf.perfGetProp(
+                    "ro.vendor.qti.cgroup_follow.dex2oat_only", "false"));
+            mEnableBgt = Boolean.parseBoolean(mPerf.perfGetProp(
+                    "vendor.perf.bgt.enable", "false"));
+        }
+
         mProcessGroupHandler = new Handler(adjusterThread.getLooper(), msg -> {
+            if (QtiBackgroundHooks.get().handleProcessGroupMessage(msg)) {
+                return true;
+            }
             final int group = msg.what;
             final ProcessRecordInternal app = (ProcessRecordInternal) msg.obj;
 
@@ -1242,7 +1281,17 @@ public abstract class OomAdjuster {
                 mProcessList.getLruProcessesLOSP();
         final int numLru = lruList.size();
 
-        final boolean doKillExcessiveProcesses = shouldKillExcessiveProcesses(now);
+        final boolean doKillExcessiveProcesses;
+        final String enableVendorKillConfig = (mPerf != null)
+                ? mPerf.perfGetProp("ro.vendor.am.force_kill_excessive_processes", "true")
+                : "true";
+        if (enableVendorKillConfig.equals("true")) {
+            // Vendor explicitly wants to control this
+            doKillExcessiveProcesses = Boolean.parseBoolean(enableVendorKillConfig);
+        } else {
+            // Default AOSP / framework behavior
+            doKillExcessiveProcesses = shouldKillExcessiveProcesses(now);
+        }
         if (!doKillExcessiveProcesses) {
             if (mNextNoKillDebugMessageTime < now) {
                 Slog.d(TAG, "Not killing cached processes"); // STOPSHIP Remove it b/222365734
@@ -1420,7 +1469,13 @@ public abstract class OomAdjuster {
         }
 
         if (!mProcsToOomAdj.isEmpty()) {
-            mCallback.batchSetOomAdj(mProcsToOomAdj);
+            if (QtiBackgroundHooks.get().useAppKeepaliveManager()) {
+                ArrayList<Integer> weights =
+                    QtiBackgroundHooks.get().getProcsKeepaliveWeight(mProcsToOomAdj);
+                mCallback.batchSetOomAdjExt(mProcsToOomAdj, weights);
+            } else {
+                mCallback.batchSetOomAdj(mProcsToOomAdj);
+            }
             mProcsToOomAdj.clear();
         }
 
@@ -2360,14 +2415,48 @@ public abstract class OomAdjuster {
 
         if (state.getCurAdj() != state.getSetAdj()) {
             mCallback.onOomAdjustChanged(state.getSetAdj(), state.getCurAdj(), state);
+
+            // Hooks for background apps transition
+            if (mEnableBgt) {
+                if ((state.getSetAdj() >= CACHED_APP_MIN_ADJ &&
+                        state.getSetAdj() <= CACHED_APP_MAX_ADJ) &&
+                        state.getCurAdj() == FOREGROUND_APP_ADJ &&
+                            state.getHasForegroundActivities()) {
+                    Slog.d(TAG, "App adj change from cached state to fg state : "
+                            + state.getPid() + " " + state.processName);
+                    if (mPerf != null) {
+                        int fgAppPerfLockArgs[] = {BoostFramework.MPCTLV3_GPU_IS_APP_FG, state.getPid()};
+                        mPerf.perfLockAcquire(10, fgAppPerfLockArgs);
+                    }
+                }
+                if (state.getSetAdj() == PREVIOUS_APP_ADJ &&
+                        (state.getCurAdj() >= CACHED_APP_MIN_ADJ &&
+                        state.getCurAdj() <= CACHED_APP_MAX_ADJ) &&
+                            state.getHasActivities()) {
+                    Slog.d(TAG, "App adj change from previous state to cached state : "
+                            + state.getPid() + " " + state.processName);
+                    if (mPerf != null) {
+                        int bgAppPerfLockArgs[] = {BoostFramework.MPCTLV3_GPU_IS_APP_BG, state.getPid()};
+                        mPerf.perfLockAcquire(10, bgAppPerfLockArgs);
+                    }
+                }
+            }
             if (isBatchingOomAdj) {
                 mProcsToOomAdj.add(state);
             } else {
-                boolean forLmkdOnly = false;
-                if (state.isZramWrittenBack()) {
-                    forLmkdOnly = true;
+                if (QtiBackgroundHooks.get().useAppKeepaliveManager()) {
+                    int weight =
+                        QtiBackgroundHooks.get().getProcKeepaliveWeight(state);
+                    boolean forLmkdOnly = state.isZramWrittenBack();
+                    mCallback.setOomAdjExt(
+                            state.getPid(), state.uid, state.getCurAdj(), weight, forLmkdOnly);
+                } else {
+                    boolean forLmkdOnly = false;
+                    if (state.isZramWrittenBack()) {
+                        forLmkdOnly = true;
+                    }
+                    mCallback.setOomAdj(state.getPid(), state.uid, state.getCurAdj(), forLmkdOnly);
                 }
-                mCallback.setOomAdj(state.getPid(), state.uid, state.getCurAdj(), forLmkdOnly);
             }
 
             if (reportDebugMsgs) {
@@ -2475,6 +2564,9 @@ public abstract class OomAdjuster {
                     Slog.w(TAG, "Failed setting thread priority of " + state.getPid(), e);
                 }
             }
+
+            QtiBackgroundHooks.get().handleSchedGroupTransition(state,
+                    oldSchedGroup, curSchedGroup, mProcessGroupHandler);
         }
         if (state.getHasRepForegroundActivities() != state.getHasForegroundActivities()) {
             state.setRepForegroundActivities(state.getHasForegroundActivities());

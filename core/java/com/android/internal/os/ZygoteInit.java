@@ -141,6 +141,7 @@ public class ZygoteInit {
         Trace.traceBegin(Trace.TRACE_TAG_DALVIK, "PreloadGraphicsDriver");
         maybePreloadGraphicsDriver();
         Trace.traceEnd(Trace.TRACE_TAG_DALVIK);
+        preloadQtiPerformanceLibrary();
         preloadTextResources();
         preloadCompatConfig();
 
@@ -187,6 +188,14 @@ public class ZygoteInit {
         ZygoteHooks.onEndPreload();
 
         Log.i(TAG, "Called ZygoteHooks.endPreload()");
+    }
+
+    private static void preloadQtiPerformanceLibrary() {
+        try {
+            System.loadLibrary("qti_performance");
+        } catch (UnsatisfiedLinkError e) {
+            Log.e(TAG, "Couldn't load qti_performance");
+        }
     }
 
     native private static void nativePreloadAppProcessHALs();

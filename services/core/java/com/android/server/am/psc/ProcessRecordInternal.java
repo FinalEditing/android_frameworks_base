@@ -943,7 +943,7 @@ public abstract class ProcessRecordInternal {
     }
 
     @GuardedBy(anyOf = {"mServiceLock", "mProcLock"})
-    @OomAdjust int getCurRawAdj() {
+    public @OomAdjust int getCurRawAdj() {
         return mCurRawAdj;
     }
 
@@ -970,7 +970,7 @@ public abstract class ProcessRecordInternal {
     }
 
     @GuardedBy(anyOf = {"mServiceLock", "mProcLock"})
-    @OomAdjust int getCurAdj() {
+    public @OomAdjust int getCurAdj() {
         return mCurAdj;
     }
 
@@ -1103,7 +1103,7 @@ public abstract class ProcessRecordInternal {
     }
 
     @GuardedBy(anyOf = {"mServiceLock", "mProcLock"})
-    @SchedGroup int getCurrentSchedulingGroup() {
+    public @SchedGroup int getCurrentSchedulingGroup() {
         return mCurSchedGroup;
     }
 
@@ -1228,12 +1228,12 @@ public abstract class ProcessRecordInternal {
     public abstract long getLastStateTime();
 
     @GuardedBy({"mServiceLock", "mProcLock"})
-    void setSavedPriority(int savedPriority) {
+    public void setSavedPriority(int savedPriority) {
         mSavedPriority = savedPriority;
     }
 
     @GuardedBy(anyOf = {"mServiceLock", "mProcLock"})
-    int getSavedPriority() {
+    public int getSavedPriority() {
         return mSavedPriority;
     }
 

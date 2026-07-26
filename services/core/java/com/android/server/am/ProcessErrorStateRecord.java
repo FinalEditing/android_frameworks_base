@@ -390,6 +390,10 @@ class ProcessErrorStateRecord {
             return;
         }
 
+        if (QtiBackgroundManager.getInstance().shouldSkipAnrForFrozenApp(mApp)) {
+            return;
+        }
+
         final boolean isSilentAnr;
         final UUID errorId;
         latencyTracker.waitingOnAMSLockStarted();
