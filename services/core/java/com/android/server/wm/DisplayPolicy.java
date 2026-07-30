@@ -1301,14 +1301,16 @@ public class DisplayPolicy {
         if (!isSingletonPerDisplay(windowType)) {
             return ADD_OKAY;
         }
-        if (com.android.window.flags.Flags.addWindowReturnPermissionDenied()) {
-            if (mContext.checkPermission(systemUiPermission,
-                    callingPid, callingUid) != PackageManager.PERMISSION_GRANTED) {
-                return ADD_PERMISSION_DENIED;
+        if (!mService.mAtmService.isCallerRecents(callingUid)) {
+            if (com.android.window.flags.Flags.addWindowReturnPermissionDenied()) {
+                if (mContext.checkPermission(systemUiPermission,
+                        callingPid, callingUid) != PackageManager.PERMISSION_GRANTED) {
+                    return ADD_PERMISSION_DENIED;
+                }
+            } else {
+                mContext.enforcePermission(systemUiPermission, callingPid, callingUid,
+                        "DisplayPolicy");
             }
-        } else {
-            mContext.enforcePermission(systemUiPermission, callingPid, callingUid,
-                    "DisplayPolicy");
         }
 
         switch (windowType) {
