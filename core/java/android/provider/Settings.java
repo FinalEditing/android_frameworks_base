@@ -13908,6 +13908,9 @@ public final class Settings {
 	@android.annotation.Hide
 	public static final String PULSE_BASS_HAPTICS = "pulse_bass_haptics";
 
+        @android.annotation.Hide
+        public static final String PULSE_CAPTURE_MODE = "pulse_capture_mode";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.
