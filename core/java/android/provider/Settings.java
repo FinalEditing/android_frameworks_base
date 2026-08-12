@@ -21785,6 +21785,18 @@ public final class Settings {
         public static final String SCENE_CONTAINER_ENABLED = "scene_container_enabled";
 
         /**
+         * Whether Evolution X should block screenshot detection.
+         */
+        @android.annotation.Hide
+        public static final String EVOLUTION_WINDOW_BLOCK_SCREENSHOT_DETECTION = "window_block_screenshot_detection";
+
+        /**
+         * Whether Evolution X should block screen recording detection.
+         */
+        @android.annotation.Hide
+        public static final String EVOLUTION_WINDOW_BLOCK_SCREENRECORD_DETECTION = "window_block_screenrecord_detection";
+
+        /**
          * Settings migrated from Wear OS settings provider.
          */
         @Hide
