@@ -421,10 +421,22 @@ public final class AppLockLocalService implements AppLockInternal,
         }
     }
 
+    private long getAppLockTimeoutMs(int userId) {
+        return android.provider.Settings.Secure.getLongForUser(
+                mAmService.mContext.getContentResolver(),
+                "app_lock_timeout",
+                mAppLockGracePeriodMs,
+                userId);
+    }
+
     private boolean isLastAuthWithinGracePeriod(String packageName, int userId) {
         final long lastSuccessfulAuth = getLastSuccessfulAuthTimeForLockedPackage(packageName,
                 userId);
-        return lastSuccessfulAuth + mAppLockGracePeriodMs > SystemClock.elapsedRealtime()
+        long timeoutMs = getAppLockTimeoutMs(userId);
+        if (timeoutMs == -1) {
+            return lastSuccessfulAuth != AppLockLockedState.INVALID_AUTH_TIME_MS;
+        }
+        return lastSuccessfulAuth + timeoutMs > SystemClock.elapsedRealtime()
                 && lastSuccessfulAuth != AppLockLockedState.INVALID_AUTH_TIME_MS;
     }
 
@@ -820,6 +832,11 @@ public final class AppLockLocalService implements AppLockInternal,
             Slog.d(TAG, "handleLockedState for " + packageName + " and user: " + userId);
         }
 
+        long timeoutMs = getAppLockTimeoutMs(userId);
+        if (timeoutMs == -1) {
+            return;
+        }
+
         if (getOrCreateAppLockLockedStateLocked(packageName, userId).mLockedUpdateRunnable
                 != null) {
             if (DEBUG) {
@@ -835,7 +852,7 @@ public final class AppLockLocalService implements AppLockInternal,
 
         getOrCreateAppLockLockedStateLocked(packageName, userId).mLockedUpdateRunnable =
                 setPackageLocked;
-        mInjector.getHandler().postDelayed(setPackageLocked, mAppLockGracePeriodMs);
+        mInjector.getHandler().postDelayed(setPackageLocked, timeoutMs);
     }
 
     @Override
