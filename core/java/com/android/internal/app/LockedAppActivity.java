@@ -676,6 +676,10 @@ public final class LockedAppActivity extends Activity {
             Slog.d(TAG, "onResume: " + mActivityMode.name() + " mode");
         }
 
+        if (!isOneShotAuthMode() && finishIfUnlocked(mPackageName, mUserId)) {
+            return;
+        }
+
         if (isLockedTaskMode()) {
             if (DEBUG) {
                 Slog.d(TAG, "onResume: requesting to show biometric prompt in locked task mode");
