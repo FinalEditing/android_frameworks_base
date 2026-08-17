@@ -514,9 +514,7 @@ public final class LockedAppActivity extends Activity {
      * </ul>
      */
     private void applyTheme() {
-        mInjector.setTheme(this, (isInterceptMode() || isOneShotAuthMode())
-                ? android.R.style.Theme_DeviceDefault_Panel
-                : android.R.style.Theme_DeviceDefault_NoActionBar);
+        mInjector.setTheme(this, android.R.style.Theme_DeviceDefault_NoActionBar);
     }
 
     @Override
@@ -545,11 +543,6 @@ public final class LockedAppActivity extends Activity {
      * @return {@code true} if the UI was successfully configured, {@code false} otherwise.
      */
     private boolean setupUi(@NonNull Configuration config) {
-        if (isInterceptMode() || isOneShotAuthMode()) {
-            // In intercept, uninstall, and clear storage modes, ensure the activity is translucent.
-            mInjector.setTranslucent(this, true);
-            return true;
-        }
         return setupLockedTaskModeUi(config);
     }
 
@@ -805,7 +798,7 @@ public final class LockedAppActivity extends Activity {
     }
 
     /**
-     * Builds and displays the {@link BiometricPrompt} to the user.
+     * Builds and displays the {@link BiometricPrompt} or custom credential UI to the user.
      *
      * <p>For a single app, the {@link BiometricPrompt} is configured with that specific
      * application's label and icon. In multi-window or split-screen scenarios where multiple locked
@@ -819,6 +812,54 @@ public final class LockedAppActivity extends Activity {
             mIsAuthFlowActive = true;
             km.requestDismissKeyguard(this, new AppLockKeyguardDismissCallback());
             return;
+        }
+
+        int credentialType = AppLockCredentialUtils.getCredentialType(this, mUserId);
+        if (credentialType != AppLockCredentialUtils.CREDENTIAL_TYPE_DEVICE) {
+            boolean biometricsAllowed = AppLockCredentialUtils.isBiometricsAllowed(this, mUserId);
+            android.hardware.biometrics.BiometricManager bm = getSystemService(android.hardware.biometrics.BiometricManager.class);
+            boolean canBiometric = bm != null && bm.canAuthenticate(Authenticators.BIOMETRIC_STRONG) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+
+            if (biometricsAllowed && canBiometric) {
+                final BiometricPrompt.Builder biometricPromptBuilder = mInjector.getBiometricPromptBuilder(this)
+                        .setTitle(getString(R.string.biometric_dialog_default_title))
+                        .setDescription(getString(R.string.locked_app_biometric_prompt_desc_one_app))
+                        .setLogoDescription(mPackageLabel != null ? mPackageLabel.toString() : "")
+                        .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG)
+                        .setNegativeButton(getString(R.string.cancel), getMainExecutor(), (dialog, which) -> {
+                            mIsAuthFlowActive = false;
+                            showCustomCredentialUi();
+                        });
+                if (mPackageLogo != null) {
+                    biometricPromptBuilder.setLogoBitmap(mPackageLogo);
+                }
+                final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
+                mCancellationSignal = new CancellationSignal();
+
+                biometricPrompt.authenticateUser(mCancellationSignal, getMainExecutor(),
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                                mAuthenticationCallback.onAuthenticationSucceeded(result);
+                            }
+
+                            @Override
+                            public void onAuthenticationError(int errorCode, CharSequence errString) {
+                                if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                                        && errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                                    mIsAuthFlowActive = false;
+                                    showCustomCredentialUi();
+                                } else {
+                                    mAuthenticationCallback.onAuthenticationError(errorCode, errString);
+                                }
+                            }
+                        }, mUserId);
+                mIsAuthFlowActive = true;
+                return;
+            } else {
+                showCustomCredentialUi();
+                return;
+            }
         }
 
         final List<String> appLabels = getPackagesWithVisibleAppLockOverlayLabels();
@@ -936,6 +977,34 @@ public final class LockedAppActivity extends Activity {
         if (isOneShotAuthMode() || isInterceptMode()) {
             finish();
         }
+    }
+
+    private void showCustomCredentialUi() {
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+        try {
+            getWindow().getAttributes().setBlurBehindRadius(80);
+        } catch (Throwable ignored) {}
+        getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        getWindow().setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.MATCH_PARENT);
+
+        AppLockCustomCredentialView customView = new AppLockCustomCredentialView(this);
+        customView.setUserId(mUserId);
+        customView.setAppDetails(mPackageLabel, mPackageLogo);
+        customView.setOnUnlockListener(new AppLockCustomCredentialView.OnUnlockListener() {
+            @Override
+            public void onUnlocked() {
+                mAuthenticationCallback.onAuthenticationSucceeded(null);
+            }
+
+            @Override
+            public void onCancelled() {
+                mAuthenticationCallback.onAuthenticationError(
+                        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, null);
+            }
+        });
+        mIsAuthFlowActive = true;
+        setContentView(customView);
     }
 
     /**
