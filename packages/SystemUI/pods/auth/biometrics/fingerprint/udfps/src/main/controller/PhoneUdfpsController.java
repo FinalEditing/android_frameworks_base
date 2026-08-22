@@ -171,6 +171,7 @@ public class PhoneUdfpsController implements UdfpsController {
     private final UserActivityNotifier mUserActivityNotifier;
     private final WindowManager mWindowManager;
     private final DelayableExecutor mFgExecutor;
+    private static final long UDFPS_DISPLAY_MODE_LINGER_MS = 1000L;
     @NonNull
     private final Executor mBiometricExecutor;
     @NonNull
@@ -290,6 +291,8 @@ public class PhoneUdfpsController implements UdfpsController {
     private boolean mScreenOn;
     private Runnable mAodInterruptRunnable;
     private boolean mOnFingerDown;
+    private boolean mHalPointerDownReported;
+    private boolean mAuthOutcomeReached;
     private boolean mAttemptedToDismissKeyguard;
     private final Set<UdfpsController.Callback> mCallbacks = new HashSet<>();
 
@@ -356,7 +359,9 @@ public class PhoneUdfpsController implements UdfpsController {
         @Override
         public void onBiometricAuthFailed(@NonNull BiometricSourceType type) {
             if (type == FINGERPRINT && mOverlay != null) {
+                mAuthOutcomeReached = true;
                 mFgExecutor.execute(() -> hideUdfpsAnimation());
+                releaseUdfpsDisplayModeImmediately();
             }
         }
 
@@ -364,22 +369,34 @@ public class PhoneUdfpsController implements UdfpsController {
         public void onBiometricError(int msgId, String errString,
                 @NonNull BiometricSourceType type) {
             if (type == FINGERPRINT && mOverlay != null) {
+                mAuthOutcomeReached = true;
                 mFgExecutor.execute(() -> hideUdfpsAnimation());
+                releaseUdfpsDisplayModeImmediately();
             }
         }
 
         @Override
         public void onLockedOutStateChanged(@NonNull BiometricSourceType type) {
             if (type == FINGERPRINT && mOverlay != null) {
+                mAuthOutcomeReached = true;
                 mFgExecutor.execute(() -> hideUdfpsAnimation());
+                releaseUdfpsDisplayModeImmediately();
             }
         }
 
         @Override
         public void onBiometricAuthenticated(int userId, BiometricSourceType type,
                 boolean isStrongBiometric) {
+            mAuthOutcomeReached = true;
             if (mOverlay != null) {
                 mFgExecutor.execute(() -> hideUdfpsAnimation());
+            }
+            mSkipLingerOnNextUnconfigure = false;
+            if (!mOnFingerDown && mOverlay != null) {
+                final View view = mOverlay.getTouchOverlay();
+                if (view instanceof UdfpsTouchOverlay udfpsView && !udfpsView.isDisplayConfigured()) {
+                    mFgExecutor.execute(() -> reconfigureAndWindDownDisplay(udfpsView));
+                }
             }
         }
     };
@@ -471,8 +488,6 @@ public class PhoneUdfpsController implements UdfpsController {
                         return;
                     }
                     mAcquiredReceived = true;
-                    final View view = mOverlay.getTouchOverlay();
-                    unconfigureDisplay(view);
                     tryAodSendFingerUp();
                 });
             }
@@ -1129,6 +1144,63 @@ public class PhoneUdfpsController implements UdfpsController {
         }
     }
 
+    private static final float UDFPS_WIND_DOWN_INTERMEDIATE_HZ = 60f;
+    private static final long UDFPS_WIND_DOWN_INTERMEDIATE_MS = 500L;
+
+    private boolean mSkipLingerOnNextUnconfigure = false;
+
+    private void scheduleUnconfigureDisplay(View view) {
+        if (!isOptical() || !(view instanceof UdfpsTouchOverlay udfpsView)) {
+            return;
+        }
+        if (mSkipLingerOnNextUnconfigure) {
+            mSkipLingerOnNextUnconfigure = false;
+            unconfigureDisplay(view);
+            return;
+        }
+        final Object token = udfpsView.currentDisplayModeToken();
+        if (token == null) {
+            return;
+        }
+        mFgExecutor.executeDelayed(() -> {
+            udfpsView.requestDisplayRateIfCurrent(token, UDFPS_WIND_DOWN_INTERMEDIATE_HZ);
+            mFgExecutor.executeDelayed(
+                    () -> udfpsView.unconfigureDisplayIfCurrent(token),
+                    UDFPS_WIND_DOWN_INTERMEDIATE_MS);
+        }, UDFPS_DISPLAY_MODE_LINGER_MS);
+    }
+
+    private void reconfigureAndWindDownDisplay(UdfpsTouchOverlay udfpsView) {
+        if (udfpsView.isDisplayConfigured()) {
+            // Superseded by a new touch/configuration since this was scheduled; nothing to do.
+            return;
+        }
+        udfpsView.reconfigureDisplayRateOnly(() -> {
+            final Object token = udfpsView.currentDisplayModeToken();
+            if (token == null) {
+                return;
+            }
+            mFgExecutor.executeDelayed(() -> {
+                udfpsView.requestDisplayRateIfCurrent(token, UDFPS_WIND_DOWN_INTERMEDIATE_HZ);
+                mFgExecutor.executeDelayed(
+                        () -> udfpsView.unconfigureDisplayIfCurrent(token),
+                        UDFPS_WIND_DOWN_INTERMEDIATE_MS);
+            }, UDFPS_DISPLAY_MODE_LINGER_MS);
+        });
+    }
+
+    private void releaseUdfpsDisplayModeImmediately() {
+        if (mOverlay == null) {
+            return;
+        }
+        final View view = mOverlay.getTouchOverlay();
+        if (mOnFingerDown) {
+            mSkipLingerOnNextUnconfigure = true;
+            return;
+        }
+        mFgExecutor.execute(() -> unconfigureDisplay(view));
+    }
+
     /**
      * Request fingerprint scan.
      *
@@ -1336,6 +1408,8 @@ public class PhoneUdfpsController implements UdfpsController {
             mDeviceEntryFaceAuthInteractor.onUdfpsSensorTouched();
         }
         mOnFingerDown = true;
+        mHalPointerDownReported = true;
+        mAuthOutcomeReached = false;
         mFingerprintManager.onPointerDown(requestId, mSensorProps.sensorId, pointerId, x, y,
                 minor, major, orientation, time, gestureStart, isAod);
 
@@ -1419,9 +1493,12 @@ public class PhoneUdfpsController implements UdfpsController {
             mSmartPixelsFlag = false;
         }
 
-        if (mOnFingerDown) {
+        if (mHalPointerDownReported) {
             mFingerprintManager.onPointerUp(requestId, mSensorProps.sensorId, pointerId, x,
                     y, minor, major, orientation, time, gestureStart, isAod);
+            mHalPointerDownReported = false;
+        }
+        if (mOnFingerDown) {
             if (isOptical()) {
                 for (Callback cb : mCallbacks) {
                     cb.onFingerUp();
@@ -1438,7 +1515,10 @@ public class PhoneUdfpsController implements UdfpsController {
             }
         }
 
-        unconfigureDisplay(view);
+        if (!mAuthOutcomeReached) {
+            mSkipLingerOnNextUnconfigure = true;
+        }
+        scheduleUnconfigureDisplay(view);
         cancelAodSendFingerUpAction();
     }
 
