@@ -14410,6 +14410,9 @@ public final class Settings {
         public static final String PULSE_SHOW_ON_AMBIENT = "pulse_show_on_ambient";
 
         @android.annotation.Hide
+        public static final String PULSE_SHOW_ON_MEDIA_PLAYER = "media_player_pulse_enabled";
+
+        @android.annotation.Hide
         public static final String PULSE_HEIGHT_MULTIPLIER = "pulse_height_multiplier";
 
         @android.annotation.Hide
