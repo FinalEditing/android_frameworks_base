@@ -14394,12 +14394,6 @@ public final class Settings {
         @android.annotation.Hide
         public static final String LOCKSCREEN_PULSE_ENABLED = "lockscreen_pulse_enabled";
 
-        /**
-         * Pulse lockscreen music visualizer on ambient display
-         * @hide
-         */
-        public static final String AMBIENT_PULSE_ENABLED = "ambient_pulse_enabled";
-
         @android.annotation.Hide
         public static final String PULSE_BAR_COUNT = "pulse_bar_count";
 
