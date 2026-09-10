@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -168,6 +171,13 @@ fun StatusBarDynamicIslandChip(
             .coerceAtLeast(56.dp)
 
     val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+        label = "chipPressScale",
+    )
     val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
     val startGap = if (isStartAnchored) cutoutSpec.embeddedGapWidth else 0.dp
 
@@ -181,18 +191,21 @@ fun StatusBarDynamicIslandChip(
                     max = (compactWidth ?: (CompactIslandMaxWidth * widthScale)) + startGap,
                 )
                 .graphicsLayer {
-                    scaleX = collapseState.scale
+                    scaleX = collapseState.scale * pressScale
+                    scaleY = pressScale
                     if (isStartAnchored) transformOrigin = TransformOrigin(0f, 0.5f)
                 }
                 .clip(chipShape)
                 .background(Color.Black)
                 .border(width = 1.dp, color = chipOutline, shape = chipShape)
                 .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
                     onClick = hapticOnTap,
                     onLongClick = mediaOpenApp?.let { { hapticOnLongPress() } },
                 )
                 .padding(
-                    start = if (isStartAnchored) startGap else 10.dp * widthScale,
+                    start = if (isStartAnchored) startGap else 8.dp * widthScale,
                     end = if (isStartAnchored) 8.dp * widthScale else 12.dp * widthScale,
                     top = 7.dp * heightScale,
                     bottom = 7.dp * heightScale,
@@ -256,7 +269,7 @@ fun StatusBarDynamicIslandChip(
                 if (popupContent.model.isPlaying) {
                     AudioReactiveBars(
                         isPlaying = true,
-                        color = chipContentColor,
+                        color = IslandAccents.Music,
                         artworkDrawable = artworkDrawable,
                     )
                 } else if (pageCount > 1) {

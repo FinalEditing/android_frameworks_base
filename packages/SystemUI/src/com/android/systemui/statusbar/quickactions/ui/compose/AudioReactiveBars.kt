@@ -300,7 +300,7 @@ fun AudioReactiveBars(
             val playingLevel = playingFloats[index].value
 
             val hasActiveHardwareCapture =
-                isPlaying && (android.os.SystemClock.elapsedRealtime() - lastAudioCaptureMs < 1200L)
+                isPlaying && (android.os.SystemClock.elapsedRealtime() - lastAudioCaptureMs < 400L)
 
             val level =
                 when {
