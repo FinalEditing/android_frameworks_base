@@ -36,6 +36,8 @@ import com.android.systemui.util.time.SystemClock
  * displaying its popup at a time.
  */
 sealed class QuickActionChipId(val value: String) {
+    data class SystemEvent(val eventId: String) : QuickActionChipId("SystemEvent:$eventId")
+
     data object MediaControl : QuickActionChipId("MediaControl")
 
     data object ScreenRecord : QuickActionChipId("ScreenRecord")
@@ -68,6 +70,7 @@ data class ChipIcon(
     val icon: Icon,
     val onClick: (() -> Unit)? = null,
     val isHighlighted: Boolean = false,
+    val tint: Boolean = true,
 )
 
 /** Content displayed to the right of the popup chip icons */
@@ -82,6 +85,26 @@ sealed class ChipContent {
 /** Rich popup contents associated with a status bar chip. */
 sealed interface PopupContentModel {
     data object None : PopupContentModel
+
+    data class SystemEvent(
+        val kind: SystemEventKind,
+        val title: String,
+        val text: String,
+        val actions: List<com.android.systemui.statusbar.quickactions.popups.shared.model.PopupActionModel>,
+        val progress: Float? = null,
+        val callStartTimeMs: Long? = null,
+        val timerEndTimeMs: Long? = null,
+        val timerEndElapsedRealtimeMs: Long? = null,
+        val timerRemainingMs: Long? = null,
+        val timerOriginalDurationMs: Long? = null,
+        val timerPaused: Boolean = false,
+        val indeterminate: Boolean = false,
+        val icon: Icon? = null,
+        val appName: String? = null,
+        val prominentText: String? = null,
+        val pulse: Boolean = false,
+        val image: Icon? = null,
+    ) : PopupContentModel
 
     data class Media(
         val model: MediaControlChipModel,
@@ -133,6 +156,12 @@ sealed class QuickActionChipModel {
         val contentDescription: ContentDescription? = null,
         val popupViewModelFactory: StatusBarPopupViewModel.Factory? = null,
         val popupContent: PopupContentModel = PopupContentModel.None,
+        val callStartTimeMs: Long? = null,
+        val autoPopupRequest: Long? = null,
+        val autoPopupDurationMs: Long = 0L,
+        val onAutoPopupShown: () -> Unit = {},
+        val onPopupShown: () -> Unit = {},
+        val onPopupHidden: () -> Unit = {},
     ) : QuickActionChipModel() {
         override val logName = "Shown(id=$chipId, toggled=$isPopupShown)"
     }

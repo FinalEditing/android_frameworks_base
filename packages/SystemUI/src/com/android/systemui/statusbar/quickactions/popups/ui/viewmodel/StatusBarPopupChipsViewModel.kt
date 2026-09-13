@@ -54,6 +54,8 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -70,6 +72,7 @@ constructor(
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val quickActionsInteractor: QuickActionsInteractor,
     private val statusBarVisibilityInteractor: StatusBarVisibilityInteractor,
+    systemEventChipsFactory: SystemEventPopupChipsViewModel.Factory,
     mediaControlChipFactory: MediaControlChipViewModel.Factory,
     avControlsChipFactory: AvControlsChipViewModel.Factory,
     shareScreenPrivacyIndicatorFactory: ShareScreenPrivacyIndicatorViewModel.Factory,
@@ -83,6 +86,7 @@ constructor(
     alarmChipFactory: AlarmPopupChipViewModel.Factory,
 ) : HydratedActivatable() {
 
+    private val systemEventChips by lazy { systemEventChipsFactory.create() }
     private val mediaControlChip by lazy { mediaControlChipFactory.create() }
     private val avControlsChip by lazy { avControlsChipFactory.create() }
     private val shareScreenPrivacyIndicator by lazy { shareScreenPrivacyIndicatorFactory.create() }
@@ -103,12 +107,25 @@ constructor(
             override fun onChange(selfChange: Boolean) {
                 isDynamicIslandEnabled = readDynamicIslandEnabled()
                 if (!isDynamicIslandEnabled) {
-                    currentShownPopupChipId = null
+                    showPopup(null)
                 }
             }
         }
 
     private var isOnLockscreen by mutableStateOf(false)
+    private var isReadyForAutoPopup by mutableStateOf(false)
+    private var autoPopupJob: Job? = null
+
+    private fun showPopup(id: QuickActionChipId?) {
+        autoPopupJob?.cancel()
+        autoPopupJob = null
+        if (currentShownPopupChipId != id) {
+            systemEventChips.chips.firstOrNull { it.chipId == currentShownPopupChipId }
+                ?.onPopupHidden?.invoke()
+        }
+        currentShownPopupChipId = id
+        systemEventChips.chips.firstOrNull { it.chipId == id }?.onPopupShown?.invoke()
+    }
 
     /** The ID of the current chip that is currently active, or `null` if no chip is active. */
     private val currentActiveQuickActionId: QuickActionChipId?
@@ -169,37 +186,39 @@ constructor(
 
         candidateChips
             .filterIsInstance<QuickActionChipModel.PopupChip>()
-            .map { chip ->
-                val isShown =
-                    (chip.chipId == currentActiveQuickActionId) ||
-                        (chip.chipId == currentShownPopupChipId)
-                chip.copy(
-                    isPopupShown = isShown,
-                    showPopup = { currentShownPopupChipId = chip.chipId },
-                    hidePopup = {
-                        if (currentShownPopupChipId == chip.chipId) {
-                            currentShownPopupChipId = null
-                        }
-                        quickActionsInteractor.close()
-                    },
-                    togglePopup = { _, anchorBounds ->
-                        chip.popupViewModelFactory?.let { factory ->
-                            quickActionsInteractor.toggle(
-                                QuickActionPanelModel(
-                                    chipId = chip.chipId,
-                                    anchorBounds = anchorBounds,
-                                    panelContentViewModelFactory = factory,
-                                )
-                            )
-                        } ?: run {
+            .let { chips ->
+                (systemEventChips.chips + chips).map { chip ->
+                    val isShown =
+                        (chip.chipId == currentActiveQuickActionId) ||
+                            (chip.chipId == currentShownPopupChipId)
+                    chip.copy(
+                        isPopupShown = isShown,
+                        showPopup = { showPopup(chip.chipId) },
+                        hidePopup = {
                             if (currentShownPopupChipId == chip.chipId) {
-                                currentShownPopupChipId = null
-                            } else {
-                                currentShownPopupChipId = chip.chipId
+                                showPopup(null)
                             }
-                        }
-                    },
-                )
+                            quickActionsInteractor.close()
+                        },
+                        togglePopup = { _, anchorBounds ->
+                            chip.popupViewModelFactory?.let { factory ->
+                                quickActionsInteractor.toggle(
+                                    QuickActionPanelModel(
+                                        chipId = chip.chipId,
+                                        anchorBounds = anchorBounds,
+                                        panelContentViewModelFactory = factory,
+                                    )
+                                )
+                            } ?: run {
+                                if (currentShownPopupChipId == chip.chipId) {
+                                    showPopup(null)
+                                } else {
+                                    showPopup(chip.chipId)
+                                }
+                            }
+                        },
+                    )
+                }
             } +
             (if (StatusBarPopupChips.isEnabled) {
                 listOfNotNull(bundle.assistant, bundle.ime).filter {
@@ -227,6 +246,40 @@ constructor(
                     .collectLatest { isOnLockscreen = it }
             }
 
+            launch {
+                keyguardTransitionInteractor.isFinishedIn(KeyguardState.GONE)
+                    .collectLatest { isReadyForAutoPopup = it }
+            }
+
+            launch {
+                val consumedRequests = mutableMapOf<QuickActionChipId, Long>()
+                snapshotFlow {
+                    Triple(systemEventChips.chips, isDynamicIslandEnabled, isReadyForAutoPopup)
+                }.collect { (chips, enabled, unlocked) ->
+                    val ids = chips.map { it.chipId }.toSet()
+                    consumedRequests.keys.retainAll(ids)
+                    if (!enabled || !unlocked) {
+                        showPopup(null)
+                        return@collect
+                    }
+                    if (currentShownPopupChipId is QuickActionChipId.SystemEvent &&
+                        currentShownPopupChipId !in ids) showPopup(null)
+                    val requests = chips.filter { chip ->
+                        chip.autoPopupRequest != null && consumedRequests[chip.chipId] != chip.autoPopupRequest
+                    }
+                    requests.forEach { consumedRequests[it.chipId] = it.autoPopupRequest!! }
+                    requests.firstOrNull()?.let { chip ->
+                        showPopup(chip.chipId)
+                        chip.onAutoPopupShown()
+                        if (chip.autoPopupDurationMs > 0L) autoPopupJob = launch {
+                            delay(chip.autoPopupDurationMs)
+                            if (currentShownPopupChipId == chip.chipId) showPopup(null)
+                        }
+                    }
+                }
+            }
+
+            launch { systemEventChips.activate() }
             launch { avControlsChip.activate() }
             launch { mediaControlChip.activate() }
             launch { shareScreenPrivacyIndicator.activate() }
@@ -260,12 +313,13 @@ constructor(
                         bundle.asList.find { it.chipId == activeId } is QuickActionChipModel.Hidden
                     }
                     .filter { isHidden -> isHidden }
-                    .collect { currentShownPopupChipId = null }
+                    .collect { showPopup(null) }
             }
 
             try {
                 awaitCancellation()
             } finally {
+                showPopup(null)
                 context.contentResolver.unregisterContentObserver(dynamicIslandObserver)
             }
         }

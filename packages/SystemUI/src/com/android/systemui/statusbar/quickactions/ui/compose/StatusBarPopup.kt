@@ -67,6 +67,7 @@ import com.android.systemui.statusbar.quickactions.screenrecord.ui.compose.Scree
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.stopwatch.ui.compose.StopwatchPopup
+import com.android.systemui.statusbar.quickactions.popups.ui.compose.SystemEventPopup
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.POPUP_COLOR_MODE_BLUR
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -307,6 +308,7 @@ fun StatusBarPopup(
                     is PopupContentModel.Flashlight -> FlashlightPopup(model = popupContent.model)
                     is PopupContentModel.Stopwatch -> StopwatchPopup(model = popupContent.model)
                     is PopupContentModel.Alarm -> AlarmPopup(model = popupContent.model)
+                    is PopupContentModel.SystemEvent -> SystemEventPopup(model = popupContent)
                     PopupContentModel.None -> Unit
                 }
             }

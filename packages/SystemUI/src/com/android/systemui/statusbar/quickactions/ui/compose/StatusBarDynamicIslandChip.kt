@@ -145,6 +145,7 @@ fun StatusBarDynamicIslandChip(
     }
 
     val compactWidth = compactIslandWidthFor(viewModel.popupContent)?.times(widthScale)
+    val chipText = rememberChipText(viewModel)
     val hasInlineTimer = viewModel.popupContent is PopupContentModel.Stopwatch
     val trailingDecorationWidth =
         when (val popupContent = viewModel.popupContent) {
@@ -235,11 +236,11 @@ fun StatusBarDynamicIslandChip(
                             Modifier
                         }
                     ),
-                tint = if (isArtworkLike) Color.Unspecified else chipContentColor,
+                tint = if (isArtworkLike || !chipIcon.tint) Color.Unspecified else chipContentColor,
             )
         }
 
-        viewModel.chipText
+        chipText
             ?.takeIf {
                 !isMediaChip &&
                     viewModel.popupContent !is PopupContentModel.ScreenRecord &&

@@ -103,8 +103,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.android.systemui.axdynamicbar.model.IslandEvent
-import com.android.systemui.axdynamicbar.model.RecordingState
+import com.android.systemui.islandevents.model.IslandEvent
+import com.android.systemui.islandevents.model.RecordingState
 import com.android.systemui.axdynamicbar.shared.*
 import com.android.systemui.axdynamicbar.ui.AxDynamicBarChipViewModel
 import com.android.systemui.axdynamicbar.ui.KeyguardBatteryInfo
@@ -262,11 +262,11 @@ fun AxDynamicBarKeyguardChip(
             val chipState = state
             if (chipState != null) {
                 val rawEvent = chipState.event
-                val displayEvent: com.android.systemui.axdynamicbar.model.IslandEvent? =
+                val displayEvent: com.android.systemui.islandevents.model.IslandEvent? =
                     when {
                         isKeyguardMusicPillEnabled -> rawEvent
-                        rawEvent is com.android.systemui.axdynamicbar.model.IslandEvent.Media -> {
-                            chipState.allEvents.firstOrNull { it !is com.android.systemui.axdynamicbar.model.IslandEvent.Media }
+                        rawEvent is com.android.systemui.islandevents.model.IslandEvent.Media -> {
+                            chipState.allEvents.firstOrNull { it !is com.android.systemui.islandevents.model.IslandEvent.Media }
                         }
                         else -> rawEvent
                     }
@@ -875,6 +875,7 @@ private fun AnimatedBatteryFillIcon(level: Int, color: Color, iconSize: Dp = Bat
 @Composable
 private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modifier, batteryString: String = "") {
     when (event) {
+        is IslandEvent.Call -> Unit
         is IslandEvent.AudioRecording -> when (event.state) {
             RecordingState.RECORDING -> ElapsedTimeText(
                 event.startTimeMs, color, modifier, event.pausedDurationMs,
@@ -946,6 +947,7 @@ private fun KeyguardPrimaryText(event: IslandEvent, color: Color, modifier: Modi
 
 @Composable
 private fun secondaryTextFor(event: IslandEvent): String? = when (event) {
+    is IslandEvent.Call -> null
     is IslandEvent.Media -> event.artist.takeIf { it.isNotBlank() }
     is IslandEvent.AudioRecording -> event.appName.takeIf { it.isNotBlank() }
     is IslandEvent.Timer,

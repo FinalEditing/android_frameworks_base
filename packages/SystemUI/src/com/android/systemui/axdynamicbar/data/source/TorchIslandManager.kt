@@ -1,6 +1,6 @@
 package com.android.systemui.axdynamicbar.data.source
 
-import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.islandevents.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.flashlight.domain.interactor.FlashlightInteractor
