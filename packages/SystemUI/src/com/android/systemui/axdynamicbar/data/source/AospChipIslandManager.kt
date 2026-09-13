@@ -18,7 +18,7 @@ package com.android.systemui.axdynamicbar.data.source
 
 import com.android.systemui.axdynamicbar.domain.AospChipAbsorptionPolicy
 import com.android.systemui.axdynamicbar.domain.AxDynamicBarChipsRefiner
-import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.islandevents.model.IslandEvent
 import com.android.systemui.dagger.SysUISingleton
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow

@@ -39,8 +39,8 @@ import android.media.AudioManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.android.systemui.axdynamicbar.model.IslandEvent
-import com.android.systemui.axdynamicbar.model.RecordingState
+import com.android.systemui.islandevents.model.IslandEvent
+import com.android.systemui.islandevents.model.RecordingState
 import com.android.systemui.res.R
 
 /**
@@ -73,6 +73,12 @@ internal val EventStyle.accent: Color
     @Composable get() = tone.tint
 
 internal fun eventStyleFor(event: IslandEvent): EventStyle = when (event) {
+    is IslandEvent.Call -> EventStyle(
+        tier = ChipTier.LIVE,
+        tone = IslandTone.ACCENT,
+        icon = Icons.Filled.Notifications,
+        labelRes = R.string.ax_dynamic_bar_on,
+    )
     is IslandEvent.AudioRecording -> EventStyle(
         tier = ChipTier.LIVE,
         tone = when (event.state) {

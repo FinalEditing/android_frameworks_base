@@ -2,10 +2,10 @@ package com.android.systemui.axdynamicbar.domain
 
 import android.net.Uri
 import com.android.systemui.axdynamicbar.data.IslandEventRepository
-import com.android.systemui.axdynamicbar.model.IslandEvent
+import com.android.systemui.islandevents.model.IslandEvent
 import com.android.systemui.axdynamicbar.model.IslandState
 import com.android.systemui.axdynamicbar.model.IslandUiState
-import com.android.systemui.axdynamicbar.model.RecordingState
+import com.android.systemui.islandevents.model.RecordingState
 import com.android.systemui.axdynamicbar.shared.IslandActions
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
@@ -356,13 +356,13 @@ constructor(
                 if (event.state == RecordingState.SAVED) {
                     repository.notification.clearAudioRecording()
                 } else {
-                    repository.notification.dismissAudioRecording()
+                    repository.notification.clearAudioRecording()
                 }
             is IslandEvent.Sports -> {
-                repository.smartspace.clearSportsEvent(event.key, event.team1Name, event.team2Name)
-                repository.notification.clearSportsEvent(event.key, event.team1Name, event.team2Name)
+                repository.smartspace.clearSportsEvent(event.key)
+                repository.notification.clearSportsEvent(event.key)
             }
-            is IslandEvent.NowPlaying -> repository.smartspace.dismissNowPlaying()
+            is IslandEvent.NowPlaying -> repository.smartspace.clearNowPlaying()
             is IslandEvent.PromotedOngoing ->
                 repository.notification.clearPromotedOngoing(event.sbn.key)
             is IslandEvent.Media -> repository.media.clear()
@@ -376,6 +376,7 @@ constructor(
             is IslandEvent.Vpn -> repository.connectivity.clearVpn()
             is IslandEvent.Clipboard -> repository.system.clearClipboard()
             is IslandEvent.Notification -> repository.notification.dismissNotification(event)
+            is IslandEvent.Call -> repository.notification.clearCall(event.sbn.key)
             is IslandEvent.AppSwitch -> repository.appTracking.clear()
             is IslandEvent.Torch -> {
                 if (repository.torch.isEnabled) {
