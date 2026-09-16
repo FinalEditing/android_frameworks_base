@@ -79,6 +79,7 @@ import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.screenrecord.shared.model.ScreenRecordPopupModel
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel
+import com.android.systemui.statusbar.quickactions.shared.model.SystemEventKind
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.shared.model.chipText
 import kotlinx.coroutines.coroutineScope
@@ -324,12 +325,16 @@ private fun UtilityStatusIslandChip(
 ) {
     val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
     val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
+    val deviceImage = (viewModel.popupContent as? PopupContentModel.SystemEvent)
+        ?.takeIf { it.kind == SystemEventKind.Bluetooth }?.image
+    val deviceImageSize = 20.dp * widthScale
+    val deviceImageSpace = if (deviceImage != null) deviceImageSize + 6.dp * widthScale else 0.dp
     val rightSegmentWidth =
         (when (viewModel.popupContent) {
             is PopupContentModel.Flashlight -> 52.dp
             is PopupContentModel.Alarm -> 72.dp
             else -> 80.dp
-        }) * widthScale
+        }) * widthScale + deviceImageSpace
     val connectedIslandWidth =
         ((CompactUtilityConnectedIslandChromeWidth * widthScale) +
                 cutoutSpec.embeddedGapWidth +
@@ -351,6 +356,7 @@ private fun UtilityStatusIslandChip(
                     ?: rememberElapsedDurationText(popupContent.model.baseElapsedRealtimeMs)
             is PopupContentModel.Alarm -> viewModel.chipText.orEmpty()
             is PopupContentModel.Flashlight -> viewModel.chipText.orEmpty()
+            is PopupContentModel.SystemEvent -> viewModel.chipText ?: popupContent.title
             else -> ""
         }
 
@@ -381,17 +387,23 @@ private fun UtilityStatusIslandChip(
                 tint = chipContentColor,
             )
             Spacer(modifier = Modifier.width(6.dp * widthScale))
-            Text(
-                text = utilityText,
-                style = MaterialTheme.typography.labelLarge,
-                color = chipContentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
-                modifier =
-                    Modifier.widthIn(min = 36.dp * widthScale, max = rightSegmentWidth)
-                        .padding(vertical = 7.dp * heightScale),
-            )
+            Row(
+                modifier = Modifier.widthIn(min = 36.dp * widthScale, max = rightSegmentWidth)
+                    .padding(vertical = 7.dp * heightScale),
+                horizontalArrangement = Arrangement.spacedBy(6.dp * widthScale),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = utilityText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = chipContentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.weight(1f),
+                )
+                deviceImage?.let { Icon(icon = it, tint = Color.Unspecified, modifier = Modifier.size(deviceImageSize)) }
+            }
             Spacer(modifier = Modifier.width(10.dp * widthScale))
         } else {
             Spacer(modifier = Modifier.width(10.dp * widthScale))
@@ -412,15 +424,22 @@ private fun UtilityStatusIslandChip(
                         ),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                Text(
-                    text = utilityText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = chipContentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(6.dp * widthScale, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = utilityText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = chipContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    deviceImage?.let { Icon(icon = it, tint = Color.Unspecified, modifier = Modifier.size(deviceImageSize)) }
+                }
             }
             Spacer(modifier = Modifier.width(10.dp * widthScale))
         }

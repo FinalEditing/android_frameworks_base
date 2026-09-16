@@ -19,6 +19,7 @@ import com.android.systemui.statusbar.quickactions.popups.shared.toActivityLaunc
 import com.android.systemui.statusbar.quickactions.popups.shared.toSendAction
 import com.android.systemui.statusbar.quickactions.shared.model.ChipContent
 import com.android.systemui.statusbar.quickactions.shared.model.ChipIcon
+import com.android.systemui.statusbar.quickactions.shared.model.BluetoothBatteryModel
 import com.android.systemui.statusbar.quickactions.shared.model.PopupContentModel
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipId
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
@@ -71,6 +72,7 @@ class SystemEventPopupMapper @Inject constructor(
         var pulse = false
         var appName: String? = null
         var image: Icon? = null
+        var bluetoothBatteries = emptyList<BluetoothBatteryModel>()
         var chipDrawable: Drawable? = null
         val actions = mutableListOf<PopupActionModel>()
         var timerEndTimeMs: Long? = null
@@ -106,8 +108,22 @@ class SystemEventPopupMapper @Inject constructor(
             is IslandEvent.Bluetooth -> {
                 iconRes = R.drawable.dynamic_island_headphones
                 icon = event.deviceIcon
-                prominentText = "${event.batteryLevel}%".takeIf { event.batteryLevel >= 0 }
-                progress = event.batteryLevel.takeIf { it >= 0 }?.div(100f)
+                image = event.deviceImage?.let { Icon.Loaded(it, null) }
+                bluetoothBatteries = listOfNotNull(
+                    event.leftBatteryLevel?.takeIf { it in 0..100 }?.let {
+                        BluetoothBatteryModel(context.getString(R.string.dynamic_island_bluetooth_left_earbud), it)
+                    },
+                    event.rightBatteryLevel?.takeIf { it in 0..100 }?.let {
+                        BluetoothBatteryModel(context.getString(R.string.dynamic_island_bluetooth_right_earbud), it)
+                    },
+                    event.caseBatteryLevel?.takeIf { it in 0..100 }?.let {
+                        BluetoothBatteryModel(context.getString(R.string.dynamic_island_bluetooth_case), it)
+                    },
+                )
+                prominentText = "${event.batteryLevel}%".takeIf {
+                    event.batteryLevel >= 0 && bluetoothBatteries.isEmpty()
+                }
+                progress = event.batteryLevel.takeIf { it >= 0 && bluetoothBatteries.isEmpty() }?.div(100f)
                 if (event.address.isNotEmpty()) actions += PopupActionModel(
                     context.getString(R.string.dynamic_island_event_disconnect),
                     { disconnect(event.address) },
@@ -211,6 +227,7 @@ class SystemEventPopupMapper @Inject constructor(
             else -> return null
         }
         val compactIcon = when (event) {
+            is IslandEvent.Bluetooth -> Icon.Resource(R.drawable.dynamic_island_bluetooth, null)
             is IslandEvent.BiometricUnlock, is IslandEvent.Call, is IslandEvent.Hotspot,
             is IslandEvent.RingerMode, is IslandEvent.AppSwitch -> Icon.Resource(iconRes, null)
             is IslandEvent.Notification -> if (progress == null && !indeterminate)
@@ -234,7 +251,7 @@ class SystemEventPopupMapper @Inject constructor(
                 }
                 is IslandEvent.PromotedOngoing -> if (indeterminate) null
                     else progress?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" }
-                is IslandEvent.Bluetooth -> prominentText
+                is IslandEvent.Bluetooth -> null
                 is IslandEvent.Hotspot -> event.numDevices.toString()
                 is IslandEvent.AppSwitch -> event.recentApps.size.toString()
                 else -> title
@@ -258,7 +275,7 @@ class SystemEventPopupMapper @Inject constructor(
                 title = title,
                 text = text,
                 actions = actions,
-                progress = progress?.coerceIn(0f, 1f),
+                progress = progress?.coerceIn(0f, 1f)?.takeIf { bluetoothBatteries.isEmpty() },
                 appName = appName,
                 callStartTimeMs = (event as? IslandEvent.Call)?.takeIf { it.callType == "Phone:active" }?.callStartTimeMs,
                 timerEndTimeMs = timerEndTimeMs,
@@ -269,9 +286,10 @@ class SystemEventPopupMapper @Inject constructor(
                 indeterminate = indeterminate,
                 icon = if (event is IslandEvent.RingerMode) Icon.Resource(iconRes, null)
                     else icon?.let { Icon.Loaded(it, null) },
-                prominentText = prominentText,
+                prominentText = prominentText.takeIf { bluetoothBatteries.isEmpty() },
                 pulse = pulse,
                 image = image,
+                bluetoothBatteries = bluetoothBatteries,
             ),
         )
     }

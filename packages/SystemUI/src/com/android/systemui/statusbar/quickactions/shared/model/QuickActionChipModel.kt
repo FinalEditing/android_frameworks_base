@@ -83,6 +83,8 @@ sealed class ChipContent {
 }
 
 /** Rich popup contents associated with a status bar chip. */
+data class BluetoothBatteryModel(val label: String, val level: Int)
+
 sealed interface PopupContentModel {
     data object None : PopupContentModel
 
@@ -104,6 +106,7 @@ sealed interface PopupContentModel {
         val prominentText: String? = null,
         val pulse: Boolean = false,
         val image: Icon? = null,
+        val bluetoothBatteries: List<BluetoothBatteryModel> = emptyList(),
     ) : PopupContentModel
 
     data class Media(
