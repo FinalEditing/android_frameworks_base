@@ -87,6 +87,7 @@ sealed class IslandEvent(open val priority: Int, val id: String) : Comparable<Is
             batteryLevel >= 0 -> "$batteryLevel%"
             else -> null
         }
+        // Keep deviceImage in comparisons: Fast Pair metadata can arrive after connection.
         override fun withoutDrawables() = copy(deviceIcon = null)
     }
 
