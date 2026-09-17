@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.Icon as IconModel
@@ -325,24 +326,13 @@ private fun UtilityStatusIslandChip(
 ) {
     val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
     val isStartAnchored = cutoutSpec.anchor == DynamicIslandAnchor.START
+    val isSystemEvent = viewModel.popupContent is PopupContentModel.SystemEvent
+    val isFlashlight = viewModel.popupContent is PopupContentModel.Flashlight
+    val hasBalancedSegments = isSystemEvent || isFlashlight
     val deviceImage = (viewModel.popupContent as? PopupContentModel.SystemEvent)
         ?.takeIf { it.kind == SystemEventKind.Bluetooth }?.image
     val deviceImageSize = 20.dp * widthScale
     val deviceImageSpace = if (deviceImage != null) deviceImageSize + 6.dp * widthScale else 0.dp
-    val rightSegmentWidth =
-        (when (viewModel.popupContent) {
-            is PopupContentModel.Flashlight -> 52.dp
-            is PopupContentModel.Alarm -> 72.dp
-            else -> 80.dp
-        }) * widthScale + deviceImageSpace
-    val connectedIslandWidth =
-        ((CompactUtilityConnectedIslandChromeWidth * widthScale) +
-                cutoutSpec.embeddedGapWidth +
-                rightSegmentWidth)
-            .coerceIn(
-                CompactUtilityConnectedIslandMinWidth * widthScale,
-                CompactUtilityConnectedIslandMaxWidth * widthScale,
-            )
     val utilityText =
         when (val popupContent = viewModel.popupContent) {
             is PopupContentModel.ScreenRecord ->
@@ -359,6 +349,38 @@ private fun UtilityStatusIslandChip(
             is PopupContentModel.SystemEvent -> viewModel.chipText ?: popupContent.title
             else -> ""
         }
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textEndPadding = (when {
+        isSystemEvent -> 12.dp
+        isFlashlight -> 10.dp
+        else -> 6.dp
+    }) * widthScale
+    val measuredTextWidth = if (hasBalancedSegments) {
+        with(density) {
+            textMeasurer.measure(
+                utilityText,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+            ).size.width.toDp()
+        } + 6.dp * widthScale + textEndPadding + deviceImageSpace
+    } else 0.dp
+    val rightSegmentWidth = (when (viewModel.popupContent) {
+        is PopupContentModel.Flashlight -> 30.dp
+        is PopupContentModel.Alarm -> 72.dp
+        is PopupContentModel.SystemEvent -> 60.dp
+        else -> 80.dp
+    } * widthScale).coerceAtLeast(measuredTextWidth)
+    val connectedIslandWidth = if (hasBalancedSegments) {
+        rightSegmentWidth * 2 + cutoutSpec.embeddedGapWidth
+    } else {
+        ((CompactUtilityConnectedIslandChromeWidth * widthScale) +
+            cutoutSpec.embeddedGapWidth + rightSegmentWidth)
+            .coerceIn(
+                CompactUtilityConnectedIslandMinWidth * widthScale,
+                CompactUtilityConnectedIslandMaxWidth * widthScale,
+            )
+    }
 
     Row(
         modifier =
@@ -369,7 +391,8 @@ private fun UtilityStatusIslandChip(
                 }
                 .defaultMinSize(minHeight = 32.dp * heightScale)
                 .then(
-                    if (isStartAnchored) Modifier else Modifier.width(connectedIslandWidth)
+                    if (isStartAnchored && !hasBalancedSegments) Modifier
+                    else Modifier.width(connectedIslandWidth)
                 )
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black)
@@ -379,7 +402,48 @@ private fun UtilityStatusIslandChip(
         horizontalArrangement = Arrangement.spacedBy(0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isStartAnchored) {
+        if (hasBalancedSegments) {
+            Box(
+                modifier = Modifier.width(rightSegmentWidth)
+                    .padding(start = (if (isSystemEvent) 12.dp else 10.dp) * widthScale),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Icon(
+                    icon = viewModel.icons.first().icon,
+                    modifier = Modifier.size(18.dp * widthScale),
+                    tint = if (viewModel.icons.first().tint) chipContentColor else Color.Unspecified,
+                )
+            }
+            Spacer(modifier = Modifier.width(cutoutSpec.embeddedGapWidth))
+            Box(
+                modifier = Modifier.width(rightSegmentWidth).padding(
+                    start = 6.dp * widthScale,
+                    top = 7.dp * heightScale,
+                    bottom = 7.dp * heightScale,
+                    end = textEndPadding,
+                ),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp * widthScale, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = utilityText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = chipContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                    deviceImage?.let {
+                        Icon(icon = it, tint = Color.Unspecified, modifier = Modifier.size(deviceImageSize))
+                    }
+                }
+            }
+        } else if (isStartAnchored) {
             Spacer(modifier = Modifier.width(cutoutSpec.embeddedGapWidth))
             Icon(
                 icon = viewModel.icons.first().icon,
