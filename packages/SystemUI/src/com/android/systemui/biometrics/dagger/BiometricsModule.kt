@@ -83,6 +83,14 @@ interface BiometricsModule {
     @ClassKey(PromptRepositoryImpl::class)
     fun bindPromptRepositoryStartable(impl: PromptRepositoryImpl): CoreStartable
 
+    /** Starts QuickLaunchController. */
+    @Binds
+    @IntoMap
+    @ClassKey(com.android.systemui.biometrics.udfps.quicklaunch.QuickLaunchController::class)
+    fun bindQuickLaunchControllerStartable(
+        service: com.android.systemui.biometrics.udfps.quicklaunch.QuickLaunchController
+    ): CoreStartable
+
     /** Listen to config changes for AuthController. */
     @Binds
     @IntoSet
