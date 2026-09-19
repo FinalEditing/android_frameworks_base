@@ -12578,6 +12578,10 @@ public final class Settings {
         public static final String LOCK_SCREEN_NOTIFICATION_MINIMALISM =
                 "lock_screen_notification_minimalism";
 
+        @android.annotation.Hide
+        public static final String LOCK_SCREEN_STACKED_NOTIFICATIONS =
+                "lock_screen_stacked_notifications";
+
         /**
          * Indicates whether snooze options should be shown on notifications
          * <p>
