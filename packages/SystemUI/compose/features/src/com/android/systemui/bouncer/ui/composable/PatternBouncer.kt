@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -93,8 +94,9 @@ fun PatternBouncer(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
-    val colCount = viewModel.columnCount
-    val rowCount = viewModel.rowCount
+    val patternSize: Byte by viewModel.patternSize.collectAsStateWithLifecycle()
+    val colCount = patternSize
+    val rowCount = patternSize
 
     val idleDotColor = MaterialTheme.colorScheme.onSurface
     val activeDotColor = MaterialTheme.colorScheme.onPrimary
