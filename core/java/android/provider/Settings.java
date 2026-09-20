@@ -7623,6 +7623,9 @@ public final class Settings {
         @android.annotation.Hide
         public static final String NOTIFICATION_ICONS_CENTER_ALIGNED = "notification_icons_center_aligned";
 
+        @android.annotation.Hide
+        public static final String LOCK_SCREEN_NOTIFICATIONS_ANCHOR_POSITION = "lock_screen_notifications_anchor_position";
+
         /**
          * Arcane Idle Manager
          */
