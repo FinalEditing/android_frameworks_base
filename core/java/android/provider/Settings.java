@@ -12582,6 +12582,10 @@ public final class Settings {
         public static final String LOCK_SCREEN_STACKED_NOTIFICATIONS =
                 "lock_screen_stacked_notifications";
 
+        @android.annotation.Hide
+        public static final String LOCK_SCREEN_NOTIFICATIONS_BOTTOM_ANCHORED =
+                "lock_screen_notifications_bottom_anchored";
+
         /**
          * Indicates whether snooze options should be shown on notifications
          * <p>
