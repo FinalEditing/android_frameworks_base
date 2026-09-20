@@ -12582,6 +12582,10 @@ public final class Settings {
                 "lock_screen_notification_minimalism";
 
         @android.annotation.Hide
+        public static final String LOCK_SCREEN_MOTO_COMPACT_NOTIFICATIONS =
+                "lock_screen_moto_compact_notifications";
+
+        @android.annotation.Hide
         public static final String LOCK_SCREEN_STACKED_NOTIFICATIONS =
                 "lock_screen_stacked_notifications";
 
