@@ -216,7 +216,8 @@ constructor(
             } else {
                 splitShadeStateController.shouldUseSplitNotificationShade(resources)
             }
-        val isMediaShowingInStack = isMediaShowing && !isSplitShade
+        val isMediaShowingInStack =
+            isMediaShowing && !stack.isMotoCompactPreviewVisible && !isSplitShade
 
         log { "\tGet maxNotifWithoutSavingSpace ---" }
         // stackHeightSequence has N+1 entries, so getting the last index ID is equivalent to
