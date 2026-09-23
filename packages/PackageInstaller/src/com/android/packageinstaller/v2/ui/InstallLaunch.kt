@@ -46,11 +46,9 @@ import com.android.packageinstaller.v2.model.InstallRepository
 import com.android.packageinstaller.v2.model.InstallStage
 import com.android.packageinstaller.v2.model.InstallSuccess
 import com.android.packageinstaller.v2.model.InstallUserActionRequired
-import com.android.packageinstaller.v2.model.InstallInstalling
-import com.android.packageinstaller.v2.model.PackageUtil
 import com.android.packageinstaller.v2.model.PackageUtil.localLogv
-import com.android.packageinstaller.v2.ui.fragments.InstallRestrictionFragment
-import com.android.packageinstaller.v2.ui.fragments.InstallationFragment
+import com.android.packageinstaller.v2.ui.compose.ExpressiveInstallRestrictionFragment
+import com.android.packageinstaller.v2.ui.compose.ExpressiveInstallationFragment
 import com.android.packageinstaller.v2.viewmodel.InstallViewModel
 import com.android.packageinstaller.v2.viewmodel.InstallViewModelFactory
 
@@ -84,13 +82,6 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
         super.onCreate(savedInstanceState)
         window.addSystemFlags(WindowManager.LayoutParams.SYSTEM_FLAG_HIDE_NON_SYSTEM_OVERLAY_WINDOWS)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        // The base theme inherits a deviceDefault theme. Applying a material style on the base
-        // theme to support the material design.
-        if (PackageUtil.isMaterialDesignEnabled(this)) {
-            Log.d(LOG_TAG, "Apply material design")
-            theme.applyStyle(R.style.Theme_AlertDialogActivity_Material, /* force= */ true)
-        }
 
         fragmentManager = supportFragmentManager
         appOpsManager = getSystemService(AppOpsManager::class.java)
@@ -252,12 +243,12 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
         }
         return when (restriction) {
             UserManager.DISALLOW_INSTALL_APPS ->
-                InstallRestrictionFragment.newInstance(
+                ExpressiveInstallRestrictionFragment.newInstance(
                     R.string.message_no_install_apps_restriction)
 
             UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
             UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY ->
-                InstallRestrictionFragment.newInstance(
+                ExpressiveInstallRestrictionFragment.newInstance(
                     R.string.message_no_install_unknown_apps_restriction)
 
             else -> null
@@ -266,51 +257,7 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
 
     @RequiresApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
     private fun showInstallationDialog() {
-        val currentStage = installViewModel!!.currentInstallStage.value
-        var existingFragment = getInstallationFragment()
-
-        val isVerificationConfirmationStage = currentStage is InstallUserActionRequired
-                && currentStage.actionReason ==
-                InstallUserActionRequired.USER_ACTION_REASON_VERIFICATION_CONFIRMATION
-
-        val isRegisteredAppStoreStage = when (currentStage) {
-            is InstallInstalling -> currentStage.isInstallingRegisteredAppStore
-            is InstallUserActionRequired -> currentStage.isInstallingRegisteredAppStore
-                    && !isVerificationConfirmationStage
-            is InstallSuccess -> currentStage.isInstallingRegisteredAppStore
-            is InstallFailed -> currentStage.isInstallingRegisteredAppStore
-            else -> false
-        }
-
-        Log.i(LOG_TAG, "showInstallationDialog stage: ${currentStage?.javaClass?.simpleName}, " +
-                "isRegisteredAppStoreStage: $isRegisteredAppStoreStage, " +
-                "isVerificationConfirmationStage: $isVerificationConfirmationStage, " +
-                "existingFragment: ${existingFragment != null}, " +
-                "isRegisteredAppStoreUI: ${existingFragment?.isRegisteredAppStoreUI()}")
-
-        // Recreate the fragment when transitioning between different dialog presentations:
-        // 1. Transitioning to a Registered App Store UI (e.g. from early staging, or when
-        //    returning to InstallInstalling after developer verification) when the current
-        //    fragment is an AlertDialog.
-        // 2. Transitioning to Developer Verification UI when the current fragment is a BottomSheet
-        //    (since developer verification confirmation requires an AlertDialog layout).
-        if (existingFragment != null && (
-            (isRegisteredAppStoreStage && !existingFragment.isRegisteredAppStoreUI())
-            || (isVerificationConfirmationStage && existingFragment.isRegisteredAppStoreUI())
-        )) {
-            val targetUi = if (isVerificationConfirmationStage) {
-                "Developer Verification"
-            } else {
-                "Registered App Store"
-            }
-            Log.i(LOG_TAG, "Recreating fragment for $targetUi UI")
-            existingFragment.dismissAllowingStateLoss()
-            fragmentManager!!.executePendingTransactions()
-            existingFragment = null
-            // Fall through to re-create new fragment below
-        }
-
-        val fragment = existingFragment ?: InstallationFragment()
+        val fragment = getInstallationFragment() ?: ExpressiveInstallationFragment()
         fragment.updateUI()
         showDialogInner(fragment, TAG_INSTALLATION_DIALOG)
     }
@@ -343,9 +290,9 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
         newDialog?.show(fragmentManager!!, tag)
     }
 
-    private fun getInstallationFragment(): InstallationFragment? {
+    private fun getInstallationFragment(): ExpressiveInstallationFragment? {
         return (fragmentManager!!.findFragmentByTag(TAG_INSTALLATION_DIALOG)
-            ?: return null) as InstallationFragment?
+            ?: return null) as ExpressiveInstallationFragment?
     }
 
     fun setResult(resultCode: Int, data: Intent?, shouldFinish: Boolean) {

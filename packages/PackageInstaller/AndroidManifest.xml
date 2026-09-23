@@ -49,6 +49,7 @@
         </receiver>
 
         <activity android:name=".v2.ui.InstallLaunch"
+            android:theme="@style/Theme.PackageInstaller.Expressive"
             android:excludeFromRecents="true"
             android:exported="false" />
 
@@ -126,6 +127,7 @@
         </activity>
 
         <activity android:name=".v2.ui.UninstallLaunch"
+            android:theme="@style/Theme.PackageInstaller.Expressive"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:exported="false" />
