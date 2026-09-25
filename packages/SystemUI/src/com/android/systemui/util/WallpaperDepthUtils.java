@@ -23,6 +23,7 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -55,6 +56,7 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 
 import com.android.systemui.Dependency;
 import com.android.systemui.media.MediaViewController;
+import com.android.systemui.res.R;
 import com.android.systemui.statusbar.phone.ScrimController;
 import com.android.systemui.statusbar.phone.ScrimState;
 import com.android.systemui.tuner.TunerService;
@@ -99,23 +101,13 @@ public class WallpaperDepthUtils {
     private float mWallpaperZoomScale = 1f;
     private float mWallpaperZoomPivotX;
     private float mWallpaperZoomPivotY;
+    private final int[] mParentLocation = new int[2];
 
     private boolean mDWallpaperEnabled;
     private boolean mSpatialEffectEnabled;
     private int mDWallOpacity = 255;
     private String mWallpaperSubjectPath;
     private boolean mDozing;
-    private boolean mAmbientWallpaperEnabled;
-    private float mAmbientWallpaperBlurRadius;
-    private float mAppliedAmbientBlurRadius;
-    private boolean mShowingAmbientWallpaper;
-    private LightRevealScrim mLightRevealScrim;
-    private final Runnable mAmbientScrimChangedListener = () -> {
-        if (canShowAmbientWallpaper()
-                || mLockScreenSubject.getVisibility() == View.VISIBLE) {
-            mLockScreenSubject.invalidate();
-        }
-    };
     private boolean mBouncerShowing;
     private boolean mGlanceableHubShowing;
     private boolean mDynamicBarExpanded;
@@ -416,6 +408,7 @@ public class WallpaperDepthUtils {
             switch (key) {
                 case WALLPAPER_DEPTH_ENABLED_KEY:
                     mDWallpaperEnabled = TunerService.parseIntegerSwitch(newValue, false);
+                    updateWallpaperZoomListener();
                     updateDepthWallpaper(true);
                     updateSpatialEffectActive();
                     break;
@@ -423,6 +416,7 @@ public class WallpaperDepthUtils {
                 case WALLPAPER_DEPTH_KEY:
                     mPreviousWallpaperPath = mWallpaperSubjectPath;
                     mWallpaperSubjectPath = newValue;
+                    updateWallpaperZoomListener();
                     updateDepthWallpaper(true);
                     break;
 
@@ -580,6 +574,16 @@ public class WallpaperDepthUtils {
 
     private void applyWallpaperZoom() {
         if (!mHasWallpaperZoom) return;
+        if (mLockScreenSubject.getParent() instanceof View) {
+            View parent = (View) mLockScreenSubject.getParent();
+            parent.getLocationOnScreen(mParentLocation);
+            mLockScreenSubject.setPivotX(
+                    mWallpaperZoomPivotX - mParentLocation[0] - mLockScreenSubject.getLeft());
+            mLockScreenSubject.setPivotY(
+                    mWallpaperZoomPivotY - mParentLocation[1] - mLockScreenSubject.getTop());
+            mLockScreenSubject.setScaleX(mWallpaperZoomScale);
+            mLockScreenSubject.setScaleY(mWallpaperZoomScale);
+        }
         mSpatialEffectController.setWallpaperZoom(
                 mWallpaperZoomScale, mWallpaperZoomPivotX, mWallpaperZoomPivotY);
     }
@@ -639,6 +643,7 @@ public class WallpaperDepthUtils {
         // Only show on KEYGUARD state when bouncer is NOT showing
         return mLockScreenSubject != null
                 && isDWallpaperEnabled()
+                && mHasWallpaperZoom
                 && !mDozing
                 && !mBouncerShowing
                 && !mGlanceableHubShowing
@@ -654,17 +659,14 @@ public class WallpaperDepthUtils {
             return;
         }
 
-        int subjectVisibility =
-                canShowDepthWallpaper() ? View.VISIBLE : View.GONE;
-
-        if (mLockScreenSubject.getVisibility() == subjectVisibility
-                && (mLockScreenBackground == null
-                || mLockScreenBackground.getVisibility() == subjectVisibility)) {
-            return;
-        }
-
         mLockScreenSubject.post(() -> {
             attachBackgroundView();
+            int subjectVisibility = canShowDepthWallpaper() ? View.VISIBLE : View.GONE;
+            if (mLockScreenSubject.getVisibility() == subjectVisibility
+                    && (mLockScreenBackground == null
+                    || mLockScreenBackground.getVisibility() == subjectVisibility)) {
+                return;
+            }
             mLockScreenSubject.setVisibility(subjectVisibility);
 
             if (mLockScreenBackground != null) {
@@ -1031,37 +1033,11 @@ public class WallpaperDepthUtils {
 
         AmbientSubjectDrawable(Bitmap bitmap, float[] depth, int width, int height) {
             super(bitmap, depth, width, height);
-            mScrimPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
         }
 
         @Override
         public void draw(Canvas canvas) {
-            if (mLightRevealScrim == null
-                    || mLightRevealScrim.getVisibility() != View.VISIBLE
-                    || mLightRevealScrim.getAlpha() == 0f
-                    || (mLightRevealScrim.getRevealAmount() >= 1f
-                            && !canShowAmbientWallpaper())) {
-                super.draw(canvas);
-                return;
-            }
-            Rect bounds = getBounds();
-            int subjectLayer = canvas.saveLayer(
-                    bounds.left, bounds.top, bounds.right, bounds.bottom, null);
             super.draw(canvas);
-            mSubjectMatrix.reset();
-            mScrimMatrix.reset();
-            mLockScreenSubject.transformMatrixToGlobal(mSubjectMatrix);
-            mLightRevealScrim.transformMatrixToGlobal(mScrimMatrix);
-            if (mSubjectMatrix.invert(mScrimToSubjectMatrix)) {
-                mScrimToSubjectMatrix.preConcat(mScrimMatrix);
-                mScrimPaint.setAlpha(Math.round(mLightRevealScrim.getAlpha() * 255f));
-                int scrimLayer = canvas.saveLayer(
-                        bounds.left, bounds.top, bounds.right, bounds.bottom, mScrimPaint);
-                canvas.concat(mScrimToSubjectMatrix);
-                mLightRevealScrim.draw(canvas);
-                canvas.restoreToCount(scrimLayer);
-            }
-            canvas.restoreToCount(subjectLayer);
         }
     }
 
