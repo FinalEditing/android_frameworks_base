@@ -64,6 +64,15 @@ public class WallpaperDepthUtils {
     private static final String WALLPAPER_DEPTH_FADE_CURVE_KEY = "system:depth_wallpaper_fade_curve";
     private static final String WALLPAPER_DEPTH_BOTTOM_INSET_KEY = "system:depth_wallpaper_bottom_inset";
     private static final String WALLPAPER_DEPTH_SPATIAL_KEY = "system:depth_wallpaper_spatial_effect";
+    private boolean mTunableRegistered;
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    private IWallpaperZoomListener mWallpaperZoomListener;
+    private int mWallpaperZoomDisplayId;
+    private boolean mHasWallpaperZoom;
+    private float mWallpaperZoomScale = 1f;
+    private float mWallpaperZoomPivotX;
+    private float mWallpaperZoomPivotY;
+    private final int[] mParentLocation = new int[2];
 
     private static final int DEFAULT_FADE_CURVE_PERCENT = 50;
     private static final int DEFAULT_BOTTOM_FADE_DP = 100;
@@ -105,6 +114,18 @@ public class WallpaperDepthUtils {
         mSpatialEffectController = new SpatialEffectController(mContext);
         mTunerService.addTunable(mTunable, WALLPAPER_DEPTH_KEY,
                 WALLPAPER_DEPTH_ENABLED_KEY, WALLPAPER_DEPTH_OPACITY_KEY,
+        mLockScreenSubject.setVisibility(View.GONE);
+        registerTunable();
+    }
+
+    private void registerTunable() {
+        if (mTunableRegistered) return;
+        mTunableRegistered = true;
+        mTunerService.addTunable(mTunable, WALLPAPER_DEPTH_KEY,
+            WALLPAPER_DEPTH_ENABLED_KEY, WALLPAPER_DEPTH_OPACITY_KEY,
+            WALLPAPER_DEPTH_OFFSET_X_KEY, WALLPAPER_DEPTH_OFFSET_Y_KEY,
+            WALLPAPER_DEPTH_BOTTOM_FADE_KEY, WALLPAPER_DEPTH_FADE_CURVE_KEY,
+            WALLPAPER_DEPTH_BOTTOM_INSET_KEY);
                 WALLPAPER_DEPTH_OFFSET_X_KEY, WALLPAPER_DEPTH_OFFSET_Y_KEY,
                 WALLPAPER_DEPTH_BOTTOM_FADE_KEY, WALLPAPER_DEPTH_FADE_CURVE_KEY,
                 WALLPAPER_DEPTH_BOTTOM_INSET_KEY, WALLPAPER_DEPTH_SPATIAL_KEY);
@@ -404,6 +425,65 @@ public class WallpaperDepthUtils {
         return mLockScreenBackground;
     }
 
+    private void updateWallpaperZoomListener() {
+        if (!isDWallpaperEnabled() || !mLockScreenSubject.isAttachedToWindow()) {
+            unregisterWallpaperZoomListener();
+            updateDepthWallpaperVisibility();
+            return;
+        }
+        if (mWallpaperZoomListener != null) return;
+        mWallpaperZoomDisplayId = mLockScreenSubject.getDisplay().getDisplayId();
+        mWallpaperZoomListener = new IWallpaperZoomListener.Stub() {
+            @Override
+            public void onWallpaperZoomChanged(float scale, float pivotX, float pivotY) {
+                mMainHandler.post(() -> {
+                    if (mWallpaperZoomListener != this) return;
+                    boolean firstUpdate = !mHasWallpaperZoom;
+                    mWallpaperZoomScale = scale;
+                    mWallpaperZoomPivotX = pivotX;
+                    mWallpaperZoomPivotY = pivotY;
+                    mHasWallpaperZoom = true;
+                    applyWallpaperZoom();
+                    if (firstUpdate) {
+                        updateDepthWallpaperVisibility();
+                    }
+                });
+            }
+        };
+        try {
+            WindowManagerGlobal.getWindowManagerService().registerWallpaperZoomListener(
+                    mWallpaperZoomListener, mWallpaperZoomDisplayId);
+        } catch (RemoteException | IllegalArgumentException e) {
+            Log.w("WallpaperDepthUtils", "Unable to listen for wallpaper zoom", e);
+            mWallpaperZoomListener = null;
+        }
+    }
+
+    private void unregisterWallpaperZoomListener() {
+        if (mWallpaperZoomListener == null) return;
+        IWallpaperZoomListener listener = mWallpaperZoomListener;
+        mWallpaperZoomListener = null;
+        mHasWallpaperZoom = false;
+        try {
+            WindowManagerGlobal.getWindowManagerService().unregisterWallpaperZoomListener(
+                    listener, mWallpaperZoomDisplayId);
+        } catch (RemoteException e) {
+            Log.w("WallpaperDepthUtils", "Unable to remove wallpaper zoom listener", e);
+        }
+    }
+
+    private void applyWallpaperZoom() {
+        if (!mHasWallpaperZoom || !(mLockScreenSubject.getParent() instanceof View)) return;
+        View parent = (View) mLockScreenSubject.getParent();
+        parent.getLocationOnScreen(mParentLocation);
+        mLockScreenSubject.setPivotX(
+                mWallpaperZoomPivotX - mParentLocation[0] - mLockScreenSubject.getLeft());
+        mLockScreenSubject.setPivotY(
+                mWallpaperZoomPivotY - mParentLocation[1] - mLockScreenSubject.getTop());
+        mLockScreenSubject.setScaleX(mWallpaperZoomScale);
+        mLockScreenSubject.setScaleY(mWallpaperZoomScale);
+    }
+
     private boolean isDWallpaperEnabled() {
         return mDWallpaperEnabled
                 && mWallpaperSubjectPath != null
@@ -451,6 +531,7 @@ public class WallpaperDepthUtils {
         // Only show on KEYGUARD state when bouncer is NOT showing
         return mLockScreenSubject != null
                 && isDWallpaperEnabled()
+                && mHasWallpaperZoom
                 && !mDozing
                 && !mBouncerShowing
                 && !mGlanceableHubShowing
@@ -948,7 +1029,10 @@ public class WallpaperDepthUtils {
     }
 
     public void onDetachedFromWindow() {
+        unregisterWallpaperZoomListener();
+        mLockScreenSubject.setVisibility(View.GONE);
         mTunerService.removeTunable(mTunable);
+        mTunableRegistered = false;
         mSpatialEffectController.destroy();
         mWallpaperBitmap = null;
         mBackgroundBitmap = null;
