@@ -291,6 +291,10 @@ constructor(
 
     /** Notifies that the lockscreen has been double tapped. */
     fun onDoubleTap(x: Float? = null, y: Float? = null) {
+        if (statusBarKeyguardViewManager.isBouncerShowing()) {
+            Log.d(TAG, "ignoring double tap: bouncer is showing")
+            return
+        }
         if (isDoubleTapHandlingEnabled.value) {
             if (x != null && y != null) {
                 repository.setLastDoubleTapToSleepPosition(Point(x.roundToInt(), y.roundToInt()))
