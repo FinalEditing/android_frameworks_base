@@ -91,14 +91,14 @@ class UdfpsHelper(
         inputFeatures = WindowManager.LayoutParams.INPUT_FEATURE_SPY
     }
 
+    private var isDimLayerAdded = false
+
     private val alphaAnimator = ValueAnimator().apply {
         duration = 800L
         addUpdateListener { animator ->
             dimLayoutParams.alpha = animator.animatedValue as Float
-            try {
+            if (view.isAttachedToWindow) {
                 windowManager.updateViewLayout(view, dimLayoutParams)
-            } catch (e: IllegalArgumentException) {
-                Log.e(TAG, "View not attached to WindowManager", e)
             }
         }
     }
@@ -169,6 +169,7 @@ class UdfpsHelper(
     fun addDimLayer() {
         brightnessToAlpha()
         windowManager.addView(view, dimLayoutParams)
+        isDimLayerAdded = true
         displayManager.registerDisplayListener(
             displayListener,
             null,
@@ -178,6 +179,8 @@ class UdfpsHelper(
 
     fun removeDimLayer() {
         alphaAnimator.cancel()
+        if (!isDimLayerAdded) return
+        isDimLayerAdded = false
         displayManager.unregisterDisplayListener(displayListener)
         if (view.isAttachedToWindow) {
             windowManager.removeView(view)
