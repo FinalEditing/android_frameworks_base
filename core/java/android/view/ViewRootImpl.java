@@ -1728,12 +1728,19 @@ public final class ViewRootImpl implements ViewParent,
     /**
      * We have one child
      */
+    private com.android.internal.penguin.glass.LiquidTabBars mLiquidTabBars;
+
     public void setView(View view, WindowManager.LayoutParams attrs, View panelParentView,
             int userId) {
         checkThreadCompat();
         synchronized (this) {
             if (mView == null) {
                 mView = view;
+                if (attrs.type >= WindowManager.LayoutParams.FIRST_APPLICATION_WINDOW
+                        && attrs.type <= WindowManager.LayoutParams.LAST_APPLICATION_WINDOW) {
+                    mLiquidTabBars =
+                            com.android.internal.penguin.glass.LiquidTabBars.create(mContext);
+                }
 
                 mViewLayoutDirectionInitial = mView.getRawLayoutDirection();
                 mFallbackEventHandler.setView(view);
@@ -5003,6 +5010,9 @@ public final class ViewRootImpl implements ViewParent,
                 || mAttachInfo.mRecomputeGlobalAttributes;
         if (didLayout) {
             performLayout(lp, mWidth, mHeight);
+            if (mLiquidTabBars != null) {
+                mLiquidTabBars.onLayout(host);
+            }
 
             // By this point all views have been sized and positioned
             // We can compute the transparent area
@@ -9251,7 +9261,10 @@ public final class ViewRootImpl implements ViewParent,
             mAttachInfo.mHandlingPointerEvent = true;
             // If the event was fully handled by the handwriting initiator, then don't dispatch it
             // to the view tree.
-            handled = handled || mView.dispatchPointerEvent(event);
+            boolean glassOwned = mLiquidTabBars != null
+                    && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
+                    && mLiquidTabBars.onTouch(event);
+            handled = handled || glassOwned || mView.dispatchPointerEvent(event);
             maybeUpdatePointerIcon(event);
             maybeUpdateTooltip(event);
             mAttachInfo.mHandlingPointerEvent = false;
