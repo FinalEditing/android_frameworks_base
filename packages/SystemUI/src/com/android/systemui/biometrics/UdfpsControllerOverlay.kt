@@ -165,6 +165,34 @@ constructor(
         null
     }
 
+    private var isDimLayerAdded = false
+
+    private fun addDimLayer() {
+        val helper = udfpsHelper ?: return
+        if (!isDimLayerAdded) {
+            helper.addDimLayer()
+            isDimLayerAdded = true
+        }
+    }
+
+    private fun removeDimLayer() {
+        if (isDimLayerAdded) {
+            udfpsHelper?.removeDimLayer()
+            isDimLayerAdded = false
+        }
+    }
+
+    /** App prompts must only request global HBM while illuminating the sensor. */
+    fun setIlluminationRequested(requested: Boolean) {
+        if (requestReason == REASON_AUTH_BP) {
+            if (requested) {
+                addDimLayer()
+            } else {
+                removeDimLayer()
+            }
+        }
+    }
+
     private val useMtkGhbmDimming = context.resources.getBoolean(
         com.android.systemui.res.R.bool.config_udfpsMtkGhbmDimming
     )
@@ -432,7 +460,10 @@ constructor(
     }
 
     private fun addViewNowOrLater(view: View, animation: UdfpsAnimationViewController<*>?) {
-        udfpsHelper?.addDimLayer()
+        // On GHBM devices, presenting this layer also enables panel HBM.
+        if (requestReason != REASON_AUTH_BP) {
+            addDimLayer()
+        }
         addViewRunnable =
             kotlinx.coroutines.Runnable {
                 addViewTraceCloseable = udfpsTracer.traceAsyncBegin("addView")
@@ -533,9 +564,7 @@ constructor(
         val wasShowing = isShowing
         Log.d(TAG, "hideUdfpsControllerOverlay wasShowing=$wasShowing")
         udfpsOverlayInteractor.stopHandlingTouches()
-        if (wasShowing) {
-            udfpsHelper?.removeDimLayer()
-        }
+        removeDimLayer()
         val touchListenerToRemove = overlayTouchListener
         getTouchOverlay()?.let { view ->
             if (UdfpsDedicatedWindowThread.isEnabled) {

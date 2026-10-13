@@ -1142,6 +1142,9 @@ public class PhoneUdfpsController implements UdfpsController {
         if (udfpsView.isDisplayConfigured()) {
             udfpsView.unconfigureDisplay();
         }
+        if (mOverlay != null) {
+            mOverlay.setIlluminationRequested(false);
+        }
     }
 
     private static final float UDFPS_WIND_DOWN_INTERMEDIATE_HZ = 60f;
@@ -1440,6 +1443,7 @@ public class PhoneUdfpsController implements UdfpsController {
 
         final View view = mOverlay.getTouchOverlay();
         if (isOptical() && view instanceof UdfpsTouchOverlay udfpsView) {
+            mOverlay.setIlluminationRequested(true);
             if (mIgnoreRefreshRate) {
                 dispatchOnUiReady(requestId);
             } else {
