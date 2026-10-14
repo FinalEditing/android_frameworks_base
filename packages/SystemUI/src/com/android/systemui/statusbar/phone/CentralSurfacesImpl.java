@@ -1010,7 +1010,6 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
 
         detachFromParent(mMediaViewController.getMediaArtScrim());
         detachFromParent(mPulseViewController.getPulseView());
-        detachFromParent(mEdgeLightViewController.getEdgeLightView());
         detachFromParent(mNowPlayingViewController.getNowPlayingView());
         detachFromParent(mChargingAnimationViewController.getChargingView());
 
@@ -1023,10 +1022,7 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        overlay.addView(mEdgeLightViewController.getEdgeLightView(),
-                new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
+        mEdgeLightViewController.attachToLockscreen(overlay);
         overlay.addView(mNowPlayingViewController.getNowPlayingView(),
                 new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
