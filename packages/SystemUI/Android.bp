@@ -504,6 +504,7 @@ java_defaults {
 
 android_library {
     name: "SystemUI-core",
+    additional_manifests: ["LockscreenWidgetsManifest.xml"],
     srcs: [
         "src/**/*.kt",
         "src/**/*.java",
@@ -524,6 +525,7 @@ android_library {
         "BiometricsSharedLib",
         "LowLightDreamLib",
         "LunarisClockMaker",
+        "LunarisLockscreenWidgets",
         "PlatformAnimationLib",
         "PlatformComposeCore",
         "PlatformComposeSceneTransitionLayout",
