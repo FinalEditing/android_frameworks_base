@@ -8030,6 +8030,15 @@ public final class Settings {
         public static final String WIRELESS_CHARGING_RIPPLE_SHAPE = "wireless_charging_ripple_shape";
 
         /**
+         * Whether lockscreen wallpaper zoom effects are enabled. Defaults to 1 (enabled).
+         * Also requires {@link #WALLPAPER_ZOOM_ENABLED} to be enabled.
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_WALLPAPER_ZOOM_ENABLED =
+                "lockscreen_wallpaper_zoom_enabled";
+
+        /**
          * Gradient on Volume slider
          * @hide
          */
