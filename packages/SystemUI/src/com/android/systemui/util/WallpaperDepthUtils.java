@@ -32,17 +32,22 @@ import android.graphics.Rect;
 import android.net.Uri;
 import java.util.List;
 import android.os.AsyncTask;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.MathUtils;
 import android.util.Log;
 import android.view.Display;
+import android.view.IWallpaperZoomListener;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.WindowManagerGlobal;
 import android.widget.FrameLayout;
 
 import com.android.systemui.Dependency;
@@ -77,6 +82,14 @@ public class WallpaperDepthUtils {
     private final ScrimController mScrimController;
     private final TunerService mTunerService;
     private final SpatialEffectController mSpatialEffectController;
+    private boolean mTunableRegistered;
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    private IWallpaperZoomListener mWallpaperZoomListener;
+    private int mWallpaperZoomDisplayId;
+    private boolean mHasWallpaperZoom;
+    private float mWallpaperZoomScale = 1f;
+    private float mWallpaperZoomPivotX;
+    private float mWallpaperZoomPivotY;
 
     private boolean mDWallpaperEnabled;
     private boolean mSpatialEffectEnabled;
@@ -103,13 +116,13 @@ public class WallpaperDepthUtils {
         mScrimController = scrimController;
         mTunerService = Dependency.get(TunerService.class);
         mSpatialEffectController = new SpatialEffectController(mContext);
-        mTunerService.addTunable(mTunable, WALLPAPER_DEPTH_KEY,
-                WALLPAPER_DEPTH_ENABLED_KEY, WALLPAPER_DEPTH_OPACITY_KEY,
-                WALLPAPER_DEPTH_OFFSET_X_KEY, WALLPAPER_DEPTH_OFFSET_Y_KEY,
-                WALLPAPER_DEPTH_BOTTOM_FADE_KEY, WALLPAPER_DEPTH_FADE_CURVE_KEY,
-                WALLPAPER_DEPTH_BOTTOM_INSET_KEY, WALLPAPER_DEPTH_SPATIAL_KEY);
-
         mLockScreenBackground = new FrameLayout(mContext) {
+            @Override
+            protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                applyWallpaperZoom();
+            }
+
             @Override
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 return false;
@@ -154,6 +167,10 @@ public class WallpaperDepthUtils {
             @Override
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
+                mSpatialEffectController.attachBackgroundView(mLockScreenBackground);
+                mSpatialEffectController.attachSubjectView(mLockScreenSubject);
+                registerTunable();
+                updateWallpaperZoomListener();
                 ViewGroup parent = (ViewGroup) getParent();
                 if (parent != null && mLockScreenBackground.getParent() == null) {
                     View scrimBehind = parent.findViewById(
@@ -166,6 +183,7 @@ public class WallpaperDepthUtils {
             @Override
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
+                unregisterWallpaperZoomListener();
                 if (mLockScreenBackground.getParent() != null) {
                     ((ViewGroup) mLockScreenBackground.getParent())
                             .removeView(mLockScreenBackground);
@@ -182,9 +200,8 @@ public class WallpaperDepthUtils {
         mLockScreenSubject.setFocusableInTouchMode(false);
         mLockScreenSubject.setImportantForAccessibility(
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-
-        mSpatialEffectController.attachBackgroundView(mLockScreenBackground);
-        mSpatialEffectController.attachSubjectView(mLockScreenSubject);
+        mLockScreenSubject.setVisibility(View.GONE);
+        registerTunable();
 
         mLockScreenSubject.addOnLayoutChangeListener((v, left, top, right, bottom,
                 oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -196,6 +213,16 @@ public class WallpaperDepthUtils {
                 updateDepthWallpaperVisibility();
             }
         });
+    }
+
+    private void registerTunable() {
+        if (mTunableRegistered || mTunerService == null) return;
+        mTunerService.addTunable(mTunable, WALLPAPER_DEPTH_KEY,
+                WALLPAPER_DEPTH_ENABLED_KEY, WALLPAPER_DEPTH_OPACITY_KEY,
+                WALLPAPER_DEPTH_OFFSET_X_KEY, WALLPAPER_DEPTH_OFFSET_Y_KEY,
+                WALLPAPER_DEPTH_BOTTOM_FADE_KEY, WALLPAPER_DEPTH_FADE_CURVE_KEY,
+                WALLPAPER_DEPTH_BOTTOM_INSET_KEY, WALLPAPER_DEPTH_SPATIAL_KEY);
+        mTunableRegistered = true;
     }
 
     public static WallpaperDepthUtils getInstance(
@@ -398,6 +425,59 @@ public class WallpaperDepthUtils {
 
     public FrameLayout getDepthWallpaperView() {
         return mLockScreenSubject;
+    }
+
+    private void updateWallpaperZoomListener() {
+        if (!isDWallpaperEnabled() || !mLockScreenSubject.isAttachedToWindow()) {
+            unregisterWallpaperZoomListener();
+            updateDepthWallpaperVisibility();
+            return;
+        }
+        if (mWallpaperZoomListener != null) return;
+        mWallpaperZoomDisplayId = mLockScreenSubject.getDisplay().getDisplayId();
+        mWallpaperZoomListener = new IWallpaperZoomListener.Stub() {
+            @Override
+            public void onWallpaperZoomChanged(float scale, float pivotX, float pivotY) {
+                mMainHandler.post(() -> {
+                    if (mWallpaperZoomListener != this) return;
+                    boolean firstUpdate = !mHasWallpaperZoom;
+                    mWallpaperZoomScale = scale;
+                    mWallpaperZoomPivotX = pivotX;
+                    mWallpaperZoomPivotY = pivotY;
+                    mHasWallpaperZoom = true;
+                    applyWallpaperZoom();
+                    if (firstUpdate) {
+                        updateDepthWallpaperVisibility();
+                    }
+                });
+            }
+        };
+        try {
+            WindowManagerGlobal.getWindowManagerService().registerWallpaperZoomListener(
+                    mWallpaperZoomListener, mWallpaperZoomDisplayId);
+        } catch (RemoteException | IllegalArgumentException e) {
+            Log.w("WallpaperDepthUtils", "Unable to listen for wallpaper zoom", e);
+            mWallpaperZoomListener = null;
+        }
+    }
+
+    private void unregisterWallpaperZoomListener() {
+        if (mWallpaperZoomListener == null) return;
+        IWallpaperZoomListener listener = mWallpaperZoomListener;
+        mWallpaperZoomListener = null;
+        mHasWallpaperZoom = false;
+        try {
+            WindowManagerGlobal.getWindowManagerService().unregisterWallpaperZoomListener(
+                    listener, mWallpaperZoomDisplayId);
+        } catch (RemoteException e) {
+            Log.w("WallpaperDepthUtils", "Unable to remove wallpaper zoom listener", e);
+        }
+    }
+
+    private void applyWallpaperZoom() {
+        if (!mHasWallpaperZoom) return;
+        mSpatialEffectController.setWallpaperZoom(
+                mWallpaperZoomScale, mWallpaperZoomPivotX, mWallpaperZoomPivotY);
     }
 
     public FrameLayout getBackgroundView() {
@@ -695,6 +775,9 @@ public class WallpaperDepthUtils {
     }
 
     public void updateDepthWallpaper(boolean forced) {
+        if (mLockScreenSubject != null && mLockScreenSubject.isAttachedToWindow()) {
+            updateWallpaperZoomListener();
+        }
         if (mLockScreenSubject == null || !isDWallpaperEnabled()) {
             return;
         }
@@ -948,7 +1031,11 @@ public class WallpaperDepthUtils {
     }
 
     public void onDetachedFromWindow() {
-        mTunerService.removeTunable(mTunable);
+        unregisterWallpaperZoomListener();
+        if (mTunableRegistered && mTunerService != null) {
+            mTunerService.removeTunable(mTunable);
+            mTunableRegistered = false;
+        }
         mSpatialEffectController.destroy();
         mWallpaperBitmap = null;
         mBackgroundBitmap = null;
