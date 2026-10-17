@@ -416,10 +416,16 @@ constructor(
         }
 
     fun openMediaOutputSwitcher() {
-        val pkg = getActiveController()?.packageName ?: return
+        val controller = getActiveController() ?: return
+        val pkg = controller.packageName ?: return
         mainHandler.post {
             try {
-                mediaOutputDialogManager.createAndShow(packageName = pkg, aboveStatusBar = true)
+                mediaOutputDialogManager.createAndShow(
+                    userHandle = android.os.UserHandle.getUserHandleForUid(controller.sessionToken.uid),
+                    packageName = pkg,
+                    token = controller.sessionToken,
+                    useSystemColors = true,
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to open media output switcher", e)
             }
