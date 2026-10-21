@@ -15657,6 +15657,9 @@ public final class Settings {
         public static final String SPOOF_TRICKYSTORE_KEYBOX = "spoof_trickystore_keybox";
 
         @android.annotation.Hide
+        public static final String SPOOF_DUCK_RKP_ENABLED = "spoof_duck_rkp_enabled";
+
+        @android.annotation.Hide
         public static final String SPOOF_TRICKYSTORE_PATCH = "spoof_trickystore_patch";
         
         /**
