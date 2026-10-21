@@ -1467,6 +1467,17 @@ public class Typeface {
         return tf == null ? getSystemDefaultTypeface(familyName) : tf;
     }
 
+    /**
+     * Returns the system typeface registered under the given name, or null if there is none.
+     * Unlike {@link #getSystemDefaultTypeface(String)} this never substitutes
+     * {@link #DEFAULT}, so a caller can tell a missing family from the default font.
+     */
+    @android.annotation.Hide
+    @Nullable
+    public static Typeface getSystemTypeface(@NonNull String familyName) {
+        return sSystemFontMap.get(familyName);
+    }
+
     @android.annotation.Hide
     public static Typeface getSystemDefaultTypeface(@NonNull String familyName) {
         Typeface tf = sSystemFontMap.get(familyName);
