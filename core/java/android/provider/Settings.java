@@ -7162,6 +7162,12 @@ public final class Settings {
         public static final String LS_MEDIA_ART_AOD_DIM_LEVEL = "ls_media_art_aod_dim_level";
 
         /**
+         * Whether the lockscreen status bar is drawn above the media art.
+         */
+        @android.annotation.Hide
+        public static final String LS_MEDIA_ART_STATUS_BAR_ABOVE = "ls_media_art_status_bar_above";
+
+        /**
          * Whether to control brightness from status bar
          * 0 = 0ff, 1 = on
          */
