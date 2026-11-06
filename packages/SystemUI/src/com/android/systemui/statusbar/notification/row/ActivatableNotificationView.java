@@ -702,6 +702,8 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
         } else {
             setAppearRectToClipSide(clipSide, fullWidth, fullHeight, animatingHeight);
         }
+
+        mBackgroundNormal.setClipBounds(getOutlineRect());
     }
 
     private void setAppearRectToTargetPoint(
@@ -869,6 +871,7 @@ public abstract class ActivatableNotificationView extends ExpandableOutlineView 
                 setContentAlpha(1.0f);
                 mAppearAnimationFraction = -1;
                 setOutlineRect(null);
+                mBackgroundNormal.setClipBounds(null);
             }
             invalidate();
         }
