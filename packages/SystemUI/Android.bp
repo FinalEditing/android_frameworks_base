@@ -525,6 +525,7 @@ android_library {
         "BiometricsSharedLib",
         "LowLightDreamLib",
         "LunarisClockMaker",
+        "LunarisExtraInfoWidgets",
         "LunarisLockscreenWidgets",
         "PlatformAnimationLib",
         "PlatformComposeCore",
