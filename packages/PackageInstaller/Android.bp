@@ -67,7 +67,7 @@ java_defaults {
         "kotlin-parcelize-runtime",
         "statslog-packageinstaller",
     ],
-    min_sdk_version: "36",
+    min_sdk_version: "37",
     lint: {
         baseline_filename: "lint-baseline.xml",
         error_checks: ["Recycle"],
