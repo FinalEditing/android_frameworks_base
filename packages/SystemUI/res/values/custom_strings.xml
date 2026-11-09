@@ -320,6 +320,7 @@
     <!-- Accessibility state description of an app volume slider [CHAR LIMIT=NONE] -->
     <string name="app_volume_panel_percent"><xliff:g id="percent" example="50">%d</xliff:g> percent</string>
 
+    <!-- Dynamic Island -->
     <string name="dynamic_island_event_charging">Charging</string>
     <string name="dynamic_island_event_wireless_charging">Wireless charging</string>
     <string name="dynamic_island_event_battery_saver">Battery saver</string>
@@ -344,4 +345,7 @@
     <string name="dynamic_island_event_recent_apps">Recent apps</string>
     <string name="dynamic_island_event_paused">Paused</string>
     <string name="dynamic_island_event_saved">Saved</string>
+
+    <!-- Screen record dialog -->
+    <string name="screenrecord_keep_screen_awake_label">Keep the screen awake</string>
 </resources>
