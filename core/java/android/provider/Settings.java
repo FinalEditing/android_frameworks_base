@@ -7578,6 +7578,21 @@ public final class Settings {
         @android.annotation.Hide
         public static final String EDGE_LIGHT_ANIMATION_EFFECT = "edge_light_animation_effect";
 
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_ANIMATION_SPEED = "edge_light_animation_speed";
+
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_DESIGN_LENGTH = "edge_light_design_length";
+
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_DESIGN_SIZE = "edge_light_design_size";
+
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_DESIGN_DENSITY = "edge_light_design_density";
+
+        @android.annotation.Hide
+        public static final String EDGE_LIGHT_ANIMATION_DIRECTION = "edge_light_animation_direction";
+
         /**
          * Per-app refresh rate config
          */
