@@ -18,7 +18,9 @@ package com.android.systemui.statusbar.pipeline.shared.ui.binder
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.database.ContentObserver
 import android.graphics.Color
 import android.net.Uri
@@ -53,6 +55,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -207,6 +210,7 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR,
                                 Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE,
                                 Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_MASK_TEXT,
+                                Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_COLOR_MODE,
                             )
                             .forEach { key ->
                                 context.contentResolver.registerContentObserver(
@@ -216,15 +220,33 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                     UserHandle.USER_ALL,
                                 )
                             }
+                        // Auto mode follows the accent palette, which changes with wallpaper/theme.
+                        val accentCallbacks =
+                            object : ComponentCallbacks {
+                                override fun onConfigurationChanged(newConfig: Configuration) {
+                                    val accent = ClockChipGradientDrawable.accentColors(context)
+                                    clockChipConfig.update {
+                                        if (it.accentColors == accent) it
+                                        else it.copy(accentColors = accent)
+                                    }
+                                }
+
+                                @Deprecated("Deprecated in Java")
+                                override fun onLowMemory() {}
+                            }
+                        context.applicationContext.registerComponentCallbacks(accentCallbacks)
                         try {
                             awaitCancellation()
                         } finally {
+                            context.applicationContext.unregisterComponentCallbacks(accentCallbacks)
                             context.contentResolver.unregisterContentObserver(chipObserver)
                         }
                     }
 
                     launch {
                         var lastChipConfig: ClockChipConfig? = null
+                        var lastGradientStart: Int? = null
+                        var lastGradientEnd: Int? = null
                         var lastActiveClock: Clock? = null
                         combine(
                                 viewModel.isClockVisible,
@@ -253,10 +275,23 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                 )
 
                                 // Only touch chip UI when needed. Gradient colors and angle
-                                // only matter for the custom gradient style.
+                                // only matter for the custom gradient style. Compare resolved
+                                // colours so auto mode only re-applies when the accent changes.
+                                val (gradientStart, gradientEnd) =
+                                    ClockChipGradientDrawable.resolveColors(
+                                        colorMode = chipConfig.gradientColorMode,
+                                        customStart = chipConfig.gradientStartColor,
+                                        customEnd = chipConfig.gradientEndColor,
+                                        accent = chipConfig.accentColors,
+                                    )
                                 val gradientParamsChanged =
                                     chipConfig.style == CHIP_STYLE_CUSTOM_GRADIENT &&
-                                        lastChipConfig != chipConfig
+                                        (lastGradientStart != gradientStart ||
+                                            lastGradientEnd != gradientEnd ||
+                                            lastChipConfig?.gradientAngle !=
+                                                chipConfig.gradientAngle ||
+                                            lastChipConfig?.gradientMaskText !=
+                                                chipConfig.gradientMaskText)
                                 if (
                                     lastChipConfig?.style != chipConfig.style ||
                                         lastActiveClock !== activeClock ||
@@ -272,12 +307,14 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                                 centerClock to centerPaddingInit,
                                                 rightClock to rightPaddingInit,
                                             ),
-                                        gradientStartColor = chipConfig.gradientStartColor,
-                                        gradientEndColor = chipConfig.gradientEndColor,
+                                        gradientStartColor = gradientStart,
+                                        gradientEndColor = gradientEnd,
                                         gradientAngle = chipConfig.gradientAngle,
                                         gradientMaskText = chipConfig.gradientMaskText,
                                     )
                                     lastChipConfig = chipConfig
+                                    lastGradientStart = gradientStart
+                                    lastGradientEnd = gradientEnd
                                     lastActiveClock = activeClock
                                 }
                             }
@@ -389,6 +426,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         val gradientEndColor: Int,
         val gradientAngle: Float,
         val gradientMaskText: Boolean,
+        val gradientColorMode: Int = ClockChipGradientDrawable.COLOR_MODE_AUTO,
+        /** Current Material accent pair, used by auto mode and as custom-mode fallback. */
+        val accentColors: Pair<Int, Int> = 0 to 0,
     )
 
     private fun Context.readClockChipConfig(): ClockChipConfig =
@@ -429,6 +469,14 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                     0,
                     UserHandle.USER_CURRENT,
                 ) == GRADIENT_TEXT_STYLE_MASK,
+            gradientColorMode =
+                Settings.System.getIntForUser(
+                    contentResolver,
+                    Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_COLOR_MODE,
+                    ClockChipGradientDrawable.COLOR_MODE_AUTO,
+                    UserHandle.USER_CURRENT,
+                ),
+            accentColors = ClockChipGradientDrawable.accentColors(this),
         )
 
     private fun View.capturePadding() = Padding(paddingStart, paddingTop, paddingEnd, paddingBottom)
