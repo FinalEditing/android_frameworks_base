@@ -27,6 +27,7 @@ import android.os.Looper
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.android.app.animation.Interpolators
@@ -403,21 +404,21 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                 Settings.System.getIntForUser(
                     contentResolver,
                     Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_START_COLOR,
-                    Color.parseColor("#FF6B6B"),
+                    DEFAULT_GRADIENT_START_COLOR,
                     UserHandle.USER_CURRENT,
                 ),
             gradientEndColor =
                 Settings.System.getIntForUser(
                     contentResolver,
                     Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_END_COLOR,
-                    Color.parseColor("#4ECDC4"),
+                    DEFAULT_GRADIENT_END_COLOR,
                     UserHandle.USER_CURRENT,
                 ),
             gradientAngle =
                 Settings.System.getIntForUser(
                         contentResolver,
                         Settings.System.STATUSBAR_CLOCK_CHIP_GRADIENT_ANGLE,
-                        0,
+                        DEFAULT_GRADIENT_ANGLE,
                         UserHandle.USER_CURRENT,
                     )
                     .toFloat(),
@@ -441,9 +442,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
         chipStyle: Int,
         activeClock: Clock,
         clocks: List<Pair<Clock?, Padding?>>,
-        gradientStartColor: Int = Color.parseColor("#FF6B6B"),
-        gradientEndColor: Int = Color.parseColor("#4ECDC4"),
-        gradientAngle: Float = 0f,
+        gradientStartColor: Int = DEFAULT_GRADIENT_START_COLOR,
+        gradientEndColor: Int = DEFAULT_GRADIENT_END_COLOR,
+        gradientAngle: Float = DEFAULT_GRADIENT_ANGLE.toFloat(),
         gradientMaskText: Boolean = false,
     ) {
         // Always reset first so the previous active clock loses chip when position changes
@@ -452,7 +453,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
             clock.setBackgroundResource(0)
             clock.setPaddingRelative(padding.start, padding.top, padding.end, padding.bottom)
             clock.setMaskTextMode(false)
-            // Reset text color - Clock will handle it via DarkIconDispatcher
+            // Back to the dark/light tint handled by Clock via DarkIconDispatcher, otherwise a
+            // clock that had a filled chip keeps its static colour once the chip is gone.
+            clock.setStaticColor(false)
         }
 
         if (chipStyle == 0) return
@@ -528,44 +531,33 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
             R.dimen.status_bar_clock_chip_tb_padding)
         val chipLeftRightPadding = context.resources.getDimensionPixelSize(
             R.dimen.status_bar_clock_chip_lr_padding)
-        val cornerPx = try {
-            context.resources.getDimension(R.dimen.chip_corner_radius)
-        } catch (e: Exception) {
-            chipTopBottomPadding * 2f
-        }
-        val existing = clock.background as? ClockChipGradientDrawable
-        if (existing != null) {
-            existing.updateColors(startColor, endColor)
-            existing.updateAngle(angleDeg)
-            if (existing.maskTextMode != maskTextMode) {
-                clock.background = ClockChipGradientDrawable(
-                    startColor = startColor,
-                    endColor = endColor,
-                    angleDeg = angleDeg,
-                    cornerRadiusPx = cornerPx,
-                    maskTextMode = maskTextMode,
-                )
-            }
-        } else {
-            clock.background = ClockChipGradientDrawable(
-                startColor = startColor,
-                endColor = endColor,
-                angleDeg = angleDeg,
-                cornerRadiusPx = cornerPx,
-                maskTextMode = maskTextMode,
-            )
-        }
+
+        // Callers only get here when a gradient parameter changed, so just build a new pill.
+        clock.background = ClockChipGradientDrawable(
+            startColor = startColor,
+            endColor = endColor,
+            angleDeg = angleDeg,
+        )
         clock.setPadding(chipLeftRightPadding, chipTopBottomPadding,
             chipLeftRightPadding, chipTopBottomPadding)
         clock.setTextAlignment(View.TEXT_ALIGNMENT_CENTER)
+        clock.setStaticColor(true)
         if (maskTextMode) {
-            clock.setStaticColor(true)
+            // The text is punched out of the chip, so it needs an opaque colour.
             clock.setTextColor(Color.WHITE)
             clock.setMaskTextMode(true)
         } else {
             clock.setMaskTextMode(false)
-            clock.setStaticColor(false)
+            clock.setTextColor(chipTextColorFor(startColor, endColor))
         }
+    }
+
+    /** White or black clock text, whichever contrasts more with the middle of the gradient. */
+    private fun chipTextColorFor(startColor: Int, endColor: Int): Int {
+        val mid = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(startColor, endColor, 0.5f), 255)
+        val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, mid)
+        val blackContrast = ColorUtils.calculateContrast(Color.BLACK, mid)
+        return if (whiteContrast >= blackContrast) Color.WHITE else Color.BLACK
     }
 
     private fun SystemEventAnimationState.isAnimatingChip() =
@@ -677,6 +669,9 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
 
     companion object {
         private const val CHIP_STYLE_CUSTOM_GRADIENT = 13
+        private const val DEFAULT_GRADIENT_START_COLOR = 0xFFFF6B6B.toInt()
+        private const val DEFAULT_GRADIENT_END_COLOR = 0xFF4ECDC4.toInt()
+        private const val DEFAULT_GRADIENT_ANGLE = 0
 
         // Chip styles (1-based, matches statusbar_clock_chip) with a light/near-white
         // center that needs dark clock text. Keep in sync with Evolver's
