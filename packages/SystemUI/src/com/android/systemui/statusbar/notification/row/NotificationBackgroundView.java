@@ -119,6 +119,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                 }
             };
     private boolean mBlurBackgroundEnabled;
+    private boolean mBlurHiddenInShelf;
     private int mBlurViewAlpha = 255;
     private final Rect mBlurBounds = new Rect();
 
@@ -804,6 +805,9 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBackgroundBlurDrawable.setXfermode(null);
         mBackgroundBlurDrawable.setCallback(this);
         mBackgroundBlurDrawable.setColor(mTintColor != 0 ? mTintColor : mNormalColor);
+        if (!isAggregatedVisible()) {
+            mBackgroundBlurDrawable.setVisible(false, false);
+        }
         updateBlurAlpha();
         updateBackgroundRadii();
         invalidate();
@@ -823,8 +827,20 @@ public class NotificationBackgroundView extends View implements Dumpable,
         if (mBackgroundBlurDrawable == null) {
             return;
         }
-        final int alpha = mBlurRegionSuppressed ? 0 : mDrawableAlpha * mBlurViewAlpha / 255;
+        final int alpha = mBlurRegionSuppressed || mBlurHiddenInShelf
+                ? 0 : mDrawableAlpha * mBlurViewAlpha / 255;
         mBackgroundBlurDrawable.setAlpha(alpha);
+    }
+
+    public void setBlurHiddenInShelf(boolean hidden) {
+        if (mBlurHiddenInShelf == hidden) {
+            return;
+        }
+        mBlurHiddenInShelf = hidden;
+        if (mBackgroundBlurDrawable != null) {
+            updateBlurAlpha();
+            invalidate();
+        }
     }
 
     public void setBlurViewAlpha(float alpha) {
