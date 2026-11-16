@@ -126,15 +126,17 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mFocused;
     private int mBlurDrawableAlpha = 255;
     private final Rect mBlurBounds = new Rect();
+    private boolean mBlurHiddenInShelf;
     private final AlphaPropagationHelper mAlphaPropagationHelper = new AlphaPropagationHelper(
             combinedAlpha -> {
                 mBlurDrawableAlpha = (int) (255 * combinedAlpha);
 
                 if (mBlurDrawable != null) {
-                    boolean needsToRefresh = mBlurDrawableAlpha > 0
+                    final int blurAlpha = mBlurHiddenInShelf ? 0 : mBlurDrawableAlpha;
+                    boolean needsToRefresh = blurAlpha > 0
                             && mBlurDrawable.getAlpha() == 0;
 
-                    mBlurDrawable.setAlpha(mBlurDrawableAlpha);
+                    mBlurDrawable.setAlpha(blurAlpha);
 
                     // Force invalidate so that BackgroundBlurDrawable can get its dummy
                     // RenderNode to redraw and then trigger its internal position update
@@ -752,6 +754,18 @@ public class NotificationBackgroundView extends View implements Dumpable,
         mBlurDrawable.draw(canvas);
     }
 
+    /** Drops the blur region while the row is fully in the shelf. */
+    public void setBlurHiddenInShelf(boolean hidden) {
+        if (mBlurHiddenInShelf == hidden) {
+            return;
+        }
+        mBlurHiddenInShelf = hidden;
+        if (mBlurDrawable != null) {
+            mBlurDrawable.setAlpha(hidden ? 0 : mBlurDrawableAlpha);
+            invalidate();
+        }
+    }
+
     private void createBlurDrawableIfNull() {
         if (mShouldBlurBehind && mBlurDrawable == null) {
             mBlurDrawable = getViewRootImpl().createBackgroundBlurDrawable();
@@ -759,7 +773,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             mBlurDrawable.setXfermode(null);
             updateBackgroundRadii();
             mBlurDrawable.setVisible(false, false);
-            mBlurDrawable.setAlpha(mBlurDrawableAlpha);
+            mBlurDrawable.setAlpha(mBlurHiddenInShelf ? 0 : mBlurDrawableAlpha);
         }
     }
 
