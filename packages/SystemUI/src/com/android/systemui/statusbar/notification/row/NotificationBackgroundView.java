@@ -125,6 +125,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
     private boolean mShouldBlurBehind;
     private boolean mFocused;
     private int mBlurDrawableAlpha = 255;
+    private final Rect mBlurBounds = new Rect();
     private final AlphaPropagationHelper mAlphaPropagationHelper = new AlphaPropagationHelper(
             combinedAlpha -> {
                 mBlurDrawableAlpha = (int) (255 * combinedAlpha);
@@ -378,10 +379,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
                     Rect bounds = calculateBackgroundBoundsInLegacyMode();
                     if (isLockscreenBlurForNotificationsEnabled() && mBlurDrawable != null
                             && mShouldBlurBehind && mCardColorMode == 0) {
-                        mBlurDrawable.setBounds(bounds.left, bounds.top, bounds.right,
-                                bounds.bottom);
-                        updateBlurDrawableCornerRadii();
-                        mBlurDrawable.draw(canvas);
+                        drawLockscreenBlur(canvas, bounds);
                     }
 
                     mBackgroundBounds.set(bounds);
@@ -408,9 +406,7 @@ public class NotificationBackgroundView extends View implements Dumpable,
             }
             if (isLockscreenBlurForNotificationsEnabled() && mBlurDrawable != null
                     && mShouldBlurBehind && mCardColorMode == 0) {
-                mBlurDrawable.setBounds(backgroundBounds);
-                updateBlurDrawableCornerRadii();
-                mBlurDrawable.draw(canvas);
+                drawLockscreenBlur(canvas, backgroundBounds);
             }
             if (mBackground != null) {
                 drawCustomCardBlur(canvas, backgroundBounds);
@@ -734,6 +730,26 @@ public class NotificationBackgroundView extends View implements Dumpable,
             createBlurDrawableIfNull();
             updateBlurDrawableVisibility();
         }
+    }
+
+    /**
+     * Blur regions are composited by SurfaceFlinger and ignore canvas clipping, so clip the
+     * region bounds to the visible part of the row.
+     */
+    private void drawLockscreenBlur(Canvas canvas, Rect backgroundBounds) {
+        final Rect bounds = mBlurBounds;
+        bounds.set(backgroundBounds);
+        if (!mExpandAnimationRunning) {
+            bounds.top = Math.max(bounds.top, Math.max(mClipTopAmount, mTopOverlap));
+            bounds.bottom = Math.min(bounds.bottom,
+                    getActualHeight() - Math.max(mClipBottomAmount, mBottomOverlap));
+        }
+        if (bounds.isEmpty()) {
+            return;
+        }
+        mBlurDrawable.setBounds(bounds);
+        updateBlurDrawableCornerRadii();
+        mBlurDrawable.draw(canvas);
     }
 
     private void createBlurDrawableIfNull() {
