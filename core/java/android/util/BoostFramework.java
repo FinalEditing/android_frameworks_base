@@ -139,6 +139,31 @@ public class BoostFramework {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
     private Object mUxPerf = null;
+
+    // An instance made before BoostFramework was supported in its process (AsyncTask's static one,
+    // made before the system context exists) has no Performance or UxPerformance object. Make it on
+    // first use, so a call on it boosts instead of invoking on null ("null receiver").
+    private Object perf() {
+        if (mPerf == null && sPerfClass != null) {
+            try {
+                mPerf = sPerfClass.newInstance();
+            } catch (Exception e) {
+                Log.e(TAG, "BoostFramework() : cannot create Performance = " + e);
+            }
+        }
+        return mPerf;
+    }
+
+    private Object uxPerf() {
+        if (mUxPerf == null && sUxPerfClass != null) {
+            try {
+                mUxPerf = sUxPerfClass.newInstance();
+            } catch (Exception e) {
+                Log.e(TAG, "BoostFramework() : cannot create UxPerformance = " + e);
+            }
+        }
+        return mUxPerf;
+    }
 // QTI_END: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
 
@@ -497,7 +522,7 @@ public class BoostFramework {
         try {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
             if (sAcquireFunc != null) {
-                Object retVal = sAcquireFunc.invoke(mPerf, duration, list);
+                Object retVal = sAcquireFunc.invoke(perf(), duration, list);
                 ret = (int)retVal;
             }
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
@@ -516,7 +541,7 @@ public class BoostFramework {
         try {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
             if (sReleaseFunc != null) {
-                Object retVal = sReleaseFunc.invoke(mPerf);
+                Object retVal = sReleaseFunc.invoke(perf());
                 ret = (int)retVal;
             }
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
@@ -536,7 +561,7 @@ public class BoostFramework {
         }
         try {
             if (sPerfHintRelFunc != null) {
-                Object retVal = sPerfHintRelFunc.invoke(mPerf);
+                Object retVal = sPerfHintRelFunc.invoke(perf());
                 ret = (int)retVal;
             }
         } catch(Exception e) {
@@ -556,7 +581,7 @@ public class BoostFramework {
         try {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
             if (sReleaseHandlerFunc != null) {
-                Object retVal = sReleaseHandlerFunc.invoke(mPerf, handle);
+                Object retVal = sReleaseHandlerFunc.invoke(perf(), handle);
                 ret = (int)retVal;
             }
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
@@ -585,7 +610,7 @@ public class BoostFramework {
         try {
 // QTI_END: 2018-02-20: Performance: BoostFramework: To Enhance performance.
             if (sPerfHintFunc != null) {
-                Object retVal = sPerfHintFunc.invoke(mPerf, hint, userDataStr, userData1, userData2);
+                Object retVal = sPerfHintFunc.invoke(perf(), hint, userDataStr, userData1, userData2);
                 ret = (int)retVal;
             }
 // QTI_BEGIN: 2018-02-20: Performance: BoostFramework: To Enhance performance.
@@ -604,7 +629,7 @@ public class BoostFramework {
         }
         try {
             if (sPerfGetPerfHalVerFunc != null) {
-                Object ret = sPerfGetPerfHalVerFunc.invoke(mPerf);
+                Object ret = sPerfGetPerfHalVerFunc.invoke(perf());
                 retVal = (double)ret;
             }
         } catch(Exception e) {
@@ -621,7 +646,7 @@ public class BoostFramework {
         }
         try {
             if (sFeedbackFunc != null) {
-                Object retVal = sFeedbackFunc.invoke(mPerf, req, pkg_name);
+                Object retVal = sFeedbackFunc.invoke(perf(), req, pkg_name);
                 ret = (int)retVal;
             }
         } catch(Exception e) {
@@ -638,7 +663,7 @@ public class BoostFramework {
         }
         try {
             if (sFeedbackFuncExtn != null) {
-                Object retVal = sFeedbackFuncExtn.invoke(mPerf, req, pkg_name, numArgs, list);
+                Object retVal = sFeedbackFuncExtn.invoke(perf(), req, pkg_name, numArgs, list);
                 ret = (int)retVal;
             }
         } catch(Exception e) {
@@ -657,7 +682,7 @@ public class BoostFramework {
             return ret;
         }
         try {
-            Object retVal = sIOPStart.invoke(mPerf, pid, pkgName, codePath);
+            Object retVal = sIOPStart.invoke(perf(), pid, pkgName, codePath);
             ret = (int) retVal;
         } catch (Exception e) {
             Log.e(TAG, "Exception " + e);
@@ -665,7 +690,7 @@ public class BoostFramework {
         try {
 // QTI_END: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 // QTI_BEGIN: 2019-05-30: Core: Perf: Change for AGPE
-             Object retVal = sUxIOPStart.invoke(mUxPerf, pid, pkgName, codePath);
+             Object retVal = sUxIOPStart.invoke(uxPerf(), pid, pkgName, codePath);
              ret = (int) retVal;
          } catch (Exception e) {
              Log.e(TAG, "Ux Perf Exception " + e);
@@ -683,7 +708,7 @@ public class BoostFramework {
             return ret;
         }
         try {
-            Object retVal = sIOPStop.invoke(mPerf);
+            Object retVal = sIOPStop.invoke(perf());
             ret = (int) retVal;
         } catch (Exception e) {
             Log.e(TAG, "Exception " + e);
@@ -715,7 +740,7 @@ public class BoostFramework {
 // QTI_END: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
 // QTI_BEGIN: 2019-05-30: Core: Perf: Change for AGPE
 
-            Object retVal = sUXEngineEvents.invoke(mPerf, opcode, pid, pkgName, lat,codePath);
+            Object retVal = sUXEngineEvents.invoke(perf(), opcode, pid, pkgName, lat,codePath);
 // QTI_END: 2019-05-30: Core: Perf: Change for AGPE
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
             ret = (int) retVal;
@@ -738,7 +763,7 @@ public class BoostFramework {
 // QTI_BEGIN: 2018-10-31: Core: IOP/UXE: This change is related to IOP and UXE Feature.
                 return ret;
             }
-            Object retVal = sUXEngineTrigger.invoke(mPerf, opcode);
+            Object retVal = sUXEngineTrigger.invoke(perf(), opcode);
             ret = (String) retVal;
         } catch (Exception e) {
             Log.e(TAG, "Exception " + e);
@@ -757,7 +782,7 @@ public class BoostFramework {
             if (sPerfSyncRequest == null) {
                 return ret;
             }
-            Object retVal = sPerfSyncRequest.invoke(mPerf, opcode);
+            Object retVal = sPerfSyncRequest.invoke(perf(), opcode);
             ret = (String) retVal;
         } catch (Exception e) {
             Log.e(TAG, "Exception " + e);
@@ -773,7 +798,7 @@ public class BoostFramework {
         }
         try {
             if (sPerfGetPropFunc != null) {
-                Object retVal = sPerfGetPropFunc.invoke(mPerf, prop_name, def_val);
+                Object retVal = sPerfGetPropFunc.invoke(perf(), prop_name, def_val);
                 ret = (String)retVal;
             }else {
                 ret = def_val;
@@ -792,7 +817,7 @@ public class BoostFramework {
         }
         try {
             if (sAcqAndReleaseFunc != null) {
-                Object retVal = sAcqAndReleaseFunc.invoke(mPerf, handle, duration, numArgs, reserveNumArgs, list);
+                Object retVal = sAcqAndReleaseFunc.invoke(perf(), handle, duration, numArgs, reserveNumArgs, list);
                 ret = (int)retVal;
             }
         } catch(Exception e) {
@@ -813,7 +838,7 @@ public class BoostFramework {
         }
         try {
             if (sPerfEventFunc != null) {
-                sPerfEventFunc.invoke(mPerf, eventId, pkg_name, numArgs, list);
+                sPerfEventFunc.invoke(perf(), eventId, pkg_name, numArgs, list);
             }
         } catch(Exception e) {
             Log.e(TAG,"Exception " + e);
@@ -844,7 +869,7 @@ public class BoostFramework {
         }
         try {
             if (sperfHintAcqRelFunc != null) {
-                Object retVal = sperfHintAcqRelFunc.invoke(mPerf,handle, hint, pkg_name,
+                Object retVal = sperfHintAcqRelFunc.invoke(perf(),handle, hint, pkg_name,
                                                            duration, hintType, numArgs, list);
                 ret = (int)retVal;
             }
@@ -878,7 +903,7 @@ public class BoostFramework {
         }
         try {
             if (sperfHintRenewFunc != null) {
-                Object retVal = sperfHintRenewFunc.invoke(mPerf,handle, hint, pkg_name,
+                Object retVal = sperfHintRenewFunc.invoke(perf(),handle, hint, pkg_name,
                                                           duration, hintType, numArgs, list);
                 ret = (int)retVal;
             }
