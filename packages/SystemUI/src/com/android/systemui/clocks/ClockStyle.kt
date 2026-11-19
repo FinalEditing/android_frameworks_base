@@ -46,7 +46,6 @@ import android.widget.ImageView
 import android.widget.RelativeLayout
 import android.widget.TextClock
 import android.widget.TextView
-import com.android.systemui.keyguard.ui.animation.AodContentMotion
 import androidx.core.graphics.ColorUtils
 import com.android.systemui.Dependency
 import com.android.systemui.media.MediaSessionManager
@@ -146,7 +145,6 @@ class ClockStyle @JvmOverloads constructor(
 
     private var lastUpdateTimeMillis = 0L
     private var isDozing = false
-    private var aodProgress = AodContentMotion.progress(statusBarStateController.dozeAmount)
     private var callbacksRegistered = false
 
     private var currentShiftX = 0
@@ -182,7 +180,8 @@ class ClockStyle @JvmOverloads constructor(
                 Intent.ACTION_TIME_CHANGED,
                 DOZE_PULSE_ACTION -> onTimeChanged()
                 Intent.ACTION_POWER_CONNECTED -> {
-                    if (clockWobbleOnChargeEnabled && !isDozing) {
+                    if (clockWobbleOnChargeEnabled && !isDozing &&
+                        (currentClockView !is ClockDesignView || clockAodProgress() == 0f)) {
                         startWobbleAnimation()
                     }
                 }
@@ -207,8 +206,9 @@ class ClockStyle @JvmOverloads constructor(
             currentShiftX = random.nextInt(BURN_IN_PROTECTION_MAX_SHIFT * 2) - BURN_IN_PROTECTION_MAX_SHIFT
             currentShiftY = random.nextInt(BURN_IN_PROTECTION_MAX_SHIFT * 2) - BURN_IN_PROTECTION_MAX_SHIFT
             currentClockView?.apply {
-                translationX = currentShiftX * aodProgress
-                translationY = currentShiftY * aodProgress
+                val progress = if (this is ClockDesignView) clockAodProgress() else 1f
+                translationX = currentShiftX * progress
+                translationY = currentShiftY * progress
             }
             invalidate()
             handler.postDelayed(this, BURN_IN_PROTECTION_INTERVAL)
@@ -227,8 +227,12 @@ class ClockStyle @JvmOverloads constructor(
         }
 
         override fun onDozeAmountChanged(linear: Float, eased: Float) {
-            aodProgress = AodContentMotion.progress(linear)
-            applyAodFrame()
+            if (isHomeScreenClock) return
+            if (currentClockView !is ClockDesignView) return
+            (currentClockView as ClockDesignView).setAodProgress(eased)
+            applyClockAlpha()
+            applyClockShadow()
+            applyClockScale()
         }
     }
 
@@ -425,7 +429,6 @@ class ClockStyle @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (callbacksRegistered) return
-        aodProgress = AodContentMotion.progress(statusBarStateController.dozeAmount)
         if (!isHomeScreenClock) {
             lockscreenClocks.add(this)
             viewTreeObserver.addOnGlobalLayoutListener(previewGeometryListener)
@@ -603,8 +606,7 @@ class ClockStyle @JvmOverloads constructor(
             }
             CLOCK_AOD_ANIM_KEY -> {
                 aodAnimEnabled = TunerService.parseInteger(newValue, 1) != 0
-                applyClockScale()
-                if (currentClockView is ClockDesignView) applyClockColors()
+                if (currentClockView is ClockDesignView) updateClockAppearance()
             }
             CLOCK_ALBUM_ART_COLOR_KEY -> {
                 val wasEnabled = albumArtColorEnabled
@@ -712,10 +714,12 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyDozing(dozing: Boolean) {
         isDozing = dozing
-        if (dozing) cancelWobbleAnimation()
-        applyAodFrame()
+        if (currentClockView is ClockDesignView) cancelWobbleAnimation()
+        animateAodTransition(dozing)
+        applyClockAlpha()
         applyClockColors()
         applyClockShadow()
+        if (currentClockView is ClockDesignView) applyClockScale()
         if (dozing) {
             startBurnInProtection()
             startAodTick()
@@ -747,19 +751,37 @@ class ClockStyle @JvmOverloads constructor(
     private fun stopBurnInProtection() {
         if (clockStyle == 0) return
         handler.removeCallbacks(burnInProtectionRunnable)
+        currentClockView?.apply {
+            if (this !is ClockDesignView) {
+                translationX = 0f
+                translationY = 0f
+            }
+        }
     }
 
-    private fun applyAodFrame() {
+    private fun animateAodTransition(toAod: Boolean) {
         val view = currentClockView ?: return
-        val scale = getScaleFactor() * if (aodAnimEnabled) {
-            AodContentMotion.clockScale(aodProgress)
-        } else 1f
-        view.scaleX = scale
-        view.scaleY = scale
-        view.translationX = currentShiftX * aodProgress
-        view.translationY = currentShiftY * aodProgress
-        (view as? ClockDesignView)?.setAodProgress(aodProgress)
-        applyClockAlpha()
+        view.animate().cancel()
+        if (view is ClockDesignView) return
+        if (!aodAnimEnabled) return
+        if (toAod) {
+            view.animate()
+                .scaleX(AOD_SCALE_DOWN)
+                .scaleY(AOD_SCALE_DOWN)
+                .setDuration(AOD_ANIM_OUT_MS)
+                .setInterpolator(AccelerateInterpolator(1.5f))
+                .start()
+        } else {
+            view.scaleX = AOD_SCALE_DOWN
+            view.scaleY = AOD_SCALE_DOWN
+            val targetScale = getScaleFactor()
+            view.animate()
+                .scaleX(targetScale)
+                .scaleY(targetScale)
+                .setDuration(AOD_ANIM_IN_MS)
+                .setInterpolator(OvershootInterpolator(1.2f))
+                .start()
+        }
     }
 
     fun onTimeChanged() {
@@ -945,15 +967,18 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyClockShadow() {
         val view = currentClockView ?: return
-        view.setRenderEffect(if (shadowEnabled && !isDozing) ClockEffects.shadow(shadowColor,
-            shadowOpacity, shadowSoftness, resources.displayMetrics.density) else null)
+        val progress = if (view is ClockDesignView) clockAodProgress() else if (isDozing) 1f else 0f
+        view.setRenderEffect(if (shadowEnabled && progress < 1f) ClockEffects.shadow(shadowColor,
+            (shadowOpacity * (1f - progress)).roundToInt(), shadowSoftness, resources.displayMetrics.density) else null)
     }
 
     private fun applyClockAlpha() {
         val view = currentClockView ?: return
-        view.alpha = AodContentMotion.clockAlpha(
-            aodProgress, clockOpacity / 100f, ClockViewTransform.AOD_OPACITY_CAP / 100f)
-        if (view is ClockDesignView) view.animationsEnabled = clockOpacity > 0
+        if (view is ClockDesignView) {
+            val progress = clockAodProgress()
+            view.alpha = ClockViewTransform.alpha(clockOpacity, progress)
+            view.animationsEnabled = view.alpha > 0f && !isDozing && progress == 0f
+        } else view.alpha = ClockViewTransform.alpha(clockOpacity, isDozing)
     }
 
     private fun resolveClockColor(): Int {
@@ -1058,10 +1083,10 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyClockColorsToViews() {
         (currentClockView as? ClockDesignView)?.let {
-            it.setAodProgress(aodProgress)
             it.setAppearance(ClockDesignAppearance(resolveClockColor(), gradientEnabled,
                 gradientColorStart, gradientColorEnd, gradientAnchorY, gradientRadius,
                 makerWeather, isDozing, aodAnimation = aodAnimEnabled))
+            it.setAodProgress(clockAodProgress())
             return
         }
         if (isNoColorClock(clockStyle)) return
@@ -1185,10 +1210,28 @@ class ClockStyle @JvmOverloads constructor(
     private fun getScaleFactor(): Float =
         (if (isHomeScreenClock) homeClockSizeScale ?: clockSizeScale else clockSizeScale) / 100f
 
+    private fun clockAodProgress(): Float = when {
+        isHomeScreenClock -> 0f
+        !aodAnimEnabled -> if (isDozing) 1f else 0f
+        else -> statusBarStateController.interpolatedDozeAmount.coerceIn(0f, 1f)
+    }
+
     private fun applyClockScale() {
         val view = currentClockView ?: return
-        val scale = getScaleFactor()
         view.animate().cancel()
+        val scale = if (view is ClockDesignView) {
+            val progress = clockAodProgress()
+            view.setAodProgress(progress)
+            if (!isHomeScreenClock && (progress > 0f || currentShiftX != 0 || currentShiftY != 0)) {
+                view.translationX = currentShiftX * progress
+                view.translationY = currentShiftY * progress
+                if (progress == 0f) {
+                    currentShiftX = 0
+                    currentShiftY = 0
+                }
+            }
+            ClockViewTransform.renderScale(getScaleFactor(), progress, aodAnimEnabled)
+        } else getScaleFactor()
         view.scaleX = scale
         view.scaleY = scale
         view.pivotX = view.width / 2f
@@ -1196,7 +1239,6 @@ class ClockStyle @JvmOverloads constructor(
         clockContainer?.clockScale = scale
         disableClippingOnParents(view)
         applyClockTransform()
-        applyAodFrame()
     }
 
     private fun applyClockTransform() {
@@ -1250,7 +1292,7 @@ class ClockStyle @JvmOverloads constructor(
     private fun isNoHorizontalMarginClock(style: Int): Boolean = NO_HORIZONTAL_MARGIN_CLOCKS.contains(style)
 
     private fun startWobbleAnimation() {
-        if (isDozing || aodProgress > 0f) return
+        if (isDozing || clockAodProgress() > 0f) return
         val view = currentClockView ?: return
         cancelWobbleAnimation()
 
