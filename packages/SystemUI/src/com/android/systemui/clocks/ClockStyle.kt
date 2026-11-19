@@ -179,7 +179,8 @@ class ClockStyle @JvmOverloads constructor(
                 Intent.ACTION_TIME_CHANGED,
                 DOZE_PULSE_ACTION -> onTimeChanged()
                 Intent.ACTION_POWER_CONNECTED -> {
-                    if (clockWobbleOnChargeEnabled && !isDozing) {
+                    if (clockWobbleOnChargeEnabled && !isDozing &&
+                        (currentClockView !is ClockDesignView || clockAodProgress() == 0f)) {
                         startWobbleAnimation()
                     }
                 }
@@ -591,7 +592,7 @@ class ClockStyle @JvmOverloads constructor(
             CLOCK_AOD_ANIM_KEY -> {
                 aodAnimEnabled = TunerService.parseInteger(newValue, 1) != 0
                 applyClockScale()
-                if (currentClockView is ClockDesignView) applyClockColors()
+                if (currentClockView is ClockDesignView) updateClockAppearance()
             }
             CLOCK_ALBUM_ART_COLOR_KEY -> {
                 val wasEnabled = albumArtColorEnabled
@@ -1164,9 +1165,27 @@ class ClockStyle @JvmOverloads constructor(
     private fun getScaleFactor(): Float =
         (if (isHomeScreenClock) homeClockSizeScale ?: clockSizeScale else clockSizeScale) / 100f
 
+    private fun clockAodProgress(): Float = when {
+        isHomeScreenClock -> 0f
+        !aodAnimEnabled -> if (isDozing) 1f else 0f
+        else -> statusBarStateController.interpolatedDozeAmount.coerceIn(0f, 1f)
+    }
+
     private fun applyClockScale() {
         val view = currentClockView ?: return
-        val scale = getScaleFactor()
+        val scale = if (view is ClockDesignView) {
+            val progress = clockAodProgress()
+            view.setAodProgress(progress)
+            if (!isHomeScreenClock && (progress > 0f || currentShiftX != 0 || currentShiftY != 0)) {
+                view.translationX = currentShiftX * progress
+                view.translationY = currentShiftY * progress
+                if (progress == 0f) {
+                    currentShiftX = 0
+                    currentShiftY = 0
+                }
+            }
+            ClockViewTransform.renderScale(getScaleFactor(), progress, aodAnimEnabled)
+        } else getScaleFactor()
         view.animate().cancel()
         view.scaleX = scale
         view.scaleY = scale
