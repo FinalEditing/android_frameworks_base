@@ -19,6 +19,8 @@ package com.android.systemui.keyguard.ui.binder
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.transition.TransitionSet
+import android.os.UserHandle
+import android.provider.Settings
 import android.view.View.INVISIBLE
 import android.view.ViewGroup
 import androidx.annotation.VisibleForTesting
@@ -30,6 +32,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager2.widget.ViewPager2
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
+import com.android.systemui.clocks.DynamicClockLayout
+import com.android.systemui.res.R
 import com.android.systemui.keyguard.domain.interactor.KeyguardClockInteractor
 import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition.Config
@@ -130,17 +134,26 @@ object KeyguardClockViewBinder {
 
                     launch {
                         viewModel.clockSize.collect { clockSize ->
-                            if (!viewModel.isCustomClockEnabled.value) {
-                                updateBurnInLayer(keyguardRootView, viewModel, clockSize)
-                            }
-                            blueprintInteractor.refreshBlueprint(Type.ClockSize)
+                            val isCustomClockEnabled = Settings.Secure.getIntForUser(
+                                keyguardRootView.context.contentResolver,
+                                Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE,
+                                0,
+                                UserHandle.USER_CURRENT
+                            ) != 0
+                            updateBurnInLayer(keyguardRootView, viewModel, clockSize, isCustomClockEnabled)
+                            val customClock = DynamicClockLayout.findClock(keyguardRootView)
+                            blueprintInteractor.refreshBlueprint(
+                                if (customClock?.isDynamicClockOnLockscreen == true)
+                                    Type.DynamicClockSize else Type.ClockSize)
                         }
                     }
 
                     launch {
                         viewModel.clockShouldBeCentered.collect {
                             viewModel.currentClock.value?.let {
-                                if (it.largeClock.config.hasCustomPositionUpdatedAnimation) {
+                                if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockOnLockscreen == true) {
+                                    blueprintInteractor.refreshBlueprint(Type.DynamicClockSize)
+                                } else if (it.largeClock.config.hasCustomPositionUpdatedAnimation) {
                                     blueprintInteractor.refreshBlueprint(Type.DefaultClockStepping)
                                 } else {
                                     blueprintInteractor.refreshBlueprint(Type.DefaultTransition)
@@ -237,7 +250,9 @@ object KeyguardClockViewBinder {
         keyguardRootView: ConstraintLayout,
         viewModel: KeyguardClockViewModel,
         clockSize: ClockSize,
+        isCustomClockEnabled: Boolean = false,
     ) {
+        if (isCustomClockEnabled) return
         val burnInLayer = viewModel.burnInLayer
         val clockController = viewModel.currentClock.value
         // Large clocks won't be added to or removed from burn in layer
@@ -298,7 +313,8 @@ object KeyguardClockViewBinder {
     ) {
         val constraintSet = ConstraintSet().apply { clone(rootView) }
         clockSection.applyConstraints(constraintSet)
-        if (animated) {
+        DynamicClockLayout.applyConstraints(rootView, constraintSet, clockSection.currentClock)
+        if (animated && DynamicClockLayout.findClock(rootView)?.isDynamicClockOnLockscreen != true) {
             set?.let { TransitionManager.beginDelayedTransition(rootView, it) }
                 ?: run { TransitionManager.beginDelayedTransition(rootView, defaultTransition) }
         }
