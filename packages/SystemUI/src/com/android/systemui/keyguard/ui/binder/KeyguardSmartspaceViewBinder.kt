@@ -68,7 +68,9 @@ object KeyguardSmartspaceViewBinder {
                         updateBCSmartspaceInBurnInLayer(keyguardRootView, clockViewModel)
                         blueprintInteractor.refreshBlueprint(
                             Config(
-                                Type.SmartspaceVisibility,
+                                if (DynamicClockLayout.findClock(keyguardRootView)
+                                    ?.isDynamicClockTransitionRunning == true) Type.DynamicClockSize
+                                else Type.SmartspaceVisibility,
                                 checkPriority = false,
                                 terminatePrevious = false,
                             )
@@ -113,7 +115,7 @@ object KeyguardSmartspaceViewBinder {
                         )
                         .collect { (isLargeClock, belowLargeClock, hasCustomWeather) ->
                             val dynamicClock = DynamicClockLayout.findClock(keyguardRootView)
-                                ?.isDynamicClockOnLockscreen == true
+                                ?.isDynamicClockLayoutActive == true
                             if (isLargeClock && (belowLargeClock || hasCustomWeather) && !dynamicClock) {
                                 // hide small clock date/weather
                                 keyguardRootView.findViewById<View>(smallViewId)?.let {
@@ -143,7 +145,7 @@ object KeyguardSmartspaceViewBinder {
                             ::Triple,
                         )
                         .collect { (isLargeClock, belowLarge, largeBounds) ->
-                            if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockOnLockscreen == true)
+                            if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockLayoutActive == true)
                                 return@collect
                             if (!isLargeClock) return@collect
                             keyguardRootView.findViewById<View>(smallViewId)?.let {
@@ -174,7 +176,7 @@ object KeyguardSmartspaceViewBinder {
                             ::Triple,
                         )
                         .collect { (isLargeClock, belowSmall, smallBounds) ->
-                            if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockOnLockscreen == true)
+                            if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockLayoutActive == true)
                                 return@collect
                             if (isLargeClock) return@collect
                             keyguardRootView.findViewById<View>(largeViewId)?.let {
