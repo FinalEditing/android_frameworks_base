@@ -75,7 +75,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 import org.lunaris.clockmaker.ClockDesign
 import org.lunaris.clockmaker.ClockDesignAppearance
+import org.lunaris.clockmaker.ClockDesignTransition
 import org.lunaris.clockmaker.ClockDesignView
+import org.lunaris.clockmaker.ClockElementAnimation
+import org.lunaris.clockmaker.ClockElementKind
 import org.lunaris.clockmaker.ClockEffects
 import org.lunaris.clockmaker.ClockGlass
 import org.lunaris.clockmaker.ClockGlassController
@@ -99,6 +102,20 @@ class ClockStyle @JvmOverloads constructor(
 
     private var isDynamicFace = false
     private var layoutProfile: ClockLayoutProfile? = null
+    private var layoutAodSource: ClockStyle? = null
+    private var layoutAodProgress = 0f
+    private var layoutAodView: ClockDesignView? = null
+    private var layoutAodSourceDesign: ClockDesign? = null
+    private var layoutAodTargetDesign: ClockDesign? = null
+    private var layoutAodOptions = -1
+    private data class ClockLayoutGeometry(val width: Int, val x: Float, val y: Float)
+    private data class ClockAodGeometry(
+        val layout: ClockLayoutGeometry,
+        val scale: Float,
+        val cameraDistance: Float,
+    )
+    private var layoutAodGeometry: ClockAodGeometry? = null
+    private var layoutClockGeometry: ClockLayoutGeometry? = null
     private var stockClockController: ClockController? = null
     private var dynamicClockController: DynamicClockController? = null
     private var parallaxController: ClockParallaxController? = null
@@ -366,6 +383,13 @@ class ClockStyle @JvmOverloads constructor(
             (frame.top - params.topMargin + view.top).toFloat())
         if (renderer !== this) {
             val faceMatrix = Matrix()
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (isDynamicFace && layoutAodSource != null && currentLayoutGeometry() != layoutClockGeometry) {
+            applyClockScale()
+        }
+    }
+
             if (!ClockViewTransform.toAncestor(renderer, this, faceMatrix,
                     excludeTransformOf = renderer)) return
             faceMatrix.mapPoints(origin)
@@ -442,6 +466,83 @@ class ClockStyle @JvmOverloads constructor(
             density, infoTopOffset, appWidgetBottom, appWidgetMaxHeight,
             contentLeft, contentTop, contentWidth, contentHeight, appWidgetCenterX,
             appWidgetContentOffset, appWidgetTrailingOffset,
+    internal fun setLayoutClockAodProgress(source: ClockStyle, amount: Float): Boolean {
+        val view = currentClockView as? ClockDesignView ?: return false
+        val sourceView = source.currentClockView as? ClockDesignView
+        if (!isDynamicFace || sourceView == null) {
+            if (layoutAodSource != null) {
+                layoutAodSource = null
+                layoutAodProgress = 0f
+                layoutAodView = null
+                layoutAodGeometry = null
+                layoutClockGeometry = null
+                isDozing = false
+                view.retainAnimationBounds = false
+                view.setDesign(clockDesign)
+                updateClockAppearance()
+            }
+            return false
+        }
+        val options = (if (makerWeather) 1 else 0) or
+            (if (source.makerWeather) 2 else 0) or (if (source.aodAnimEnabled) 4 else 0)
+        val changed = layoutAodSource !== source || layoutAodView !== view ||
+            layoutAodSourceDesign != source.clockDesign || layoutAodTargetDesign != clockDesign ||
+            layoutAodOptions != options
+        val dozingChanged = isDozing != source.isDozing
+        val progressChanged = layoutAodProgress != amount
+        val sourceLayout = source.currentLayoutGeometry()
+        var sourceGeometryChanged = false
+        if (sourceLayout != null &&
+            (changed || layoutAodGeometry == null || source.clockAodProgress() == 1f || amount == 1f)) {
+            val geometry = ClockAodGeometry(
+                sourceLayout.copy(x = sourceLayout.x + source.currentShiftX,
+                    y = sourceLayout.y + source.currentShiftY),
+                ClockViewTransform.renderScale(source.getScaleFactor(), true, source.aodAnimEnabled),
+                sourceView.cameraDistance,
+            )
+            sourceGeometryChanged = layoutAodGeometry != geometry
+            layoutAodGeometry = geometry
+        }
+        val geometryChanged = currentLayoutGeometry() != layoutClockGeometry
+        layoutAodSource = source
+        layoutAodProgress = amount
+        isDozing = source.isDozing
+        if (changed) {
+            layoutAodView = view
+            layoutAodSourceDesign = source.clockDesign
+            layoutAodTargetDesign = clockDesign
+            layoutAodOptions = options
+            view.retainAnimationBounds = true
+            val aod = source.clockDesign.copy(elements = source.clockDesign.elements.map {
+                if (it.kind == ClockElementKind.WEATHER && !source.makerWeather)
+                    it.configureAod(it.aodStyle.copy(visible = false)) else it
+            })
+            val target = clockDesign.copy(elements = clockDesign.elements.map {
+                if (it.kind == ClockElementKind.WEATHER && !makerWeather) it.copy(visible = false) else it
+            })
+            view.setDesign(ClockDesignTransition.fromAod(aod, target))
+        }
+        if (changed || dozingChanged) applyClockColors()
+        if (changed || dozingChanged || progressChanged || sourceGeometryChanged || geometryChanged || amount > 0f) {
+            applyClockAlpha()
+            applyClockShadow()
+            applyClockScale()
+        }
+        return layoutAodGeometry != null
+    }
+
+    private fun currentLayoutGeometry(): ClockLayoutGeometry? {
+        val view = currentClockView ?: return null
+        val frame = clockContainer ?: return null
+        if (!view.isLaidOut || !frame.isLaidOut || view.width <= 0) return null
+        return ClockLayoutGeometry(
+            view.width,
+            (if (isDynamicFace) left else 0) + frame.left + frame.translationX + view.left + view.width / 2f,
+            (if (isDynamicFace) top else 0) + frame.top + frame.translationY + view.top +
+                ((view as? ClockDesignView)?.transformPivotY ?: view.height / 2f),
+        )
+    }
+
             previewWallpaperScale,
             if (previewHasWallpaperZoom) previewWallpaperPivotX else bounds.exactCenterX(),
             if (previewHasWallpaperZoom) previewWallpaperPivotY else bounds.exactCenterY(),
@@ -492,6 +593,8 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun observePreviewWallpaperZoom() {
         if (previewWallpaperZoomListener != null) return
+            layoutAodGeometry = null
+            layoutClockGeometry = null
         val displayId = display?.displayId ?: return
         val windowManager = runCatching {
             WindowManagerGlobal.getWindowManagerService()
@@ -986,6 +1089,7 @@ class ClockStyle @JvmOverloads constructor(
         removePendingLayoutListener()
         currentClockView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         currentClockView = null
+        layoutAodView = null
         stockClockController = null
         textClocks.clear()
         styledTextViews.clear()
@@ -1294,7 +1398,8 @@ class ClockStyle @JvmOverloads constructor(
             it.setAodProgress(aodProgress)
             it.setAppearance(ClockDesignAppearance(resolveClockColor(), gradientEnabled,
                 gradientColorStart, gradientColorEnd, gradientAnchorY, gradientRadius,
-                makerWeather, isDozing, aodAnimation = aodAnimEnabled))
+                makerWeather || layoutAodSource != null, isDozing,
+                aodAnimation = layoutAodSource?.aodAnimEnabled ?: aodAnimEnabled))
             return
         }
         if (isNoColorClock(clockStyle)) return
@@ -1419,7 +1524,9 @@ class ClockStyle @JvmOverloads constructor(
         (if (isHomeScreenClock) homeClockSizeScale ?: clockSizeScale else clockSizeScale) / 100f
 
     private fun clockAodProgress(): Float = when {
-        isHomeScreenClock || isDynamicFace -> 0f
+        isHomeScreenClock -> 0f
+        isDynamicFace -> if (layoutAodSource?.aodAnimEnabled == false)
+            (if (isDozing) 1f else 0f) else layoutAodProgress
         !aodAnimEnabled -> if (isDozing) 1f else 0f
         else -> statusBarStateController.interpolatedDozeAmount.coerceIn(0f, 1f)
     }
@@ -1429,7 +1536,8 @@ class ClockStyle @JvmOverloads constructor(
         val scale = if (view is ClockDesignView) {
             val progress = clockAodProgress()
             view.setAodProgress(progress)
-            if (!isHomeScreenClock && (progress > 0f || currentShiftX != 0 || currentShiftY != 0)) {
+            if (!isHomeScreenClock && !isDynamicFace &&
+                (progress > 0f || currentShiftX != 0 || currentShiftY != 0)) {
                 view.translationX = currentShiftX * progress
                 view.translationY = currentShiftY * progress
                 if (progress == 0f) {
@@ -1437,7 +1545,10 @@ class ClockStyle @JvmOverloads constructor(
                     currentShiftY = 0
                 }
             }
-            ClockViewTransform.renderScale(getScaleFactor(), progress, aodAnimEnabled)
+            layoutAodGeometry?.takeIf { view.width > 0 }?.let { geometry ->
+                val aodScale = geometry.scale * geometry.layout.width / view.width
+                ClockElementAnimation.lerp(getScaleFactor(), aodScale, progress)
+            } ?: ClockViewTransform.renderScale(getScaleFactor(), progress, aodAnimEnabled)
         } else getScaleFactor()
         view.animate().cancel()
         view.scaleX = scale
@@ -1446,6 +1557,13 @@ class ClockStyle @JvmOverloads constructor(
         view.pivotY = (view as? ClockDesignView)?.transformPivotY ?: (view.height / 2f)
         clockContainer?.clockScale = scale
         disableClippingOnParents(view)
+        layoutAodGeometry?.let { geometry ->
+            val target = currentLayoutGeometry() ?: return@let
+            val progress = clockAodProgress()
+            view.translationX = (geometry.layout.x - target.x) * progress
+            view.translationY = (geometry.layout.y - target.y) * progress
+            layoutClockGeometry = target
+        }
         applyClockTransform()
         applyAodFrame()
     }
@@ -1456,6 +1574,20 @@ class ClockStyle @JvmOverloads constructor(
         ClockViewTransform.applyClockTransform(view, clockRotation,
             if (overrideTilt) parallaxRotationX else clockTiltX.toFloat(),
             if (overrideTilt) parallaxRotationY else clockTiltY.toFloat())
+        layoutAodSource?.let { source ->
+            val progress = clockAodProgress()
+            val sourceRotation = source.clockRotation.toFloat()
+            view.rotation = if (progress == 1f) sourceRotation else clockRotation +
+                ((sourceRotation - clockRotation + 540f) % 360f - 180f) * progress
+            view.rotationX = ClockElementAnimation.lerp(view.rotationX,
+                if (source.parallaxEnabled) source.parallaxRotationX else source.clockTiltX.toFloat(), progress)
+            view.rotationY = ClockElementAnimation.lerp(view.rotationY,
+                if (source.parallaxEnabled) source.parallaxRotationY else source.clockTiltY.toFloat(), progress)
+            layoutAodGeometry?.takeIf { view.width > 0 }?.let { geometry ->
+                view.cameraDistance = ClockElementAnimation.lerp(view.cameraDistance,
+                    geometry.cameraDistance * view.width / geometry.layout.width, progress)
+            }
+        }
         disableClippingOnParents(view)
     }
 
