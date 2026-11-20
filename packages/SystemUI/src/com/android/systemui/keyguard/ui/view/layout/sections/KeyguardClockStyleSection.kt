@@ -68,6 +68,7 @@ constructor(
             visibility = View.VISIBLE
         }
         
+            setClockSwitchingAllowed(false)
         clockStyleView?.let { constraintLayout.addView(it) }
     }
     

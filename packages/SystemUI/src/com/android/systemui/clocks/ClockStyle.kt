@@ -29,6 +29,7 @@ import android.graphics.Typeface
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.UserHandle
 import android.os.Vibrator
 import android.provider.Settings
@@ -51,6 +52,7 @@ import com.android.systemui.keyguard.ui.animation.AodContentMotion
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.graphics.ColorUtils
 import com.android.systemui.Dependency
+import com.android.systemui.keyguard.WakefulnessLifecycle
 import com.android.systemui.media.MediaSessionManager
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.statusbar.StatusBarStateController
@@ -80,6 +82,7 @@ import org.lunaris.clockmaker.ClockGlassController
 import org.lunaris.clockmaker.ClockGlassPreload
 import org.lunaris.clockmaker.ClockGlassStyle
 import org.lunaris.clockmaker.ClockPreviewGeometry
+import org.lunaris.clockmaker.ClockParallaxSettings
 import org.lunaris.clockmaker.ClockViewTransform
 import org.lunaris.extrainfowidgets.ExtraInfoGridView
 import java.util.Collections
@@ -98,10 +101,14 @@ class ClockStyle @JvmOverloads constructor(
     private var layoutProfile: ClockLayoutProfile? = null
     private var stockClockController: ClockController? = null
     private var dynamicClockController: DynamicClockController? = null
+    private var parallaxController: ClockParallaxController? = null
+    private var parallaxHost: ClockStyle? = null
     internal var onDynamicClockLayoutChanged: (() -> Unit)? = null
     private val tuningValues = mutableMapOf<String, String?>()
     private var profileGeneration = 0
     private var layoutClockInteractive = true
+    private var parallaxSwitchingAllowed = true
+    private var parallaxStateManaged = false
     private val updateDynamicLayout = Runnable {
         if (!isHomeScreenClock && !isDynamicFace) {
             val controller = dynamicClockController ?: DynamicClockController(this).also {
@@ -124,6 +131,8 @@ class ClockStyle @JvmOverloads constructor(
         Dependency.get(StatusBarStateController::class.java) as SysuiStatusBarStateController
     private val keyguardStateController: KeyguardStateController =
         Dependency.get(KeyguardStateController::class.java)
+    private val wakefulnessLifecycle = Dependency.get(WakefulnessLifecycle::class.java)
+    private val powerManager = context.getSystemService(PowerManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val layoutFontObserver = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
@@ -161,6 +170,10 @@ class ClockStyle @JvmOverloads constructor(
     private var homeClockMarginStart: Int? = null
     private var clockTiltX = DEFAULT_TILT
     private var clockTiltY = DEFAULT_TILT
+    private var parallaxEnabled = false
+    private var parallaxIntensityPercent = ClockParallaxSettings.DEFAULT_INTENSITY
+    private var parallaxRotationX = 0f
+    private var parallaxRotationY = 0f
     private var clockRotation = DEFAULT_ROTATION
 
     private var gradientEnabled = false
@@ -187,6 +200,8 @@ class ClockStyle @JvmOverloads constructor(
 
     private var lastUpdateTimeMillis = 0L
     private var isDozing = false
+    private var screenInteractive = false
+    private var parallaxDozeAmount = 0f
     private var aodProgress = AodContentMotion.progress(statusBarStateController.dozeAmount)
     private var callbacksRegistered = false
 
@@ -218,7 +233,15 @@ class ClockStyle @JvmOverloads constructor(
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_ON -> forceTimeUpdate()
+                Intent.ACTION_SCREEN_ON -> {
+                    screenInteractive = powerManager?.isInteractive == true
+                    updateClockParallax()
+                    forceTimeUpdate()
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenInteractive = false
+                    updateClockParallax()
+                }
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED,
                 Intent.ACTION_LOCALE_CHANGED -> forceTimeUpdate()
@@ -263,6 +286,7 @@ class ClockStyle @JvmOverloads constructor(
     private val statusBarStateListener = object : StatusBarStateController.StateListener {
         override fun onStateChanged(newState: Int) {
             dynamicClockController?.onHostVisibilityChanged()
+            updateClockParallax()
             if (newState == StatusBarState.KEYGUARD) handler.post { updatePreviewGeometry() }
         }
 
@@ -274,6 +298,27 @@ class ClockStyle @JvmOverloads constructor(
         override fun onDozeAmountChanged(linear: Float, eased: Float) {
             aodProgress = AodContentMotion.progress(linear)
             applyAodFrame()
+            parallaxDozeAmount = maxOf(linear, eased).coerceIn(0f, 1f)
+            updateClockParallax()
+        }
+    }
+
+    private val parallaxKeyguardCallback = object : KeyguardStateController.Callback {
+        override fun onKeyguardShowingChanged() = updateClockParallax()
+        override fun onPrimaryBouncerShowingChanged() = updateClockParallax()
+        override fun onKeyguardFadingAwayChanged() = updateClockParallax()
+        override fun onKeyguardGoingAwayChanged() = updateClockParallax()
+    }
+
+    private val parallaxWakefulnessObserver = object : WakefulnessLifecycle.Observer {
+        override fun onStartedGoingToSleep() {
+            screenInteractive = false
+            updateClockParallax()
+        }
+
+        override fun onFinishedWakingUp() {
+            screenInteractive = powerManager?.isInteractive == true
+            updateClockParallax()
         }
     }
 
@@ -344,6 +389,7 @@ class ClockStyle @JvmOverloads constructor(
         var appWidgetContentOffset = 0
         var appWidgetTrailingOffset = 0
         (parent as? ViewGroup)?.let { root ->
+        clock.parallaxHost = this
             val info = root.findViewById<View>(R.id.keyguard_info_widgets)?.takeIf {
                 it.parent === root && it.visibility == View.VISIBLE && it.height > 0
             }
@@ -588,6 +634,13 @@ class ClockStyle @JvmOverloads constructor(
 
     override fun onTuningChanged(key: String?, newValue: String?) {
         if (key != null) tuningValues[key] = newValue
+        screenInteractive = powerManager?.isInteractive == true
+        parallaxDozeAmount = if (isHomeScreenClock || isDynamicFace) 0f
+            else maxOf(statusBarStateController.dozeAmount, statusBarStateController.interpolatedDozeAmount)
+                .coerceIn(0f, 1f)
+        if (!isHomeScreenClock && !isDynamicFace) {
+            parallaxController = ClockParallaxController(this)
+        }
         when (key) {
             CLOCK_DESIGN_KEY -> {
                 clockDesign = ClockDesign.parse(newValue) ?: ClockDesign()
@@ -606,6 +659,10 @@ class ClockStyle @JvmOverloads constructor(
                 clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
                 if (clockStyle != 0 && !isDynamicFace) {
                     Settings.Secure.putIntForUser(
+            if (!isHomeScreenClock) {
+                keyguardStateController.addCallback(parallaxKeyguardCallback)
+                wakefulnessLifecycle.addObserver(parallaxWakefulnessObserver)
+            }
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
                         0,
@@ -624,6 +681,7 @@ class ClockStyle @JvmOverloads constructor(
             }
             CLOCK_TEXT_OPACITY_KEY -> {
                 clockOpacity = TunerService.parseInteger(newValue, DEFAULT_OPACITY)
+            addAction(Intent.ACTION_SCREEN_OFF)
                     .coerceIn(0, 100)
                 applyClockAlpha()
             }
@@ -661,6 +719,10 @@ class ClockStyle @JvmOverloads constructor(
                 if (currentClockView is ClockDesignView) updateClockAppearance()
             }
             CLOCK_ALBUM_ART_COLOR_KEY -> {
+        if (!isHomeScreenClock && !isDynamicFace) {
+            keyguardStateController.removeCallback(parallaxKeyguardCallback)
+            wakefulnessLifecycle.removeObserver(parallaxWakefulnessObserver)
+        }
                 val wasEnabled = albumArtColorEnabled
                 albumArtColorEnabled = TunerService.parseInteger(newValue, 0) != 0
                 when {
@@ -711,6 +773,7 @@ class ClockStyle @JvmOverloads constructor(
                 legacyGlassLift = newValue != null
                 textGlassLift = TunerService.parseInteger(newValue, ClockGlass.DEFAULT_LIFT).coerceIn(0, 100)
                 applyClockColors()
+                updateClockParallax()
             }
             ClockGlassStyle.SETTING -> {
                 textGlassStyleValue = newValue
@@ -756,6 +819,16 @@ class ClockStyle @JvmOverloads constructor(
                     .coerceIn(MIN_TILT, MAX_TILT)
                 applyClockTransform()
             }
+            ClockParallaxSettings.ENABLED -> {
+                parallaxEnabled = TunerService.parseInteger(newValue, 0) != 0
+                updateClockParallax()
+                applyClockTransform()
+            }
+            ClockParallaxSettings.INTENSITY -> {
+                parallaxIntensityPercent = TunerService.parseInteger(newValue,
+                    ClockParallaxSettings.DEFAULT_INTENSITY).coerceIn(0, 100)
+                updateClockParallax()
+            }
             CLOCK_ROTATION_KEY -> {
                 clockRotation = TunerService.parseInteger(newValue, DEFAULT_ROTATION)
                     .coerceIn(MIN_ROTATION, MAX_ROTATION)
@@ -770,6 +843,7 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyDozing(dozing: Boolean) {
         isDozing = dozing
+        updateClockParallax()
         dynamicClockController?.onDozingChanged()
         if (dozing) cancelWobbleAnimation()
         applyAodFrame()
@@ -1012,6 +1086,7 @@ class ClockStyle @JvmOverloads constructor(
 
         forceTimeUpdate()
         updateClockVisibility()
+        updateClockParallax()
         if (isDozing && clockStyle != 0) startAodTick()
     }
 
@@ -1377,7 +1452,10 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyClockTransform() {
         val view = currentClockView ?: return
-        ClockViewTransform.applyClockTransform(view, clockRotation, clockTiltX, clockTiltY)
+        val overrideTilt = parallaxEnabled && !isHomeScreenClock
+        ClockViewTransform.applyClockTransform(view, clockRotation,
+            if (overrideTilt) parallaxRotationX else clockTiltX.toFloat(),
+            if (overrideTilt) parallaxRotationY else clockTiltY.toFloat())
         disableClippingOnParents(view)
     }
 
@@ -1744,6 +1822,7 @@ class ClockStyle @JvmOverloads constructor(
             HOME_CLOCK_MARGIN_START_KEY, CLOCK_GRADIENT_ENABLED_KEY, CLOCK_GRADIENT_COLOR_START_KEY,
             CLOCK_GRADIENT_COLOR_END_KEY, CLOCK_GRADIENT_ANCHOR_Y_KEY, CLOCK_GRADIENT_RADIUS_KEY,
             CLOCK_TILT_X_KEY, CLOCK_TILT_Y_KEY, CLOCK_ROTATION_KEY, CLOCK_HYPER_BLUR_KEY,
+            ClockParallaxSettings.ENABLED, ClockParallaxSettings.INTENSITY,
             ClockGlass.ENABLED_SETTING, ClockGlass.INTENSITY_SETTING, ClockGlass.LIFT_SETTING,
             ClockGlassStyle.SETTING, ClockGlassStyle.DATE_SETTING, ClockGlassStyle.SEPARATE_DATE_SETTING,
         )
