@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.keyguard.domain.interactor.KeyguardBlueprintInteractor
+import com.android.systemui.clocks.DynamicClockLayout
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition.Config
 import com.android.systemui.keyguard.ui.view.layout.blueprints.transitions.IntraBlueprintTransition.Type
 import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
@@ -137,6 +138,8 @@ object KeyguardSmartspaceViewBinder {
                             clockViewModel.isLargeClockVisible,
                             clockViewModel.shouldDateWeatherBeBelowLargeClock,
                             clockViewModel.clockEventController.largeClockBounds,
+                                if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockOnLockscreen == true)
+                                    return@collect
                             ::Triple,
                         )
                         .collect { (isLargeClock, belowLarge, largeBounds) ->
@@ -166,6 +169,8 @@ object KeyguardSmartspaceViewBinder {
                             clockViewModel.isLargeClockVisible,
                             clockViewModel.shouldDateWeatherBeBelowSmallClock,
                             clockViewModel.clockEventController.smallClockBounds,
+                                if (DynamicClockLayout.findClock(keyguardRootView)?.isDynamicClockOnLockscreen == true)
+                                    return@collect
                             ::Triple,
                         )
                         .collect { (isLargeClock, belowSmall, smallBounds) ->

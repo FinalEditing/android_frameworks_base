@@ -14,8 +14,10 @@ import android.app.ActivityManager
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.graphics.Color
 import android.graphics.Color.colorToHSV
 import android.graphics.Color.HSVToColor
@@ -28,9 +30,11 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.os.Vibrator
 import android.provider.Settings
 import android.util.AttributeSet
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.IWallpaperZoomListener
 import android.view.View
 import android.view.ViewGroup
@@ -44,12 +48,20 @@ import android.widget.RelativeLayout
 import android.widget.TextClock
 import android.widget.TextView
 import com.android.systemui.keyguard.ui.animation.AodContentMotion
+import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.graphics.ColorUtils
 import com.android.systemui.Dependency
 import com.android.systemui.media.MediaSessionManager
 import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import com.android.systemui.res.R
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockAxisStyle
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockController
+import com.android.systemui.plugins.keyguard.ui.clocks.ClockSettings
+import com.android.systemui.plugins.keyguard.ui.clocks.TimeFormatKind
+import com.android.systemui.shared.clocks.DEFAULT_CLOCK_ID
+import com.android.systemui.shared.clocks.DefaultClockProvider
+import com.android.systemui.customization.clocks.R as ClocksR
 import com.android.systemui.scrim.ScrimView
 import com.android.systemui.shared.R as SharedR
 import com.android.systemui.statusbar.StatusBarState
@@ -82,12 +94,44 @@ class ClockStyle @JvmOverloads constructor(
 
     var isHomeScreenClock = false
 
+    private var isDynamicFace = false
+    private var layoutProfile: ClockLayoutProfile? = null
+    private var stockClockController: ClockController? = null
+    private var dynamicClockController: DynamicClockController? = null
+    internal var onDynamicClockLayoutChanged: (() -> Unit)? = null
+    private val tuningValues = mutableMapOf<String, String?>()
+    private var profileGeneration = 0
+    private var layoutClockInteractive = true
+    private val updateDynamicLayout = Runnable {
+        if (!isHomeScreenClock && !isDynamicFace) {
+            val controller = dynamicClockController ?: DynamicClockController(this).also {
+                dynamicClockController = it
+            }
+            val layouts = DynamicClockSettings.decode(tuningValues[DynamicClockSettings.LAYOUTS])
+                ?: org.json.JSONObject()
+            controller.configure(
+                TunerService.parseInteger(tuningValues[DynamicClockSettings.ENABLED], 0) != 0,
+                ClockLayoutProfile.parse(layouts.optJSONObject(DynamicClockSettings.SMALL)?.toString(), true)
+                    ?: ClockLayoutProfile.fallback(tuningValues, true),
+                ClockLayoutProfile.parse(layouts.optJSONObject(DynamicClockSettings.LARGE)?.toString(), false)
+                    ?: ClockLayoutProfile.fallback(tuningValues, false),
+            )
+        }
+    }
+
     private val tunerService: TunerService = Dependency.get(TunerService::class.java)
     private val statusBarStateController: SysuiStatusBarStateController =
         Dependency.get(StatusBarStateController::class.java) as SysuiStatusBarStateController
     private val keyguardStateController: KeyguardStateController =
         Dependency.get(KeyguardStateController::class.java)
     private val handler = Handler(Looper.getMainLooper())
+    private val layoutFontObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            ClockFonts.clear()
+            profileGeneration++
+            applyLayoutFont()
+        }
+    }
     private val random = java.util.Random()
 
     private var currentClockView: View? = null
@@ -175,11 +219,14 @@ class ClockStyle @JvmOverloads constructor(
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> forceTimeUpdate()
-                Intent.ACTION_TIME_TICK,
                 Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_LOCALE_CHANGED -> forceTimeUpdate()
+                Intent.ACTION_TIME_TICK,
                 DOZE_PULSE_ACTION -> onTimeChanged()
                 Intent.ACTION_POWER_CONNECTED -> {
-                    if (clockWobbleOnChargeEnabled && !isDozing &&
+                    if (clockWobbleOnChargeEnabled && !isDozing && clockContainer?.visibility == View.VISIBLE &&
+                        (!isDynamicFace || layoutClockInteractive) &&
                         (currentClockView !is ClockDesignView || clockAodProgress() == 0f)) {
                         startWobbleAnimation()
                     }
@@ -215,6 +262,7 @@ class ClockStyle @JvmOverloads constructor(
 
     private val statusBarStateListener = object : StatusBarStateController.StateListener {
         override fun onStateChanged(newState: Int) {
+            dynamicClockController?.onHostVisibilityChanged()
             if (newState == StatusBarState.KEYGUARD) handler.post { updatePreviewGeometry() }
         }
 
@@ -271,6 +319,12 @@ class ClockStyle @JvmOverloads constructor(
                 excludeTransformOf = parent as? View)) return
         val origin = floatArrayOf((frame.left + view.left).toFloat(),
             (frame.top - params.topMargin + view.top).toFloat())
+        if (renderer !== this) {
+            val faceMatrix = Matrix()
+            if (!ClockViewTransform.toAncestor(renderer, this, faceMatrix,
+                    excludeTransformOf = renderer)) return
+            faceMatrix.mapPoints(origin)
+        }
         matrix.mapPoints(origin)
         val bounds = context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds
             ?: return
@@ -351,7 +405,9 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun canUpdatePreview() = isAttachedToWindow && isShown && !isHomeScreenClock &&
-        windowVisibility == View.VISIBLE && !isDozing && clockStyle != 0 &&
+        windowVisibility == View.VISIBLE && !isDozing &&
+        (clockStyle != 0 || dynamicClockController?.enabled == true) &&
+        !isDynamicClockTransitionRunning &&
         statusBarStateController.state == StatusBarState.KEYGUARD &&
         !keyguardStateController.isOccluded && !keyguardStateController.isPrimaryBouncerShowing &&
         !keyguardStateController.isKeyguardGoingAway
@@ -484,6 +540,8 @@ class ClockStyle @JvmOverloads constructor(
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
             addAction(DOZE_PULSE_ACTION)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
@@ -507,7 +565,14 @@ class ClockStyle @JvmOverloads constructor(
         previewScrimView = null
         previewGeometryKey = null
         previewHasWallpaperZoom = false
+        dynamicClockController?.detach()
+        handler.removeCallbacks(updateDynamicLayout)
+        profileGeneration++
         if (!callbacksRegistered) return
+
+        if (isDynamicFace && layoutProfile?.font != null) {
+            context.contentResolver.unregisterContentObserver(layoutFontObserver)
+        }
 
         statusBarStateController.removeCallback(statusBarStateListener)
         tunerService.removeTunable(this)
@@ -522,6 +587,7 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     override fun onTuningChanged(key: String?, newValue: String?) {
+        if (key != null) tuningValues[key] = newValue
         when (key) {
             CLOCK_DESIGN_KEY -> {
                 clockDesign = ClockDesign.parse(newValue) ?: ClockDesign()
@@ -538,7 +604,7 @@ class ClockStyle @JvmOverloads constructor(
             }
             CLOCK_STYLE_KEY -> {
                 clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
-                if (clockStyle != 0) {
+                if (clockStyle != 0 && !isDynamicFace) {
                     Settings.Secure.putIntForUser(
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
@@ -696,10 +762,15 @@ class ClockStyle @JvmOverloads constructor(
                 applyClockTransform()
             }
         }
+        if (!isHomeScreenClock && !isDynamicFace) {
+            handler.removeCallbacks(updateDynamicLayout)
+            handler.post(updateDynamicLayout)
+        }
     }
 
     private fun applyDozing(dozing: Boolean) {
         isDozing = dozing
+        dynamicClockController?.onDozingChanged()
         if (dozing) cancelWobbleAnimation()
         applyAodFrame()
         applyClockColors()
@@ -758,6 +829,30 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     internal fun clockBounds(rootTransform: Matrix? = null, bounds: RectF = RectF()): RectF? {
+        val controller = dynamicClockController?.takeIf { it.enabled }
+            ?: return baseClockBounds(rootTransform, bounds)
+        val combined = RectF()
+        val faceBounds = RectF()
+        var found = false
+        fun include(value: RectF?) {
+            if (value == null) return
+            if (found) combined.union(value) else combined.set(value)
+            found = true
+        }
+        controller.visibleClocks.forEach { renderer ->
+            if (rootTransform == null) include(renderer.clockBounds(bounds = faceBounds)) else {
+                val matrix = Matrix()
+                if (ClockViewTransform.toAncestor(renderer, this, matrix)) {
+                    matrix.postConcat(rootTransform)
+                    include(renderer.clockBounds(matrix, faceBounds))
+                }
+            }
+        }
+        if (controller.isBaselineVisible) include(baseClockBounds(rootTransform, faceBounds))
+        return if (found) bounds.apply { set(combined) } else null
+    }
+
+    private fun baseClockBounds(rootTransform: Matrix?, bounds: RectF): RectF? {
         val view = currentClockView ?: return null
         if (!view.isAttachedToWindow || !view.isLaidOut || view.visibility != View.VISIBLE) return null
         val matrix = clockBoundsMatrix
@@ -773,16 +868,31 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     internal val transitionPadding: Float
-        get() = (if (shadowEnabled) shadowSoftness * 2f + 4f else 8f) *
-            resources.displayMetrics.density
+        get() {
+            val controller = dynamicClockController
+            val baseline = if (controller?.isBaselineVisible != false)
+                (if (shadowEnabled) shadowSoftness * 2f + 4f else 8f) * resources.displayMetrics.density else 0f
+            return maxOf(baseline, controller?.visibleClocks?.maxOfOrNull { it.transitionPadding } ?: 0f)
+        }
 
     internal val hasGlassEffects: Boolean
-        get() = textGlass.hasGlassElements ||
-            (hyperBlurEnabled && !gradientEnabled && hyperClocks.isNotEmpty()) ||
-            (currentClockView as? ClockDesignView)?.hasGlassElements == true
+        get() {
+            val controller = dynamicClockController
+            val baseline = controller?.isBaselineVisible != false && (textGlass.hasGlassElements ||
+                (hyperBlurEnabled && !gradientEnabled && hyperClocks.isNotEmpty()) ||
+                (currentClockView as? ClockDesignView)?.hasGlassElements == true)
+            return baseline || controller?.visibleClocks?.any { it.hasGlassEffects } == true
+        }
 
     private fun forceTimeUpdate() {
         if (currentClockView == null) return
+        stockClockController?.let {
+            it.events.onTimeZoneChanged(android.icu.util.TimeZone.getDefault())
+            it.events.onLocaleChanged(java.util.Locale.getDefault())
+            it.events.onTimeFormatChanged(TimeFormatKind.getFromContext(context, ActivityManager.getCurrentUser()))
+            it.smallClock.events.onTimeTick()
+            it.largeClock.events.onTimeTick()
+        }
         (currentClockView as? ClockDesignView)?.refreshTime()
         for (i in styledTextViews.indices) {
             val tv = styledTextViews[i]
@@ -802,11 +912,51 @@ class ClockStyle @JvmOverloads constructor(
         removePendingLayoutListener()
         currentClockView?.let { (it.parent as? ViewGroup)?.removeView(it) }
         currentClockView = null
+        stockClockController = null
         textClocks.clear()
         styledTextViews.clear()
         hyperClocks.clear()
 
-        if (clockStyle in 1 until CLOCK_LAYOUTS.size) {
+        if (clockStyle == 0 && isDynamicFace) {
+            val profile = layoutProfile ?: return
+            val baseSettings = runCatching {
+                ClockSettings.fromJson(org.json.JSONObject(Settings.Secure.getStringForUser(
+                    context.contentResolver, Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
+                    UserHandle.USER_CURRENT) ?: "{}"))
+            }.getOrDefault(ClockSettings(DEFAULT_CLOCK_ID))
+            val axes = profile.preset?.let { preset ->
+                val (weight, width) = STOCK_PRESETS[preset.coerceIn(0, STOCK_PRESETS.lastIndex)]
+                ClockAxisStyle(mapOf("wght" to weight, "wdth" to width,
+                    "ROND" to if (profile.rounded) 100f else 0f, "slnt" to 0f))
+            } ?: if (profile.inheritStockSettings) baseSettings.axes else ClockAxisStyle(
+                profile.stockAxes ?: mapOf("wght" to 500f, "wdth" to 100f)).apply {
+                put("ROND", if (profile.rounded) 100f else 0f)
+            }
+            val seedColor = if (profile.inheritStockSettings) baseSettings.seedColor else profile.color
+            val controller = DefaultClockProvider(LayoutInflater.from(context), resources,
+                com.android.systemui.shared.Flags.clockReactiveVariants(),
+                context.getSystemService(Vibrator::class.java))
+                .createClock(context, ClockSettings(DEFAULT_CLOCK_ID, seedColor, axes))
+            stockClockController = controller
+            controller.initialize(true, 0f, 0f)
+            val face = if (profile.small) controller.smallClock else controller.largeClock
+            face.events.onFontSettingChanged(resources.getDimension(
+                if (profile.small) ClocksR.dimen.small_clock_text_size else ClocksR.dimen.large_clock_text_size))
+            val view = face.view.apply {
+                id = View.generateViewId()
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            currentClockView = view
+            clockStub?.let { clockContainer?.removeView(it) }
+            clockStub = null
+            clockContainer?.addView(view)
+            cacheClockViews(view)
+            applyLayoutFont()
+            updateClockAppearance()
+            updateClockFrameMargin()
+            attachClockSizeListener(view)
+        } else if (clockStyle in 1 until CLOCK_LAYOUTS.size) {
             val stub = clockStub
             if (stub != null) {
                 stub.layoutResource = CLOCK_LAYOUTS[clockStyle]
@@ -843,6 +993,7 @@ class ClockStyle @JvmOverloads constructor(
                     }
                 }
                 cacheClockViews(view)
+                applyLayoutFont()
                 disableClippingOnParents(view)
 
                 view.findViewById<ImageView?>(R.id.user_profile_icon)?.setImageDrawable(
@@ -860,8 +1011,26 @@ class ClockStyle @JvmOverloads constructor(
         }
 
         forceTimeUpdate()
-        visibility = if (clockStyle != 0) View.VISIBLE else View.GONE
+        updateClockVisibility()
         if (isDozing && clockStyle != 0) startAodTick()
+    }
+
+    private fun applyLayoutFont() {
+        val font = layoutProfile?.font ?: return
+        if (currentClockView is ClockDesignView) return
+        val generation = profileGeneration
+        val user = ActivityManager.getCurrentUser()
+        clockFontExecutor.execute {
+            val face = ClockFonts.load(context, user, font)
+            handler.post {
+                if (profileGeneration != generation || layoutProfile?.font != font) return@post
+                styledTextViews.forEach { view ->
+                    view.typeface = face
+                    view.setTag(R.id.original_typeface, face)
+                }
+                requestLayout()
+            }
+        }
     }
 
     private fun cacheClockViews(root: View) {
@@ -1026,6 +1195,15 @@ class ClockStyle @JvmOverloads constructor(
     }
 
     private fun applyClockColors() {
+        stockClockController?.let { controller ->
+            val color = if (colorMode == COLOR_MODE_DEFAULT && !albumArtColorEnabled) {
+                if (layoutProfile?.inheritStockSettings == true) controller.smallClock.theme.seedColor
+                else layoutProfile?.color
+            } else resolveClockColor()
+            val face = if (layoutProfile?.small == true) controller.smallClock else controller.largeClock
+            face.events.onThemeChanged(face.theme.copy(isDarkTheme = true, seedColor = color))
+            return
+        }
         textGlass.enabled = !isDozing
         textGlass.beginUpdate()
         textGlass.userId = ActivityManager.getCurrentUser()
@@ -1166,7 +1344,7 @@ class ClockStyle @JvmOverloads constructor(
         (if (isHomeScreenClock) homeClockSizeScale ?: clockSizeScale else clockSizeScale) / 100f
 
     private fun clockAodProgress(): Float = when {
-        isHomeScreenClock -> 0f
+        isHomeScreenClock || isDynamicFace -> 0f
         !aodAnimEnabled -> if (isDozing) 1f else 0f
         else -> statusBarStateController.interpolatedDozeAmount.coerceIn(0f, 1f)
     }
@@ -1380,21 +1558,21 @@ class ClockStyle @JvmOverloads constructor(
         for (i in textClocks.indices) {
             val tc = textClocks[i]
             val origAlpha = tc.getTag(R.id.original_alpha) as? Float ?: 1f
-            tc.alpha = (clockOpacity / 100f) * origAlpha
+            tc.alpha = origAlpha
             tc.setShadowLayer(0f, 0f, 0f, 0)
         }
         for (i in styledTextViews.indices) {
             val tv = styledTextViews[i]
             if (tv !is android.widget.TextClock) {
                 val origAlpha = tv.getTag(R.id.original_alpha) as? Float ?: 1f
-                tv.alpha = (clockOpacity / 100f) * origAlpha
+                tv.alpha = origAlpha
                 tv.setShadowLayer(0f, 0f, 0f, 0)
             }
         }
         for (i in hyperClocks.indices) {
             val hv = hyperClocks[i]
             val origAlpha = hv.getTag(R.id.original_alpha) as? Float ?: 1f
-            hv.alpha = (clockOpacity / 100f) * origAlpha
+            hv.alpha = origAlpha
         }
     }
 
@@ -1555,6 +1733,23 @@ class ClockStyle @JvmOverloads constructor(
         @JvmField val CLOCK_TILT_Y_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_TILT_Y
         @JvmField val CLOCK_ROTATION_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_ROTATION
         @JvmField val CLOCK_HYPER_BLUR_KEY: String = Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_HYPER_BLUR
+
+        private val CLOCK_TUNING_KEYS = arrayOf(
+            CLOCK_STYLE_KEY, CLOCK_DESIGN_KEY, CLOCK_MAKER_WEATHER_KEY,
+            CLOCK_COLOR_MODE_KEY, CLOCK_CUSTOM_COLOR_KEY, CLOCK_TEXT_OPACITY_KEY,
+            CLOCK_SHADOW_ENABLED_KEY, CLOCK_SHADOW_COLOR_KEY, CLOCK_SHADOW_SOFTNESS_KEY,
+            CLOCK_SHADOW_OPACITY_KEY, CLOCK_FRAME_MARGIN_TOP_KEY, CLOCK_SIZE_KEY,
+            CLOCK_AOD_ANIM_KEY, CLOCK_ALBUM_ART_COLOR_KEY, CLOCK_WOBBLE_ON_CHARGE_KEY,
+            CLOCK_FRAME_MARGIN_START_KEY, HOME_CLOCK_SIZE_KEY, HOME_CLOCK_MARGIN_TOP_KEY,
+            HOME_CLOCK_MARGIN_START_KEY, CLOCK_GRADIENT_ENABLED_KEY, CLOCK_GRADIENT_COLOR_START_KEY,
+            CLOCK_GRADIENT_COLOR_END_KEY, CLOCK_GRADIENT_ANCHOR_Y_KEY, CLOCK_GRADIENT_RADIUS_KEY,
+            CLOCK_TILT_X_KEY, CLOCK_TILT_Y_KEY, CLOCK_ROTATION_KEY, CLOCK_HYPER_BLUR_KEY,
+            ClockGlass.ENABLED_SETTING, ClockGlass.INTENSITY_SETTING, ClockGlass.LIFT_SETTING,
+            ClockGlassStyle.SETTING, ClockGlassStyle.DATE_SETTING, ClockGlassStyle.SEPARATE_DATE_SETTING,
+        )
+        private val STOCK_PRESETS = listOf(800f to 30f, 700f to 55f, 600f to 80f,
+            500f to 100f, 400f to 108f, 300f to 116f, 200f to 120f)
+        private val clockFontExecutor = Executors.newSingleThreadExecutor()
 
         const val COLOR_MODE_DEFAULT = "default"
         const val COLOR_MODE_ACCENT = "accent"
