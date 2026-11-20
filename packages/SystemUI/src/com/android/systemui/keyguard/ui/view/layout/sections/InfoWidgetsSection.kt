@@ -144,7 +144,7 @@ constructor(
                 val clockWindowBottom = (root.getTag(R.id.ambient_peek_clock_bottom) as? Float) ?: -1f
                 var clockBottom = if (clockWindowBottom > 0f)
                     (clockWindowBottom + location[1] - windowLocation[1]).toInt() else 0
-                for (id in intArrayOf(R.id.clock_ls, R.id.aod_ls,
+                for (id in intArrayOf(R.id.clock_ls, R.id.dynamic_clock_ls, R.id.aod_ls,
                     ClockViewIds.LOCKSCREEN_CLOCK_VIEW_SMALL,
                     ClockViewIds.LOCKSCREEN_CLOCK_VIEW_LARGE)) {
                     val clock = root.findViewById<View>(id) ?: continue
@@ -231,6 +231,7 @@ constructor(
                     R.id.default_weather_image,
                     R.id.default_weather_text,
                     R.id.clock_ls,
+                    R.id.dynamic_clock_ls,
                     R.id.keyguard_info_widgets,
                     R.id.keyguard_widgets,
                     R.id.lockscreen_clock_view // Include fallback clock
