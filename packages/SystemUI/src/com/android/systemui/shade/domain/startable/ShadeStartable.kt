@@ -16,17 +16,22 @@
 
 package com.android.systemui.shade.domain.startable
 
+import android.content.Context
+import android.view.Display
 import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.systemui.CoreStartable
+import com.android.systemui.clocks.HomeClockProvider
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.dagger.ShadeTouchLog
+import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.ShadeExpansionStateManager
 import com.android.systemui.shade.TouchLogger.Companion.logTouchesTo
+import com.android.systemui.shade.data.repository.ShadeRepository
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
@@ -44,6 +49,7 @@ import kotlinx.coroutines.flow.launchIn
 class ShadeStartable
 @Inject
 constructor(
+    @ShadeDisplayAware private val context: Context,
     @Application private val applicationScope: CoroutineScope,
     @ShadeTouchLog private val touchLog: LogBuffer,
     private val shadeInteractorProvider: Provider<ShadeInteractor>,
@@ -54,11 +60,25 @@ constructor(
     private val pulseExpansionHandler: PulseExpansionHandler,
     private val nsslc: NotificationStackScrollLayoutController,
     private val depthController: NotificationShadeDepthController,
+    private val shadeRepository: ShadeRepository,
 ) : CoreStartable {
 
     override fun start() {
         hydrateFullWidth()
         hydrateShadeExpansionStateManager()
+        applicationScope.launch {
+            val shadeInteractor = shadeInteractorProvider.get()
+            combine(
+                shadeInteractor.shadeExpansion,
+                shadeInteractor.qsExpansion,
+                shadeRepository.legacyShadeExpansion,
+            ) { shade, qs, panel ->
+                if (SceneContainerFlag.isEnabled) (shade + qs).coerceIn(0f, 1f)
+                else if (shade > 0f || qs > 0f) panel else 0f
+            }.collect {
+                HomeClockProvider.setShadeExpansion(context.display?.displayId ?: Display.DEFAULT_DISPLAY, it)
+            }
+        }
         logTouchesTo(touchLog)
         scrimShadeTransitionController.init()
         pulseExpansionHandler.setUp(nsslc)
