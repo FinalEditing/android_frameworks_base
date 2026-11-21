@@ -161,6 +161,14 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
     private val glass = ClockGlassController(this)
     val hasGlassElements: Boolean
         get() = glass.hasGlassElements
+    var glassBlurAmount = 1f
+        set(value) {
+            if (!value.isFinite()) return
+            val amount = value.coerceIn(0f, 1f)
+            if (field == amount) return
+            field = amount
+            glass.blurAmount = minOf(1f - renderProgress, amount)
+        }
     var wallpaperFlags: Int
         get() = glass.wallpaperFlags
         set(value) { glass.wallpaperFlags = value }
@@ -308,6 +316,7 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
         val radii = design.elements.filter { it.visible && it.glass }
             .map { it.glassStyle.normalized().blurRadius }.distinct().toIntArray()
         if (radii.isNotEmpty()) ClockGlassWallpaper.get(context, userId, radii)
+        glass.blurAmount = minOf(1f - progress, glassBlurAmount)
     }
 
     private fun applyElements() {
