@@ -58,6 +58,8 @@ import com.android.systemui.tuner.TunerService;
 
 import java.io.File;
 
+import org.lunaris.clockmaker.spatial.SpatialWallpaperScene;
+
 public class WallpaperDepthUtils {
 
     private static final String WALLPAPER_DEPTH_KEY = "system:depth_wallpaper_subject_image_uri";
@@ -103,6 +105,9 @@ public class WallpaperDepthUtils {
     private String mPreviousWallpaperPath;
     private Bitmap mWallpaperBitmap;
     private Bitmap mBackgroundBitmap;
+    private Rect mLoadedBounds;
+    private String mLoadedSubjectPath;
+    private LoadWallpaperTask mLoadWallpaperTask;
     private int mOffsetX;
     private int mOffsetY;
     private boolean mUnlocking;
@@ -178,6 +183,23 @@ public class WallpaperDepthUtils {
                     int scrimIndex = parent.indexOfChild(scrimBehind);
                     parent.addView(mLockScreenBackground, Math.max(0, scrimIndex));
                 }
+            }
+
+            @Override
+            protected void onConfigurationChanged(Configuration configuration) {
+                super.onConfigurationChanged(configuration);
+                mMainHandler.post(() -> {
+                    if (!mTunableRegistered) return;
+                    Rect bounds = getDepthWallpaperBounds();
+                    if (mWallpaperLoaded && mLoadedBounds != null && !bounds.equals(mLoadedBounds)) {
+                        updateDepthWallpaper(true);
+                    } else if (mLoadWallpaperTask != null
+                            && !bounds.equals(mLoadWallpaperTask.mDisplayBounds)) {
+                        updateDepthWallpaper(true);
+                    } else {
+                        updateDepthWallpaperVisibility();
+                    }
+                });
             }
 
             @Override
@@ -359,7 +381,7 @@ public class WallpaperDepthUtils {
                 case WALLPAPER_DEPTH_SPATIAL_KEY:
                     mSpatialEffectEnabled =
                             TunerService.parseIntegerSwitch(newValue, false);
-                    updateSpatialEffectActive();
+                    updateDepthWallpaper(true);
                     break;
 
                 default:
@@ -380,8 +402,8 @@ public class WallpaperDepthUtils {
             return;
         }
         Drawable background = mLockScreenSubject.getBackground();
-        if (background instanceof FadeBottomDrawable) {
-            ((FadeBottomDrawable) background)
+        if (background instanceof org.lunaris.clockmaker.spatial.FadeBottomDrawable) {
+            ((org.lunaris.clockmaker.spatial.FadeBottomDrawable) background)
                     .setFadeHeightPx(dpToPx(mBottomFadeDp));
         }
     }
@@ -391,8 +413,8 @@ public class WallpaperDepthUtils {
             return;
         }
         Drawable background = mLockScreenSubject.getBackground();
-        if (background instanceof FadeBottomDrawable) {
-            ((FadeBottomDrawable) background)
+        if (background instanceof org.lunaris.clockmaker.spatial.FadeBottomDrawable) {
+            ((org.lunaris.clockmaker.spatial.FadeBottomDrawable) background)
                     .setBottomInsetPx(dpToPx(mBottomInsetDp));
         }
     }
@@ -402,8 +424,8 @@ public class WallpaperDepthUtils {
             return;
         }
         Drawable background = mLockScreenSubject.getBackground();
-        if (background instanceof FadeBottomDrawable) {
-            ((FadeBottomDrawable) background)
+        if (background instanceof org.lunaris.clockmaker.spatial.FadeBottomDrawable) {
+            ((org.lunaris.clockmaker.spatial.FadeBottomDrawable) background)
                     .setFadeCurveExponent(computeFadeCurveExponent());
         }
     }
@@ -634,7 +656,11 @@ public class WallpaperDepthUtils {
         }
 
         boolean active = mSpatialEffectEnabled && canShowDepthWallpaper();
-        mSpatialEffectController.setActive(active);
+        boolean animate = !mDozing && !mBouncerShowing && !mGlanceableHubShowing
+                && !mDynamicBarExpanded && mScrimController.getState() == ScrimState.KEYGUARD
+                && mContext.getResources().getConfiguration().orientation
+                        != Configuration.ORIENTATION_LANDSCAPE;
+        mSpatialEffectController.setActive(active, animate);
     }
 
     public Bitmap getResizedBitmap(
@@ -793,13 +819,45 @@ public class WallpaperDepthUtils {
                             ? "update required"
                             : "first load"));
 
-            new LoadWallpaperTask().execute();
-
-            mWallpaperLoaded = true;
+            if (mLoadWallpaperTask != null) mLoadWallpaperTask.cancelLoading();
+            boolean keepLayers = mWallpaperLoaded && mLoadedBounds != null
+                    && mLoadedBounds.equals(getDepthWallpaperBounds())
+                    && java.util.Objects.equals(mLoadedSubjectPath, mWallpaperSubjectPath);
+            if (!keepLayers) clearDepthWallpaper();
+            mLoadWallpaperTask = new LoadWallpaperTask();
+            mLoadWallpaperTask.execute();
             mPreviousWallpaperPath = mWallpaperSubjectPath;
         }
 
         updateDepthWallpaperVisibility();
+    }
+
+    private void clearDepthWallpaper() {
+        if (mLoadWallpaperTask != null) {
+            mLoadWallpaperTask.cancelLoading();
+            mLoadWallpaperTask = null;
+        }
+        mWallpaperLoaded = false;
+        mLoadedBounds = null;
+        mLoadedSubjectPath = null;
+        mLockScreenSubject.animate().cancel();
+        mLockScreenSubject.setVisibility(View.GONE);
+        mLockScreenSubject.setAlpha(1f);
+        mLockScreenSubject.setBackground(null);
+        mLockScreenBackground.animate().cancel();
+        mLockScreenBackground.setVisibility(View.GONE);
+        mLockScreenBackground.setAlpha(1f);
+        mLockScreenBackground.setBackground(null);
+        mWallpaperBitmap = null;
+        mBackgroundBitmap = null;
+        updateSpatialEffectActive();
+    }
+
+    private Rect getDepthWallpaperBounds() {
+        WindowManager wm = mContext.getSystemService(WindowManager.class);
+        if (wm != null) return new Rect(wm.getCurrentWindowMetrics().getBounds());
+        DisplayMetrics metrics = mContext.getResources().getDisplayMetrics();
+        return new Rect(0, 0, metrics.widthPixels, metrics.heightPixels);
     }
 
     private Bitmap loadSystemWallpaperBitmap() {
@@ -879,18 +937,100 @@ public class WallpaperDepthUtils {
         }
     }
 
+    private class AmbientSubjectDrawable extends SpatialWallpaperDrawable {
+        AmbientSubjectDrawable(Bitmap bitmap) {
+            this(bitmap, null, 0, 0);
+        }
+
+        AmbientSubjectDrawable(Bitmap bitmap, float[] depth, int width, int height) {
+            super(bitmap, depth, width, height);
+        }
+    }
+
     private class LoadWallpaperTask
             extends AsyncTask<Void, Void, WallpaperLayers> {
 
+        private final String mSubjectPath = mWallpaperSubjectPath;
+        private final int mSubjectOffsetX = mOffsetX;
+        private final int mSubjectOffsetY = mOffsetY;
+        private final Rect mDisplayBounds;
+        private final float mDensity;
+        private final boolean mSpatial;
+        private final int mWallpaperId;
+        private volatile ParcelFileDescriptor mSpatialDescriptor;
+        private volatile boolean mPreviewPublished;
+
+        LoadWallpaperTask() {
+            mDisplayBounds = getDepthWallpaperBounds();
+            mDensity = mContext.getResources().getDisplayMetrics().density;
+            mSpatial = mSpatialEffectEnabled;
+            WallpaperManager manager = WallpaperManager.getInstance(mContext);
+            mWallpaperId = manager != null ? manager.getWallpaperId(WallpaperManager.FLAG_LOCK) : 0;
+        }
+
+        void cancelLoading() {
+            cancel(false);
+            ParcelFileDescriptor descriptor = mSpatialDescriptor;
+            if (descriptor != null) {
+                try {
+                    descriptor.closeWithError("Spatial request superseded");
+                } catch (java.io.IOException ignored) { }
+            }
+        }
+
+        private SpatialWallpaperScene loadSpatialScene() {
+            if (!mSpatial || isCancelled()) return null;
+            try {
+                mSpatialDescriptor = mContext.getContentResolver().openFileDescriptor(
+                        SpatialWallpaperScene.request(mSubjectPath, mWallpaperId,
+                                mDisplayBounds.width(), mDisplayBounds.height(), mDensity,
+                                mSubjectOffsetX, mSubjectOffsetY), "r");
+                if (mSpatialDescriptor == null) return null;
+                if (isCancelled()) {
+                    mSpatialDescriptor.closeWithError("Spatial request superseded");
+                    return null;
+                }
+                return SpatialWallpaperScene.read(mSpatialDescriptor);
+            } catch (Exception e) {
+                if (!isCancelled()) Log.w("WallpaperDepthUtils", "Spatial scene unavailable; using still layers", e);
+                return null;
+            } finally {
+                ParcelFileDescriptor descriptor = mSpatialDescriptor;
+                mSpatialDescriptor = null;
+                if (descriptor != null) {
+                    try {
+                        descriptor.close();
+                    } catch (java.io.IOException ignored) { }
+                }
+            }
+        }
+
+        private void publishStillPreview(Bitmap bitmap) {
+            if (!mSpatial) return;
+            mMainHandler.post(() -> {
+                if (mLoadWallpaperTask != this || isCancelled() || mWallpaperLoaded) return;
+                mPreviewPublished = true;
+                mLockScreenSubject.setBackground(new AmbientSubjectDrawable(bitmap));
+                mLockScreenSubject.getBackground().setAlpha(mDWallOpacity);
+                mLockScreenBackground.setBackground(null);
+                applyBottomFade();
+                applyFadeCurve();
+                applyBottomInset();
+                mWallpaperLoaded = true;
+                mLoadedBounds = new Rect(mDisplayBounds);
+                mLoadedSubjectPath = mSubjectPath;
+                updateDepthWallpaperVisibility();
+            });
+        }
         @Override
         protected WallpaperLayers doInBackground(Void... voids) {
             try {
                 Log.d(
                         "LoadWallpaperTask",
-                        "Wallpaper path: " + mWallpaperSubjectPath);
+                        "Wallpaper path: " + mSubjectPath);
 
                 Bitmap bitmap =
-                        BitmapFactory.decodeFile(mWallpaperSubjectPath);
+                        BitmapFactory.decodeFile(mSubjectPath);
 
                 if (bitmap == null) {
                     Log.d(
@@ -900,14 +1040,15 @@ public class WallpaperDepthUtils {
                 }
 
                 Bitmap resizedBitmap =
-                        getResizedBitmap(bitmap, mOffsetX, mOffsetY);
+                        getResizedBitmap(bitmap, mSubjectOffsetX, mSubjectOffsetY);
 
                 Log.i("WallpaperDepthUtils", "=== LOAD SUBJECT DIAGNOSTIC ===");
                 Log.i("WallpaperDepthUtils", "subject raw file: width=" + bitmap.getWidth() + ", height=" + bitmap.getHeight());
                 Log.i("WallpaperDepthUtils", "subject resized: width=" + (resizedBitmap != null ? resizedBitmap.getWidth() : 0)
                         + ", height=" + (resizedBitmap != null ? resizedBitmap.getHeight() : 0)
-                        + ", mOffsetX=" + mOffsetX + ", mOffsetY=" + mOffsetY);
+                        + ", mOffsetX=" + mSubjectOffsetX + ", mOffsetY=" + mSubjectOffsetY);
                 Log.i("WallpaperDepthUtils", "===============================");
+                if (bitmap != resizedBitmap) bitmap.recycle();
 
                 if (resizedBitmap == null) {
                     Log.d(
@@ -921,21 +1062,24 @@ public class WallpaperDepthUtils {
                 }
 
                 mWallpaperBitmap = resizedBitmap;
+                publishStillPreview(resizedBitmap);
+                SpatialWallpaperScene scene = loadSpatialScene();
+                if (isCancelled()) {
+                    if (!mPreviewPublished) resizedBitmap.recycle();
+                    if (scene != null) scene.background.recycle();
+                    return null;
+                }
+                if (scene != null) {
+                    SpatialWallpaperDrawable background = new SpatialWallpaperDrawable(
+                            scene.background, scene.backgroundDepth, scene.depthWidth,
+                            scene.depthHeight);
+                    background.setSubjectUnderlay(resizedBitmap, scene.subjectDepth,
+                            scene.depthWidth, scene.depthHeight);
+                    return new WallpaperLayers(background, new AmbientSubjectDrawable(
+                            resizedBitmap, scene.subjectDepth, scene.depthWidth, scene.depthHeight));
+                }
 
-                Drawable bitmapDrawable =
-                        new FadeBottomDrawable(
-                                mWallpaperBitmap,
-                                dpToPx(mBottomFadeDp));
-
-                ((FadeBottomDrawable) bitmapDrawable)
-                        .setFadeCurveExponent(
-                                computeFadeCurveExponent());
-
-                ((FadeBottomDrawable) bitmapDrawable)
-                        .setBottomInsetPx(
-                                dpToPx(mBottomInsetDp));
-
-                bitmapDrawable.setAlpha(255);
+                Drawable bitmapDrawable = new AmbientSubjectDrawable(resizedBitmap);
 
                 Drawable backgroundDrawable = null;
                 Bitmap bgRaw = loadSystemWallpaperBitmap();
@@ -945,8 +1089,8 @@ public class WallpaperDepthUtils {
                     Bitmap resizedBg =
                             getResizedBitmap(
                                     bgRaw,
-                                    mOffsetX,
-                                    mOffsetY);
+                                    mSubjectOffsetX,
+                                    mSubjectOffsetY);
 
                     if (resizedBg != null) {
                         if (mBackgroundBitmap != null) {
@@ -988,45 +1132,40 @@ public class WallpaperDepthUtils {
         protected void onPostExecute(WallpaperLayers layers) {
             if (layers == null
                     || layers.subject == null
-                    || mWallpaperBitmap == null) {
+                    || mLoadWallpaperTask != this) {
                 Log.d(
                         "LoadWallpaperTask",
                         "decodeFile returned nothing, skipping "
                                 + "application of subject as background");
-                mWallpaperLoaded = false;
+                if (mLoadWallpaperTask == this) {
+                    mLoadWallpaperTask = null;
+                    if (!mPreviewPublished) mWallpaperLoaded = false;
+                }
                 return;
             }
 
-            if (mLockScreenBackground != null
-                    && layers.background != null) {
-                mLockScreenBackground.setBackground(
-                        layers.background);
-            }
-
-            if (mLockScreenSubject != null
-                    && layers.subject != null) {
-                mLockScreenSubject.setBackground(
-                        layers.subject);
-
-                mLockScreenSubject.getBackground()
-                        .setAlpha(mDWallOpacity);
-
-                Log.d(
-                        "LoadWallpaperTask",
-                        "Subject Loaded!");
-
-                updateSpatialEffectActive();
-
-            } else {
-                updateDepthWallpaperVisibility();
-            }
+            mLoadWallpaperTask = null;
+            mLockScreenBackground.setBackground(layers.background);
+            mLockScreenSubject.setBackground(layers.subject);
+            layers.subject.setAlpha(mDWallOpacity);
+            applyBottomFade();
+            applyFadeCurve();
+            applyBottomInset();
+            mWallpaperLoaded = true;
+            mLoadedBounds = new Rect(mDisplayBounds);
+            mLoadedSubjectPath = mSubjectPath;
+            updateDepthWallpaperVisibility();
+            updateSpatialEffectActive();
+            mSpatialEffectController.onLayersChanged();
         }
 
         @Override
         protected void onCancelled() {
             super.onCancelled();
-            mWallpaperBitmap = null;
-            mBackgroundBitmap = null;
+            if (mLoadWallpaperTask == this) {
+                mLoadWallpaperTask = null;
+                if (!mPreviewPublished) mWallpaperLoaded = false;
+            }
         }
     }
 
