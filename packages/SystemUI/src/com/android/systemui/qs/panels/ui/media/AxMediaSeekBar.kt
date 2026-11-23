@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -70,8 +71,8 @@ internal fun MediaSeekBar(
     styleOverride: MediaSeekBarStyle? = null,
 ) {
     val isShadeInteracting by viewModel.isShadeInteracting.collectAsStateWithLifecycle()
-    val seekBarStyle =
-        styleOverride ?: viewModel.seekBarStyle.collectAsStateWithLifecycle().value
+    val configuredStyle by viewModel.seekBarStyle.collectAsStateWithLifecycle()
+    val seekBarStyle = styleOverride ?: configuredStyle
     val height = mediaSeekBarHeight(seekBarStyle, dense)
     DisposableEffect(
         viewModel,
@@ -106,28 +107,30 @@ internal fun MediaSeekBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showTimestamps && !timestampsBelow) MediaTimestamp(elapsedTime, colors)
-                AndroidMediaSeekBar(
-                    progress = progress,
-                    durationMs = durationMs,
-                    onScrubChange = { value ->
-                        session?.let { viewModel.onScrubChange(it, value) }
-                    },
-                    onScrubFinished = { delta ->
-                        session?.let { viewModel.onScrubFinished(it, delta) }
-                    },
-                    style = seekBarStyle,
-                    artwork = (session?.background as? Icon.Loaded)?.drawable,
-                    isPlaying = session?.state == MediaSessionState.Playing,
-                    animationsAllowed =
-                        interactive &&
-                            !isShadeInteracting &&
-                            LocalMediaAnimationsEnabled.current,
-                    enabled = interactive && session?.canBeScrubbed == true,
-                    contentDescription = seekDescription,
-                    color = colors.primary,
-                    backgroundColor = colors.foreground.copy(alpha = 0.3f),
-                    modifier = Modifier.weight(1f).height(height),
-                )
+                key(session?.key, session?.title, session?.subtitle) {
+                    AndroidMediaSeekBar(
+                        progress = progress,
+                        durationMs = durationMs,
+                        onScrubChange = { value ->
+                            session?.let { viewModel.onScrubChange(it, value) }
+                        },
+                        onScrubFinished = { delta ->
+                            session?.let { viewModel.onScrubFinished(it, delta) }
+                        },
+                        style = seekBarStyle,
+                        artwork = (session?.background as? Icon.Loaded)?.drawable,
+                        isPlaying = session?.state == MediaSessionState.Playing,
+                        animationsAllowed =
+                            interactive &&
+                                !isShadeInteracting &&
+                                LocalMediaAnimationsEnabled.current,
+                        enabled = interactive && session?.canBeScrubbed == true,
+                        contentDescription = seekDescription,
+                        color = colors.primary,
+                        backgroundColor = colors.foreground.copy(alpha = 0.3f),
+                        modifier = Modifier.weight(1f).height(height),
+                    )
+                }
                 if (showTimestamps && !timestampsBelow) MediaTimestamp(totalTime, colors)
             }
             if (showTimestamps && timestampsBelow) {

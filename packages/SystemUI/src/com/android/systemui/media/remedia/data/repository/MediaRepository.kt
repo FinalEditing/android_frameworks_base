@@ -80,6 +80,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.android.systemui.settings.UserTracker
+import com.android.systemui.media.MediaSessionManager
+import androidx.compose.ui.graphics.toArgb
 
 /** A repository that holds the state of current media on the device. */
 interface MediaRepository {
@@ -137,6 +140,7 @@ constructor(
     private val mediaControllerFactory: MediaControllerFactory,
     deviceUnlockedInteractor: DeviceUnlockedInteractor,
     private val accessibilityManager: AccessibilityManager,
+    userTracker: UserTracker? = null,
 ) :
     MediaRepository,
     MediaPipelineRepository(
@@ -145,7 +149,15 @@ constructor(
         backgroundDispatcher,
         secureSettings,
         deviceUnlockedInteractor,
+        userTracker,
     ) {
+
+    private val mediaSessionManager: MediaSessionManager = MediaSessionManager.get()
+
+    @GuardedBy("mediaMutex") private var publishedMediaColor: Int? = null
+    @GuardedBy("mediaMutex") private var hasPublishedLockscreenArtwork = false
+    @GuardedBy("mediaMutex") private var publishedLockscreenArtworkInstanceId: InstanceId? = null
+    @GuardedBy("mediaMutex") private var publishedLockscreenArtworkSource: Drawable? = null
 
     override val currentMedia: SnapshotStateList<MediaDataModel> = mutableStateListOf()
 
@@ -211,7 +223,12 @@ constructor(
 
     override fun removeCurrentUserMediaEntry(key: InstanceId): MediaData? {
         return super.removeCurrentUserMediaEntry(key)?.also {
-            applicationScope.launch { mediaMutex.withLock { removeFromSortedMediaLocked(it) } }
+            applicationScope.launch {
+                mediaMutex.withLock {
+                    removeFromSortedMediaLocked(it)
+                    publishLockscreenArtworkLocked()
+                }
+            }
         }
     }
 
@@ -219,7 +236,10 @@ constructor(
         return super.removeCurrentUserMediaEntry(key, data).also {
             if (it) {
                 applicationScope.launch {
-                    mediaMutex.withLock { removeFromSortedMediaLocked(data) }
+                    mediaMutex.withLock {
+                        removeFromSortedMediaLocked(data)
+                        publishLockscreenArtworkLocked()
+                    }
                 }
             }
         }
@@ -229,7 +249,10 @@ constructor(
         val userEntries = LinkedHashMap<InstanceId, MediaData>(mutableUserEntries.value)
         mutableUserEntries.value = LinkedHashMap()
         applicationScope.launch {
-            mediaMutex.withLock { userEntries.forEach { removeFromSortedMediaLocked(it.value) } }
+            mediaMutex.withLock {
+                userEntries.forEach { removeFromSortedMediaLocked(it.value) }
+                publishLockscreenArtworkLocked()
+            }
         }
     }
 
@@ -361,6 +384,7 @@ constructor(
                 }
 
                 sortedMedia = sortedMap
+                publishLockscreenArtworkLocked()
             }
         }
     }
@@ -374,6 +398,76 @@ constructor(
             }
         clearControllerStateLocked(data.instanceId)
     }
+
+    /**
+     * Keeps artwork and album-art color listeners in sync with the highest-priority active session.
+     */
+    @GuardedBy("mediaMutex")
+    private suspend fun publishLockscreenArtworkLocked() {
+        // The carousel can keep its visual order while playback priority changes.
+        val activeModel =
+            sortedMedia.values.firstOrNull {
+                it.isActive && mutableUserEntries.value[it.instanceId]?.active == true
+            }
+        val sourceData = activeModel?.let { mutableUserEntries.value[it.instanceId] }
+        val sourceDrawable = (activeModel?.background as? Icon.Loaded)?.drawable
+        val mediaColor = activeModel?.colorScheme?.primary?.toArgb()
+        if (
+            hasPublishedLockscreenArtwork &&
+                publishedLockscreenArtworkInstanceId == activeModel?.instanceId &&
+                publishedLockscreenArtworkSource === sourceDrawable &&
+                publishedMediaColor == mediaColor
+        ) {
+            return
+        }
+
+        val lockscreenDrawable = sourceDrawable?.copyForLockscreen(sourceData?.artwork)
+        // A session can be removed or replaced while its bitmap is copied off the main thread.
+        // Its queued repository update will publish the new artwork (or clear it) instead.
+        if (
+            activeModel != null &&
+                (mutableUserEntries.value[activeModel.instanceId] !== sourceData ||
+                    sourceData?.active != true)
+        ) {
+            return
+        }
+        hasPublishedLockscreenArtwork = true
+        publishedLockscreenArtworkInstanceId = activeModel?.instanceId
+        publishedLockscreenArtworkSource = sourceDrawable
+        publishedMediaColor = mediaColor
+        mediaSessionManager.onAlbumArtChanged(lockscreenDrawable)
+        // Pulse, clock styles and Now Playing also need colors when the legacy panel is absent.
+        mediaColor?.let { mediaSessionManager.onMediaColorsChanged(it) }
+    }
+
+    /** Returns an independent drawable so lockscreen processing cannot mutate Compose state. */
+    private suspend fun Drawable.copyForLockscreen(
+        sourceIcon: android.graphics.drawable.Icon?
+    ): Drawable? =
+        withContext(backgroundDispatcher) {
+            try {
+                if (this@copyForLockscreen is BitmapDrawable) {
+                    // newDrawable().mutate() alone still shares the Bitmap, which lockscreen
+                    // effects can recycle. Keep the Compose bitmap independent as well.
+                    bitmap
+                        ?.takeUnless { it.isRecycled }
+                        ?.copy(Bitmap.Config.ARGB_8888, false)
+                        ?.let { BitmapDrawable(applicationContext.resources, it) }
+                } else {
+                    // Reload only if this drawable cannot create an independent ConstantState.
+                    (constantState?.newDrawable(applicationContext.resources)
+                            ?: sourceIcon?.loadDrawable(applicationContext))
+                        ?.takeUnless { it === this@copyForLockscreen }
+                        ?.mutate()
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Cannot copy lockscreen media artwork", e)
+                null
+            } catch (e: OutOfMemoryError) {
+                Log.w(TAG, "Not enough memory to copy lockscreen media artwork", e)
+                null
+            }
+        }
 
     private suspend fun MediaData.toDataModel(
         controller: MediaController?,

@@ -149,9 +149,54 @@ internal fun LunarisAlbumCoverMediaPlayer(
                 viewModel = viewModel,
                 foreground = foreground,
                 interactive = interactive,
-                animatePlayPause = lockscreen,
+                modifier = Modifier.size(48.dp),
             )
         }
+        Column(Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                color = foreground,
+                style =
+                    MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            session
+                ?.subtitle
+                ?.takeIf { it.isNotBlank() }
+                ?.let { subtitle ->
+                    Text(
+                        text = subtitle,
+                        color =
+                            if (lockscreen) foreground.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        style =
+                            MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                            ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+        }
+        if (lockscreen && glassColors != null) {
+            MediaSeekBar(
+                session = session,
+                viewModel = viewModel,
+                colors = glassColors,
+                dense = true,
+                interactive = interactive,
+                showTimestamps = true,
+            )
+        }
+        CompactMediaActions(
+            session = session,
+            viewModel = viewModel,
+            foreground = foreground,
+            interactive = interactive,
+            animatePlayPause = lockscreen,
+        )
     }
 }
 
@@ -165,7 +210,7 @@ internal fun AlbumCoverArtwork(
 ) {
     Box(modifier.clip(RoundedCornerShape(cornerRadius))) {
         Crossfade(
-            targetState = rememberAxMediaArtwork(artwork, maxDimension = 256).artwork,
+            targetState = rememberAxMediaArtwork(artwork).artwork,
             animationSpec = tween(if (LocalMediaAnimationsEnabled.current) 250 else 0),
             label = "LunarisAlbumCoverArtwork",
             modifier = Modifier.fillMaxSize(),

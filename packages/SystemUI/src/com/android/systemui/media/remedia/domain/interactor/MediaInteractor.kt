@@ -49,12 +49,14 @@ import com.android.systemui.keyguard.shared.model.KeyguardState.AOD
 import com.android.systemui.keyguard.shared.model.KeyguardState.DOZING
 import com.android.systemui.keyguard.shared.model.KeyguardState.GLANCEABLE_HUB
 import com.android.systemui.keyguard.shared.model.KeyguardState.GONE
+import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.domain.pipeline.MediaDataProcessor
 import com.android.systemui.media.controls.domain.pipeline.getNotificationActions
 import com.android.systemui.media.controls.shared.model.MediaAction
 import com.android.systemui.media.controls.shared.model.SuggestionData
 import com.android.systemui.media.dialog.MediaOutputDialogManager
 import com.android.systemui.media.remedia.data.model.MediaDataModel
+import com.android.systemui.media.remedia.data.repository.MediaPipelineRepository
 import com.android.systemui.media.remedia.data.repository.MediaRepository
 import com.android.systemui.media.remedia.domain.model.MediaActionModel
 import com.android.systemui.media.remedia.domain.model.MediaOutputDeviceModel
@@ -158,6 +160,8 @@ constructor(
     private val activityIntentHelper: ActivityIntentHelper,
     private val lockscreenUserManager: NotificationLockscreenUserManager,
     private val mediaOutputDialogManager: MediaOutputDialogManager,
+    private val mediaDataManager: dagger.Lazy<MediaDataManager>,
+    private val mediaPipelineRepository: MediaPipelineRepository,
     deviceEntryInteractor: DeviceEntryInteractor,
     keyguardTransitionInteractor: KeyguardTransitionInteractor,
     keyguardInteractor: KeyguardInteractor,
@@ -293,24 +297,19 @@ constructor(
         }
     }
 
-    /**
-     * Clear players that are due for removal and reset the carousel state. This method is intended
-     * to happen off screen.
-     */
-    private fun resetState() {
-        repository.keysNeedRemoval.forEach { key ->
-            hide(key, delayMs = 0, repository.isUserInitiatedRemovalQueued)
-        }
-        repository.cleanKeysNeedRemoval()
-        reorderMedia()
-    }
-
     override fun seek(sessionKey: InstanceId, to: Long) {
         repository.seek(sessionKey, to)
     }
 
     override fun hide(sessionKey: InstanceId, delayMs: Long, userInitiated: Boolean) {
-        mediaDataProcessor.dismissMediaData(sessionKey, delayMs, userInitiated)
+        val instanceId = sessionKey
+        if (MediaControlsInComposeFlag.isEnabled) {
+            mediaDataProcessor.dismissMediaData(instanceId, delayMs, userInitiated)
+        } else {
+            val data = mediaPipelineRepository.currentUserEntries.value[instanceId] ?: return
+            val key = if (data.resumption) data.packageName else data.notificationKey ?: return
+            mediaDataManager.get().dismissMediaData(key, delayMs, userInitiated)
+        }
     }
 
     override fun setInactive(sessionKey: InstanceId) {
@@ -335,6 +334,18 @@ constructor(
 
     override fun setIsGutsVisible(isGutsVisible: Boolean) {
         repository.storeIsGutsVisible(isGutsVisible)
+    }
+
+    /**
+     * Clear players that are due for removal and reset the carousel state. This method is intended
+     * to happen off screen.
+     */
+    private fun resetState() {
+        repository.keysNeedRemoval.forEach { key ->
+            hide(key, delayMs = 0, repository.isUserInitiatedRemovalQueued)
+        }
+        repository.cleanKeysNeedRemoval()
+        reorderMedia()
     }
 
     private fun toMediaSessionModel(dataModel: MediaDataModel): MediaSessionModel {

@@ -46,6 +46,9 @@ sealed interface MediaNavigationViewModel {
          * of the seek bar.
          */
         val isScrubbing: Boolean,
+        val seekBarStyle: com.android.systemui.media.controls.shared.MediaSeekBarStyle,
+        val durationMs: Long,
+        val isPlaying: Boolean,
         /**
          * A callback to invoke while the user is "scrubbing" (e.g. actively moving the thumb of the
          * seek bar). The position/progress of the actual track should not be changed during this
@@ -63,6 +66,11 @@ sealed interface MediaNavigationViewModel {
         val durationText: String,
         /** User-facing string for the media progress time */
         val progressText: String,
+    ) : MediaNavigationViewModel
+
+    data class ActionsOnly(
+        override val left: MediaSecondaryActionViewModel,
+        override val right: MediaSecondaryActionViewModel,
     ) : MediaNavigationViewModel
 
     /** The seek bar should be hidden. */

@@ -25,8 +25,10 @@ import com.android.systemui.keyguard.domain.interactor.keyguardTransitionInterac
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.media.controls.domain.pipeline.mediaDataProcessor
+import com.android.systemui.media.controls.domain.pipeline.mediaDataManager
 import com.android.systemui.media.mediaOutputDialogManager
 import com.android.systemui.media.remedia.data.repository.mediaRepository
+import com.android.systemui.media.remedia.data.repository.mediaPipelineRepository
 import com.android.systemui.plugins.activityStarter
 import com.android.systemui.scene.domain.interactor.sceneInteractor
 import com.android.systemui.shade.domain.interactor.shadeInteractor
@@ -44,6 +46,8 @@ val Kosmos.mediaInteractor by Kosmos.Fixture {
         lockscreenUserManager = notificationLockscreenUserManager,
         activityIntentHelper = activityIntentHelper,
         mediaOutputDialogManager = mediaOutputDialogManager,
+        mediaDataManager = dagger.Lazy { mediaDataManager },
+        mediaPipelineRepository = mediaPipelineRepository,
         deviceEntryInteractor = deviceEntryInteractor,
         keyguardTransitionInteractor = keyguardTransitionInteractor,
         keyguardInteractor = keyguardInteractor,

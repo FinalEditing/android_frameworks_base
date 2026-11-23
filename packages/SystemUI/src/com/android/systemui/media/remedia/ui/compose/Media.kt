@@ -214,6 +214,18 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.DisposableEffect
+import com.android.systemui.common.ui.compose.PagerDots
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
+import com.android.systemui.media.controls.ui.compose.AndroidMediaSeekBar
+import kotlinx.coroutines.flow.filterNotNull
 
 private val LocalCardRippleEffect = staticCompositionLocalOf<(Offset) -> Unit> { {} }
 private val LocalCardCoordinates = staticCompositionLocalOf<() -> LayoutCoordinates?> { { null } }
@@ -282,6 +294,8 @@ fun Media(
     canShowMediaSettings: () -> Boolean = { true },
     contentScope: ContentScope? = null,
     cornerShape: RoundedCornerShape = RoundedCornerShape(Media.DEFAULT_CORNER_RADIUS),
+    pagerIndicator: (@Composable BoxScope.(PagerState) -> Unit)? = null,
+    cardContent: (@Composable (MediaCardViewModel, Modifier, Boolean, Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val viewModel: MediaViewModel =
@@ -313,6 +327,8 @@ fun Media(
         carouselExpansion = carouselExpansion,
         contentScope = contentScope,
         cornerShape = cornerShape,
+        pagerIndicator = pagerIndicator,
+        cardContent = cardContent,
     )
 }
 
@@ -338,6 +354,8 @@ private fun CardCarousel(
     carouselExpansion: () -> Float,
     contentScope: ContentScope?,
     cornerShape: RoundedCornerShape,
+    pagerIndicator: (@Composable BoxScope.(PagerState) -> Unit)? = null,
+    cardContent: (@Composable (MediaCardViewModel, Modifier, Boolean, Boolean) -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = viewModel.isCarouselVisible,
@@ -355,6 +373,8 @@ private fun CardCarousel(
             carouselExpansion = carouselExpansion,
             contentScope = contentScope,
             cornerShape = cornerShape,
+            pagerIndicator = pagerIndicator,
+            cardContent = cardContent,
         )
     }
 }
@@ -371,7 +391,23 @@ private fun CardCarouselContent(
     carouselExpansion: () -> Float,
     contentScope: ContentScope?,
     cornerShape: RoundedCornerShape,
+    pagerIndicator: (@Composable BoxScope.(PagerState) -> Unit)? = null,
+    cardContent: (@Composable (MediaCardViewModel, Modifier, Boolean, Boolean) -> Unit)? = null,
 ) {
+    if (presentationStyle == MediaPresentationStyle.Lockscreen) {
+        LockscreenCardCarouselContent(
+            viewModel = viewModel,
+            presentationStyle = presentationStyle,
+            behavior = behavior,
+            onDismissed = onDismissed,
+            modifier = modifier,
+            cornerShape = cornerShape,
+            pagerIndicator = pagerIndicator,
+            cardContent = cardContent,
+            mediaSquishiness = mediaSquishiness,
+        )
+        return
+    }
     val carouselState =
         rememberCarouselState(initialItem = viewModel.currentIndex) {
             if (behavior.isCarouselScrollingEnabled) {
@@ -556,6 +592,171 @@ private fun CardCarouselContent(
     }
 }
 
+/**
+ * Pager based carousel used by the lockscreen media player styles. Each page renders either the
+ * default media card or the custom [cardContent] of the selected lockscreen style.
+ */
+@Composable
+private fun LockscreenCardCarouselContent(
+    viewModel: MediaViewModel,
+    presentationStyle: MediaPresentationStyle,
+    behavior: MediaUiBehavior,
+    onDismissed: () -> Unit,
+    modifier: Modifier = Modifier,
+    cornerShape: RoundedCornerShape,
+    pagerIndicator: (@Composable BoxScope.(PagerState) -> Unit)? = null,
+    cardContent: (@Composable (MediaCardViewModel, Modifier, Boolean, Boolean) -> Unit)? = null,
+    mediaSquishiness: () -> Float = { 1f },
+) {
+    val cards = rememberLastNonNull(viewModel.cards.takeIf { it.isNotEmpty() }).orEmpty()
+    val cardKeys = cards.map { it.key }
+    val currentCards by rememberUpdatedState(cards)
+    val pagerState = rememberPagerState(
+        initialPage = viewModel.currentIndex.coerceIn(0, cardKeys.lastIndex.coerceAtLeast(0))
+    ) { cards.size }
+    LaunchedEffect(viewModel.currentIndex, cardKeys) {
+        if (viewModel.cards.isNotEmpty() && !pagerState.isScrollInProgress) {
+            val page = viewModel.currentIndex.coerceIn(0, cardKeys.lastIndex)
+            if (page != pagerState.currentPage) pagerState.scrollToPage(page)
+        }
+    }
+    LaunchedEffect(pagerState, viewModel) {
+        snapshotFlow {
+            if (pagerState.isScrollInProgress) null
+            else {
+                val selectedKey = pagerState.layoutInfo.visiblePagesInfo
+                    .firstOrNull { it.index == pagerState.settledPage }?.key
+                currentCards.indexOfFirst { it.key == selectedKey }.takeIf { it >= 0 }
+            }
+        }.filterNotNull().collect {
+            viewModel.onCardSelected(it)
+            viewModel.onCardVisible(it, true)
+        }
+    }
+    val animationsEnabled = LocalMediaAnimationsEnabled.current
+    val isSwipingEnabled = behavior.isCarouselScrollingEnabled && animationsEnabled
+
+    Box(
+        modifier =
+            modifier
+                .animateContentSize(animationSpec = tween(if (animationsEnabled) 220 else 0))
+                .graphicsLayer {
+                    shape = cornerShape
+                    clip = true
+                }
+    ) {
+        @Composable
+        fun PagerContent() {
+            Box(modifier = Modifier.sysuiResTag(MediaRes.MEDIA_CAROUSEL_SCROLLER)) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.sysuiResTag(MediaRes.MEDIA_CAROUSEL),
+                    userScrollEnabled = isSwipingEnabled,
+                    pageSpacing = 8.dp,
+                    beyondViewportPageCount = 1,
+                    key = { index: Int -> cards[index].key },
+                    overscrollEffect = rememberOffsetOverscrollEffect(),
+                ) { pageIndex: Int ->
+                    val card = cards.getOrNull(pageIndex) ?: return@HorizontalPager
+                    if (pageIndex !in viewModel.cards.indices) return@HorizontalPager
+                    val cardModifier =
+                        Modifier.clip(cornerShape).sysuiResTag(MediaRes.MEDIA_CONTROLS)
+                    val cardAnimationsEnabled =
+                        animationsEnabled && pageIndex == pagerState.currentPage
+                    val isVisibleCard =
+                        pageIndex == pagerState.currentPage ||
+                            pagerState.layoutInfo.visiblePagesInfo.any { it.index == pageIndex }
+                    CompositionLocalProvider(LocalMediaAnimationsEnabled provides cardAnimationsEnabled) {
+                        val retainedContent = rememberLastNonNull(cardContent)
+                        AnimatedContent(
+                            targetState = cardContent == null,
+                            transitionSpec = {
+                                (fadeIn(tween(if (cardAnimationsEnabled) 180 else 0)) togetherWith
+                                        fadeOut(tween(if (cardAnimationsEnabled) 120 else 0)))
+                                    .using(sizeTransform = null)
+                            },
+                            label = "LockscreenMediaDesign",
+                        ) { defaultStyle ->
+                            if (defaultStyle) {
+                                val scope = rememberCoroutineScope()
+                                Card(
+                                    mediaViewModel = viewModel,
+                                    cardIndex = pageIndex,
+                                    cardStyle = presentationStyle,
+                                    carouselStyle = presentationStyle,
+                                    modifier = cardModifier,
+                                    mediaSquishiness = mediaSquishiness,
+                                    expansion = { 1f },
+                                    cornerShape = cornerShape,
+                                    scope = scope,
+                                )
+                            } else {
+                                retainedContent?.invoke(
+                                    card,
+                                    cardModifier,
+                                    pageIndex == pagerState.currentPage,
+                                    isVisibleCard,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (pagerState.pageCount > 1) {
+                    if (pagerIndicator != null) {
+                        pagerIndicator.invoke(this, pagerState)
+                    } else {
+                        PagerDots(
+                            pagerState = pagerState,
+                            activeColor = Color(0xffdee0ff),
+                            nonActiveColor = Color(0xffa7a9ca),
+                            dotSize = 6.dp,
+                            spaceSize = 6.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (behavior.isCarouselDismissible) {
+            Box(
+                modifier =
+                    Modifier.overscrollToDismiss(
+                        orientation = Orientation.Horizontal,
+                        enabled = isSwipingEnabled,
+                        onDismissed = onDismissed,
+                        dismissWithoutSlowing = true,
+                    )
+            ) {
+                PagerContent()
+            }
+        } else {
+            val overscrollEffect = rememberOffsetOverscrollEffect()
+            SwipeToReveal(
+                foregroundContent = { PagerContent() },
+                foregroundContentEffect = overscrollEffect,
+                revealedContent = { revealAmount ->
+                    RevealedContent(
+                        viewModel = viewModel.settingsButtonViewModel,
+                        revealAmount = revealAmount,
+                    )
+                },
+                isSwipingEnabled = isSwipingEnabled,
+                canShowRevealContent = { viewModel.canShowMediaSettings },
+            )
+        }
+    }
+
+    LaunchedEffect(viewModel.scrollToFirst) {
+        if (viewModel.scrollToFirst && viewModel.cards.isNotEmpty()) {
+            if (animationsEnabled) pagerState.animateScrollToPage(0)
+            else pagerState.scrollToPage(0)
+            viewModel.onScrollToFirstCard()
+        }
+    }
+}
+
 /** Renders the UI of a single media card. */
 @Composable
 private fun Card(
@@ -719,6 +920,8 @@ private fun Card(
                                                     expansion(),
                                                 )
                                             MediaPresentationStyle.Compact -> Media.COMPACT_HEIGHT
+                                            MediaPresentationStyle.Lockscreen ->
+                                                Media.DEFAULT_HEIGHT
                                             else ->
                                                 throw IllegalArgumentException(
                                                     "Invalid carousel presentation"
@@ -1072,6 +1275,7 @@ private fun ContentScope.CardForegroundContent(
                         viewModel.actionButtonLayout == MediaCardActionButtonLayout.WithPlayPause
                     Navigation(
                         viewModel = viewModel.navigation,
+                        artwork = (viewModel.background as? Icon.Loaded)?.drawable,
                         isSeekBarVisible = true,
                         isLeftActionVisible = areActionsVisible,
                         isRightActionVisible = areActionsVisible,
@@ -1108,6 +1312,7 @@ private fun ContentScope.CardForegroundContent(
                         viewModel.actionButtonLayout == MediaCardActionButtonLayout.WithPlayPause
                     Navigation(
                         viewModel = viewModel.navigation,
+                        artwork = (viewModel.background as? Icon.Loaded)?.drawable,
                         isSeekBarVisible = false,
                         isLeftActionVisible = false,
                         isRightActionVisible = areActionsVisible,
@@ -1274,6 +1479,7 @@ private fun CardBackground(
 @Composable
 private fun ContentScope.Navigation(
     viewModel: MediaNavigationViewModel,
+    artwork: android.graphics.drawable.Drawable?,
     isSeekBarVisible: Boolean,
     isLeftActionVisible: Boolean,
     isRightActionVisible: Boolean,
@@ -1310,6 +1516,38 @@ private fun ContentScope.Navigation(
                 if (isSeekBarVisible) {
                     // To allow the seek bar slider to fade in and out, it's tagged as an element.
                     Element(key = Media.Elements.SeekBarSlider, modifier = Modifier.weight(1f)) {
+                        val currentNavigation by rememberUpdatedState(viewModel)
+                        DisposableEffect(viewModel.seekBarStyle) {
+                            onDispose {
+                                if (currentNavigation.isScrubbing) {
+                                    currentNavigation.onScrubFinished?.invoke(
+                                        Offset(0f, Float.MAX_VALUE),
+                                        false,
+                                    )
+                                }
+                            }
+                        }
+                        if (viewModel.seekBarStyle != MediaSeekBarStyle.DEFAULT) {
+                            AndroidMediaSeekBar(
+                                progress = viewModel.progress,
+                                durationMs = viewModel.durationMs,
+                                onScrubChange = { viewModel.onScrubChange?.invoke(it) },
+                                onScrubFinished = { viewModel.onScrubFinished?.invoke(it, true) },
+                                style = viewModel.seekBarStyle,
+                                artwork = artwork,
+                                isPlaying = viewModel.isPlaying,
+                                isScrubbing = viewModel.isScrubbing,
+                                animationsAllowed = LocalMediaAnimationsEnabled.current,
+                                enabled =
+                                    viewModel.onScrubChange != null &&
+                                        LocalMediaAnimationsEnabled.current,
+                                contentDescription = viewModel.contentDescription,
+                                color = colors.activeTrackColor,
+                                backgroundColor = colors.inactiveTrackColor,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 48.dp),
+                            )
+                            return@Element
+                        }
                         val sliderDragDelta = remember {
                             // Not a mutableStateOf - this is never accessed in composition and
                             // using an anonymous object avoids generics boxing of inline Offset.
@@ -1451,6 +1689,27 @@ private fun ContentScope.Navigation(
         }
 
         is MediaNavigationViewModel.Hidden -> {
+            if (!isLeftActionVisible || viewModel.left is MediaSecondaryActionViewModel.None) {
+                Spacer(Modifier.size(width = 16.dp, height = 48.dp))
+            } else {
+                SecondaryAction(
+                    viewModel = viewModel.left,
+                    modifier = Modifier.sysuiResTag(MediaRes.PREV_BTN),
+                    element = Media.Elements.PrevButton,
+                )
+            }
+            if (!isRightActionVisible || viewModel.right is MediaSecondaryActionViewModel.None) {
+                Spacer(Modifier.size(width = 16.dp, height = 48.dp))
+            } else {
+                SecondaryAction(
+                    viewModel = viewModel.right,
+                    modifier = Modifier.sysuiResTag(MediaRes.NEXT_BTN),
+                    element = Media.Elements.NextButton,
+                )
+            }
+        }
+
+        is MediaNavigationViewModel.ActionsOnly -> {
             if (!isLeftActionVisible || viewModel.left is MediaSecondaryActionViewModel.None) {
                 Spacer(Modifier.size(width = 16.dp, height = 48.dp))
             } else {
@@ -2228,6 +2487,8 @@ enum class MediaPresentationStyle {
     Compact,
     /** A minimal, non-interactive layout. Used for secondary cards in carousel view */
     Thumbnail,
+    /** Lockscreen carousel, supports the lockscreen media player styles. */
+    Lockscreen,
 }
 
 data class MediaUiBehavior(
@@ -2387,6 +2648,7 @@ private fun MediaPresentationStyle.toScene(): SceneKey {
         MediaPresentationStyle.Compressed -> Media.Scenes.Compressed
         MediaPresentationStyle.Compact -> Media.Scenes.Compact
         MediaPresentationStyle.Thumbnail -> Media.Scenes.Thumbnail
+        MediaPresentationStyle.Lockscreen -> Media.Scenes.Default
     }
 }
 

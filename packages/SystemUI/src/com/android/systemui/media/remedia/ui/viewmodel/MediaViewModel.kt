@@ -46,6 +46,8 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import com.android.systemui.media.remedia.data.repository.LockscreenMediaSettingsRepository
+import com.android.systemui.media.controls.shared.MediaSeekBarStyle
 
 /** Models UI state for a media element. */
 class MediaViewModel
@@ -55,10 +57,15 @@ constructor(
     private val falsingSystem: MediaFalsingSystem,
     val mediaLogger: MediaLogger,
     val mediaUiEventLogger: MediaUiEventLogger,
+    mediaSettingsRepository: LockscreenMediaSettingsRepository,
     @Assisted private val context: Context,
     @Assisted private val carouselVisibility: MediaCarouselVisibility,
     @Assisted private val showOnlySession: InstanceId?,
 ) : HydratedActivatable() {
+    private val seekBarStyle: MediaSeekBarStyle by
+        mediaSettingsRepository.seekBarStyle.hydratedStateOf(
+            initialValue = mediaSettingsRepository.seekBarStyle.value
+        )
 
     /** Whether the user is actively moving the thumb of the seek bar. */
     private var isScrubbing: Boolean by mutableStateOf(false)
@@ -199,6 +206,9 @@ constructor(
                                             session.state != MediaSessionState.Paused &&
                                             !isCurrentSessionAndScrubbing,
                                     isScrubbing = isCurrentSessionAndScrubbing,
+                                    seekBarStyle = seekBarStyle,
+                                    durationMs = session.durationMs,
+                                    isPlaying = session.state == MediaSessionState.Playing,
                                     onScrubChange =
                                         if (session.canBeScrubbed) onScrubChange else null,
                                     onScrubFinished =
@@ -462,6 +472,9 @@ constructor(
     /** Notifies that the card at [cardIndex] has been selected in the UI. */
     fun onCardSelected(cardIndex: Int) {
         if (cardIndex == selectedCardIndex) return
+        // The lockscreen pager can report a settled page while the card list is changing.
+        if (cardIndex !in cards.indices) return
+        isScrubbing = false
         check(!isVisible() || cardIndex >= 0 && cardIndex < cards.size) {
             "Invalid card index $cardIndex"
         }
