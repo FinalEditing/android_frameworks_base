@@ -17,6 +17,7 @@
 package com.android.systemui.media.controls.ui.view
 
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -152,6 +153,15 @@ class MediaViewHolder constructor(itemView: View) {
 
         parent.addView(styled, index)
         seekBar = styled
+    }
+
+    fun setSeekBarArtwork(artwork: Drawable?) {
+        when (val currentSeekBar = seekBar) {
+            is GlowingSeekBar -> currentSeekBar.setArtwork(artwork)
+            is GradientWaveSeekBar -> currentSeekBar.setArtwork(artwork)
+            is CosSeekBar -> currentSeekBar.setArtwork(artwork)
+            is CometTrailSeekBar -> currentSeekBar.setArtwork(artwork)
+        }
     }
 
     fun getAction(id: Int): ImageButton {

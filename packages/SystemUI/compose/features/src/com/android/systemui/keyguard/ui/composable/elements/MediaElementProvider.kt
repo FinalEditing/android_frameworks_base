@@ -21,11 +21,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import com.android.compose.animation.scene.ElementContentScope
@@ -35,9 +37,9 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.ui.compose.MiniPlayerCompact
 import com.android.systemui.media.ui.viewmodel.MiniPlayerViewModel
 import com.android.systemui.statusbar.notification.stack.rising.RisingStacksController
-import com.android.systemui.media.remedia.ui.compose.Media
-import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
+import com.android.systemui.media.remedia.ui.compose.LockscreenMedia
+import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElement
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
@@ -70,7 +72,7 @@ constructor(
                 rememberViewModel("MediaCarouselElement") { mediaViewModelFactory.create() }
 
             val root = LocalView.current.rootView
-            val mediaVisible = viewModel.isMediaVisible && !viewModel.isDozing
+            val mediaVisible = viewModel.isMediaVisible
             DisposableEffect(root, mediaVisible) {
                 fun updateStacks(visible: Boolean) {
                     root.setTag(R.id.rising_stacks_media_visible, visible)
@@ -92,14 +94,17 @@ constructor(
                     }
                     MiniPlayerCompact(viewModel = miniPlayer, compact = true,
                         notificationAppearance = true, modifier = Modifier.fillMaxWidth())
-                } else Media(
-                    viewModelFactory = viewModel.mediaViewModelFactory,
-                    presentationStyle = MediaPresentationStyle.Default,
-                    behavior = viewModel.mediaUiBehavior,
-                    onDismissed = viewModel::onSwipeToDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    location = Media.Location.LOCKSCREEN,
-                )
+                } else Element(
+                    key = Media.Elements.MediaCarousel,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                ) {
+                    LockscreenMedia(
+                        viewModelFactory = viewModel.mediaViewModelFactory,
+                        lockscreenViewModel = viewModel.lockscreenMediaViewModel,
+                        behavior = viewModel.mediaUiBehavior,
+                        onDismissed = viewModel::onSwipeToDismiss,
+                    )
+                }
             }
         }
     }

@@ -671,7 +671,11 @@ public class NotificationStackScrollLayoutController implements Dumpable {
                             ev.getY(),
                             true /* requireMinHeight */,
                             false /* ignoreDecors */,
-                            !SceneContainerFlag.isEnabled() /* ignoreWidth */);
+                            false /* ignoreWidth */);
+
+                    if (child instanceof MediaContainerView) {
+                        return null;
+                    }
 
                     // Verify the MotionEvent x,y are actually inside the touch area of the shelf,
                     // since the shelf may be animated down to a collapsed size on keyguard.

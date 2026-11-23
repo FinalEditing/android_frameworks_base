@@ -84,16 +84,16 @@ constructor(
     val sessionCount: Int
         get() = sessions.size
 
+    private val activeSessions by derivedStateOf { sessions.filter { it.isActive } }
     private val controlVisibleSessions by derivedStateOf {
-        sessions.filter { it.isVisibleOn(AxMediaSurface.CONTROL) }
+        activeSessions.filter { it.isVisibleOn(AxMediaSurface.CONTROL) }
     }
     private val separateQqsVisibleSessions by derivedStateOf {
-        sessions.filter { it.isVisibleOn(AxMediaSurface.SEPARATE_QQS) }
+        activeSessions.filter { it.isVisibleOn(AxMediaSurface.SEPARATE_QQS) }
     }
     private val lockscreenVisibleSessions by derivedStateOf {
-        sessions.filter { it.isVisibleOn(AxMediaSurface.LOCKSCREEN) }
+        activeSessions.filter { it.isVisibleOn(AxMediaSurface.LOCKSCREEN) }
     }
-    private val sessionsByKey by derivedStateOf { sessions.associateBy { it.key } }
 
     val currentSession by derivedStateOf {
         val selected = sessions.getOrNull(interactor.currentCarouselIndex)
@@ -136,7 +136,7 @@ constructor(
             .distinctUntilChanged()
             .stateIn(
                 applicationScope,
-                SharingStarted.WhileSubscribed(5_000L),
+                SharingStarted.WhileSubscribed(),
                 bluetoothController.isBluetoothConnected,
             )
 
@@ -174,7 +174,7 @@ constructor(
 
     fun hasVisibleSessions(surface: AxMediaSurface): Boolean = visibleSessions(surface).isNotEmpty()
 
-    fun sessionForKey(sessionKey: Any): MediaSessionModel? = sessionsByKey[sessionKey]
+    fun sessionForKey(sessionKey: Any): MediaSessionModel? = sessions.firstOrNull { it.key == sessionKey }
 
     fun isSessionVisible(sessionKey: Any, surface: AxMediaSurface): Boolean {
         return sessionForKey(sessionKey)?.isVisibleOn(surface) == true
@@ -223,15 +223,8 @@ constructor(
     }
 
     fun progress(session: MediaSessionModel): Float {
-        val track = scrubbingTrack
-        if (
-            track != null &&
-                track.first == session.key &&
-                track.second == session.title &&
-                track.third == session.subtitle
-        ) {
+        if (scrubbingTrack == Triple(session.key, session.title, session.subtitle))
             return scrubProgress
-        }
         if (session.durationMs <= 0L) return 0f
         return (session.positionMs.toFloat() / session.durationMs).coerceIn(0f, 1f)
     }
