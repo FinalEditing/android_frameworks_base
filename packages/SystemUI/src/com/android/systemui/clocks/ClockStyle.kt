@@ -515,6 +515,7 @@ class ClockStyle @JvmOverloads constructor(
             target.values.filterKeys { it != ClockDesign.SETTING && it != CLOCK_SIZE_KEY } &&
             ClockDesignTransition.canMorphLayouts(clockDesign, other.clockDesign)
     }
+        clock.setGlassTransitionAmount(glassTransitionAmount)
 
     internal fun setLayoutClockTransition(target: ClockStyle?, fraction: Float): Boolean {
         val view = currentClockView as? ClockDesignView ?: return false
@@ -1227,7 +1228,7 @@ class ClockStyle @JvmOverloads constructor(
             glassTransitionAmount = amount
             updateGlassAmount()
         }
-        dynamicClockController?.visibleClocks?.forEach { it.setGlassTransitionAmount(value) }
+        dynamicClockController?.layoutClocks?.forEach { it.setGlassTransitionAmount(amount) }
     }
 
     internal fun restoreGlassBlur(animate: Boolean) {
@@ -1247,7 +1248,7 @@ class ClockStyle @JvmOverloads constructor(
             if (glassAnimator === animation) {
                 glassTransitionAmount = it.animatedValue as Float
                 updateGlassAmount()
-                dynamicClockController?.visibleClocks?.forEach { clock ->
+                dynamicClockController?.layoutClocks?.forEach { clock ->
                     clock.setGlassTransitionAmount(glassTransitionAmount)
                 }
             }
