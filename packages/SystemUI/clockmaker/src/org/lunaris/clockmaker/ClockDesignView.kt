@@ -38,8 +38,11 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 object ClockFonts {
     val uri: Uri = Uri.parse("content://org.lunaris.lockstyles.clockfonts/fonts")
@@ -118,6 +121,8 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
     var appearance = ClockDesignAppearance()
         private set
     private var aodProgress = 0f
+    private var layoutTarget: ClockDesign? = null
+    private var layoutFraction = 0f
     var retainAnimationBounds = false
         set(value) {
             if (field == value) return
@@ -226,6 +231,8 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
     }
 
     fun setDesign(value: ClockDesign) {
+        layoutTarget = null
+        layoutFraction = 0f
         val rebuild = childCount != value.elements.size ||
             design.elements.map { it.id to it.kind } != value.elements.map { it.id to it.kind }
         design = value
@@ -248,6 +255,25 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
         updateQuickLook()
         refreshTime(forceAlignment = true)
         scheduleTick()
+    }
+
+    fun setLayoutTransition(target: ClockDesign?, fraction: Float) {
+        if (!fraction.isFinite()) return
+        val next = if (target === layoutTarget) target
+            else target?.takeIf { ClockDesignTransition.canMorphLayouts(design, it) }
+        val progress = ClockElementAnimation.progress(fraction)
+        if (layoutTarget == next && layoutFraction == progress) return
+        layoutTarget = next
+        layoutFraction = progress
+        applyElements(updateFonts = false)
+        updateQuickLook()
+    }
+
+    private fun elementFrame(element: ClockElement, index: Int): ClockElementFrame {
+        val target = layoutTarget?.elements?.getOrNull(index)
+        return if (target != null && renderProgress == 0f)
+            ClockElementAnimation.layoutFrame(element, target, layoutFraction, appearance.color)
+        else ClockElementAnimation.frame(element, renderProgress, appearance.color)
     }
 
     fun setAppearance(value: ClockDesignAppearance) {
@@ -449,7 +475,7 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
         val progress = renderProgress
         design.elements.forEachIndexed { index, element ->
             val child = getChildAt(index)
-            val frame = ClockElementAnimation.frame(element, progress, appearance.color)
+            val frame = elementFrame(element, index)
             val targetX = frame.x * width - child.measuredWidth / 2f
             val targetY = frame.y * width - child.measuredHeight / 2f
             val x = targetX.roundToInt()
@@ -460,6 +486,8 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
             if (child !is TextView) {
                 child.setRenderEffect(if (element.shadow && progress < 1f) ClockEffects.shadow(
                     element.shadowColor, (element.shadowOpacity * (1f - progress)).roundToInt(),
+            view.scaleX = frame.stretchX
+            view.scaleY = frame.stretchY
                     element.shadowSoftness, width / 360f) else null)
                 return@forEachIndexed
             }
@@ -518,7 +546,7 @@ class ClockDesignView @JvmOverloads constructor(context: Context, attrs: Attribu
                 touchId = design.elements[hit].id
                 selectedId = touchId
                 onSelect?.invoke(touchId!!)
-                val frame = ClockElementAnimation.frame(design.elements[hit], renderProgress)
+                val frame = elementFrame(design.elements[hit], hit)
                 grabX = event.x - frame.x * width
                 grabY = event.y - frame.y * width
                 parent?.requestDisallowInterceptTouchEvent(true)
