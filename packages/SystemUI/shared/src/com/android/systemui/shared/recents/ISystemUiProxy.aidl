@@ -223,6 +223,9 @@ interface ISystemUiProxy {
      */
     oneway void onSleepEvent(in MotionEvent event) = 66;
 
-    // Next id = 67
+    /** Ask SystemUI to show the selected custom Recents implementation. */
+    oneway void showCustomRecents() = 67;
+
+    // Next id = 68
 }
 

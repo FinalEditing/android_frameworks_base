@@ -541,6 +541,7 @@ android_library {
         "SettingsLibIllustrationPreference",
         "SettingsLibRestrictedLockUtils",
         "SettingsLibSettingsTheme",
+        "SlimRecents",
         "SurfaceEffectsComposeLib",
         "SurfaceEffectsCoreLib",
         "SurfaceEffectsViewLib",
