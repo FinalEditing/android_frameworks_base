@@ -43,11 +43,13 @@ class GameStateDispatcher {
     private static final String KEY_POWER_MODE_PERF_BY_USER = "power_mode_perf_by_user";
     private static final String KEY_POWER_MODE_PERF = "persist.sys.power_mode_perf";
     private static final int DEFAULT_CHARGE_LIMIT = 100;
+    private static final int MIN_UI_CHARGE_LIMIT = 70;
 
     private final Context mContext;
     private final IActivityManager mActivityManager;
 
     private int mChargeControlLimit = DEFAULT_CHARGE_LIMIT;
+    private int mPreviousChargingControlMode = HealthInterface.MODE_AUTO;
     private boolean mWasChargingControlEnabled;
     private boolean mBypassChargeActive;
 
@@ -118,12 +120,21 @@ class GameStateDispatcher {
 
     private void updateBypassCharge(boolean active) {
         if (active) {
+            if (isManualBypassEnabled()) {
+                return;
+            }
             if (!bypassChargeEnabled()) {
                 return;
             }
-            mChargeControlLimit = getChargingLimit();
+            if (!mBypassChargeActive) {
+                savePreviousChargingControlState();
+            }
+            final int level = batteryLevel();
+            if (level < 0) {
+                return;
+            }
+            setSmartChargeLevel(level);
             setBypassActive(true);
-            setSmartChargeLevel(batteryLevel());
             mBypassChargeActive = true;
             return;
         }
@@ -131,9 +142,16 @@ class GameStateDispatcher {
         if (!mBypassChargeActive) {
             return;
         }
-        setBypassActive(false);
-        setSmartChargeLevel(mChargeControlLimit);
+        restorePreviousChargingControlState();
         mBypassChargeActive = false;
+    }
+
+    private boolean isManualBypassEnabled() {
+        try {
+            return HealthInterface.getInstance(mContext).getBypassChargingEnabled();
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean bypassChargeEnabled() {
@@ -141,17 +159,39 @@ class GameStateDispatcher {
                 KEY_BYPASS_CHARGE_ENABLED, 0, UserHandle.USER_CURRENT) == 1;
     }
 
-    private int getChargingLimit() {
+    private void savePreviousChargingControlState() {
+        mWasChargingControlEnabled = false;
+        mPreviousChargingControlMode = HealthInterface.MODE_AUTO;
+        mChargeControlLimit = DEFAULT_CHARGE_LIMIT;
         try {
             final HealthInterface health = HealthInterface.getInstance(mContext);
             mWasChargingControlEnabled = health.getEnabled();
-            if (mWasChargingControlEnabled) {
-                return health.getLimit();
+            mPreviousChargingControlMode = health.getMode();
+            final int savedLimit = health.getLimit();
+            if (savedLimit >= MIN_UI_CHARGE_LIMIT && savedLimit <= DEFAULT_CHARGE_LIMIT) {
+                mChargeControlLimit = savedLimit;
             }
         } catch (Exception e) {
-            Slog.w(TAG, "Failed to get charging limit", e);
+            Slog.w(TAG, "Failed to save charging control state", e);
         }
-        return DEFAULT_CHARGE_LIMIT;
+    }
+
+    private void restorePreviousChargingControlState() {
+        try {
+            final HealthInterface health = HealthInterface.getInstance(mContext);
+            final int restoreLimit = Math.max(MIN_UI_CHARGE_LIMIT,
+                    Math.min(DEFAULT_CHARGE_LIMIT, mChargeControlLimit));
+            if (!mWasChargingControlEnabled) {
+                health.setEnabled(false);
+            }
+            health.setMode(mPreviousChargingControlMode);
+            health.setLimit(restoreLimit);
+            if (mWasChargingControlEnabled) {
+                health.setEnabled(true);
+            }
+        } catch (Exception e) {
+            Slog.w(TAG, "Failed to restore charging control state", e);
+        }
     }
 
     private int batteryLevel() {
