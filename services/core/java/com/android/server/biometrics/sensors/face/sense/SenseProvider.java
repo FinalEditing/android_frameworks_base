@@ -613,8 +613,7 @@ public class SenseProvider implements ServiceProvider {
                     createLogger(BiometricsProtoEnums.ACTION_ENROLL,
                             BiometricsProtoEnums.CLIENT_UNKNOWN),
                     mBiometricContext,
-                    mContext.getResources().getInteger(
-                                com.android.internal.R.integer.config_faceMaxTemplatesPerUser));
+                    BiometricFaceConstants.reasonToMetric(options.getEnrollReason()));
 
             mScheduler.scheduleClientMonitor(client, new ClientMonitorCallback() {
                 @Override
