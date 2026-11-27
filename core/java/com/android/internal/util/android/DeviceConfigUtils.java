@@ -39,6 +39,11 @@ public final class DeviceConfigUtils {
     private static Boolean sEnableDeviceConfigUtils =
             SystemProperties.getBoolean("persist.sys.dchooks.enable", true);
 
+    private static final ThreadLocal<Boolean> sApplyingDefaults =
+            ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    private static volatile Map<String, Map<String, String>> sCachedOverrides;
+
     private static String[] getDeviceConfigsOverride() {
         String[] globalDeviceConfigs =
             Resources.getSystem().getStringArray(com.android.internal.R.array.global_device_configs_override);
@@ -49,20 +54,43 @@ public final class DeviceConfigUtils {
         return allDeviceConfigs;
     }
 
-    public static boolean shouldDenyDeviceConfigControl(String namespace, String property) {
-        if (!sEnableDeviceConfigUtils) return false;
-
-        if (DEBUG) Log.d(TAG, "shouldAllowDeviceConfigControl, namespace=" + namespace + ", property=" + property);
-        for (String p : getDeviceConfigsOverride()) {
-            String[] kv = p.split("=");
-            String fullKey = kv[0];
-            String[] nsKey = fullKey.split("/");
-            if (nsKey[0] == namespace && nsKey[1] == property){
-                logd("shouldAllowDeviceConfigControl, deny, namespace=" + namespace + ", property=" + property);
-                return true;
-            }
+    private static Map<String, Map<String, String>> getParsedOverrides() {
+        Map<String, Map<String, String>> cached = sCachedOverrides;
+        if (cached != null) {
+            return cached;
         }
-        logd("shouldAllowDeviceConfigControl, allow, namespace=" + namespace + ", property=" + property);
+        Map<String, Map<String, String>> parsed = new HashMap<>();
+        for (String p : getDeviceConfigsOverride()) {
+            if (p == null) continue;
+            String[] kv = p.split("=", 2);
+            String[] nsKey = kv[0].split("/", 2);
+            if (nsKey.length < 2) continue;
+            String namespace = nsKey[0];
+            String key = nsKey[1];
+            String value = kv.length > 1 ? kv[1] : "";
+            parsed.computeIfAbsent(namespace, k -> new HashMap<>()).put(key, value);
+        }
+        if (!parsed.isEmpty()) {
+            sCachedOverrides = parsed;
+        }
+        return parsed;
+    }
+
+    public static boolean shouldDenyDeviceConfigControl(String namespace, String property) {
+        if (!sEnableDeviceConfigUtils || Boolean.TRUE.equals(sApplyingDefaults.get())) {
+            return false;
+        }
+        if (namespace == null || property == null) {
+            return false;
+        }
+
+        if (DEBUG) Log.d(TAG, "shouldDenyDeviceConfigControl, namespace=" + namespace + ", property=" + property);
+        Map<String, String> nsMap = getParsedOverrides().get(namespace);
+        if (nsMap != null && nsMap.containsKey(property)) {
+            logd("shouldDenyDeviceConfigControl, deny, namespace=" + namespace + ", property=" + property);
+            return true;
+        }
+        logd("shouldDenyDeviceConfigControl, allow, namespace=" + namespace + ", property=" + property);
         return false;
     }
 
@@ -70,27 +98,24 @@ public final class DeviceConfigUtils {
         if (!sEnableDeviceConfigUtils) return;
 
         logd("setDefaultProperties");
-        for (String p : getDeviceConfigsOverride()) {
-            String[] kv = p.split("=");
-            String fullKey = kv[0];
-            String[] nsKey = fullKey.split("/");
-
-            String namespace = nsKey[0];
-            String key = nsKey[1];
-
-            if (filterNamespace != null && filterNamespace == namespace){
-                continue;
+        Map<String, Map<String, String>> overrides = getParsedOverrides();
+        sApplyingDefaults.set(Boolean.TRUE);
+        try {
+            for (Map.Entry<String, Map<String, String>> nsEntry : overrides.entrySet()) {
+                String namespace = nsEntry.getKey();
+                if (filterNamespace != null && !filterNamespace.equals(namespace)) {
+                    continue;
+                }
+                for (Map.Entry<String, String> kvEntry : nsEntry.getValue().entrySet()) {
+                    String key = kvEntry.getKey();
+                    if (filterProperty != null && !filterProperty.equals(key)) {
+                        continue;
+                    }
+                    Settings.Config.putString(namespace, key, kvEntry.getValue(), false);
+                }
             }
-
-            if (filterProperty != null && filterProperty == key){
-                continue;
-            }
-
-            String value = "";
-            if (kv.length > 1) {
-                value = kv[1];
-            }
-            Settings.Config.putString(namespace, key, value, false);
+        } finally {
+            sApplyingDefaults.set(Boolean.FALSE);
         }
     }
 
