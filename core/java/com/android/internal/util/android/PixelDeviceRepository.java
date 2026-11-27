@@ -338,6 +338,7 @@ public final class PixelDeviceRepository {
                     "com.google.android.apps.wallpaper.pixel",
                     "com.google.android.apps.weather",
                     "com.google.android.googlequicksearchbox",
+                    "com.google.android.mosey",
                     "com.google.android.pcs",
                     "com.google.android.wallpaper.effects",
                     "com.google.pixel.livewallpaper",

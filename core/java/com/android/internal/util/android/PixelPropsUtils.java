@@ -64,6 +64,8 @@ public final class PixelPropsUtils {
 
     private static final String PACKAGE_ARCORE = "com.google.ar.core";
     private static final String PACKAGE_GMS = "com.google.android.gms";
+    private static final String PACKAGE_MOSEY = "com.google.android.mosey";
+    private static final String PROCESS_GMS_UNSTABLE = "com.google.android.gms.unstable";
     private static final String PACKAGE_NEXUS_LAUNCHER = "com.google.android.apps.nexuslauncher";
     private static final String PACKAGE_PHOTOS = "com.google.android.apps.photos";
     private static final String PACKAGE_SI = "com.google.android.settings.intelligence";
@@ -257,6 +259,11 @@ public final class PixelPropsUtils {
             return;
         }
 
+        // DroidGuard is exclusively owned by PlayIntegritySpoofService; never clobber its props
+        if (PROCESS_GMS_UNSTABLE.equals(processName)) {
+            return;
+        }
+
         sProcessName = processName;
 
         init(context);
@@ -285,8 +292,11 @@ public final class PixelPropsUtils {
         }
         ppTargets = sPpTargets;
 
+        final boolean moseySpoofEnabled = ppTargets.contains(PACKAGE_MOSEY);
+        final boolean isMoseyGmsTarget = packageName.equals(PACKAGE_GMS) && moseySpoofEnabled;
+
         if (!sIsExcluded
-                && ppTargets.contains(packageName)
+                && (ppTargets.contains(packageName) || isMoseyGmsTarget)
                 && !sIsMainlineDevice
                 && sPixelPropsSpoofEnabled) {
 
@@ -294,12 +304,11 @@ public final class PixelPropsUtils {
             final boolean isTablet = isDeviceTablet(context);
             Map<String, Object> resolvedProps = null;
             try {
-                // GMS is pinned to the Mosey codename so Quick Share Phenotype gates
-                final boolean moseySpoofEnabled = sPpTargets != null
-                        && sPpTargets.contains("com.google.android.mosey");
+                // GMS and Mosey are pinned to the Mosey codename so Quick Share Phenotype gates match
                 final String defaultCodename = isTablet
                         ? "tangorpro" : PixelDeviceRepository.getDefaultPhoneCodename();
-                final String codename = (packageName.equals(PACKAGE_GMS) && moseySpoofEnabled)
+                final String codename = ((packageName.equals(PACKAGE_GMS)
+                        || packageName.equals(PACKAGE_MOSEY)) && moseySpoofEnabled)
                         ? MOSEY_PIXEL_CODENAME
                         : (sPpModel != null && !sPpModel.isEmpty()
                                 ? sPpModel
