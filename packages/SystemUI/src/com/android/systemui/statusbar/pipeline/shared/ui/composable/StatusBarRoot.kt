@@ -1066,6 +1066,7 @@ private fun addBatteryComposable(
                     viewModel = viewModel,
                     isDarkProvider = { statusBarViewModel.areaDark },
                     showPercent = viewModel.isBatteryPercentSettingEnabled,
+                    customColor = rememberSystemIconColor(),
                 )
             }
             setId(R.id.battery_composable_view)
@@ -1129,7 +1130,8 @@ fun SystemStatusIconsContainer(
     isBatteryVisible: Boolean = true,
 ) {
     var bounds by remember { mutableStateOf(Rect()) }
-    val tint = if (isDark.isDarkTheme(bounds)) Color.White else Color.Black
+    val tint =
+        rememberSystemIconColor() ?: if (isDark.isDarkTheme(bounds)) Color.White else Color.Black
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1153,6 +1155,7 @@ fun SystemStatusIconsContainer(
                 isDarkProvider = { isDark },
                 modifier = Modifier.wrapContentSize(),
                 showPercent = batteryViewModel.isBatteryPercentSettingEnabled,
+                customColor = rememberSystemIconColor(),
             )
         }
     }

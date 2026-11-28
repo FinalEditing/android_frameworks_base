@@ -56,6 +56,7 @@ fun BatteryWithPercent(
     showEstimate: Boolean = false,
     showProtection: Boolean = false,
     textColor: Color = Color.Unspecified,
+    customColor: Color? = null,
 ) {
     val batteryHeight = dimensionResource(R.dimen.status_bar_composable_battery_icon_height)
 
@@ -75,7 +76,9 @@ fun BatteryWithPercent(
     var bounds by remember { mutableStateOf(Rect()) }
 
     val colorProducer = {
-        if (textColor.isSpecified) {
+        if (customColor != null) {
+            customColor
+        } else if (textColor.isSpecified) {
             textColor
         } else if (isDarkProvider().isDarkTheme(bounds)) {
             BatteryColors.DarkTheme.Default.fill
@@ -97,6 +100,7 @@ fun BatteryWithPercent(
             UnifiedBattery(
                 viewModel = viewModel,
                 isDarkProvider = isDarkProvider,
+                customColor = customColor,
                 modifier = Modifier.height(batteryHeight).wrapContentWidth(),
                 showProtection = showProtection,
             )
