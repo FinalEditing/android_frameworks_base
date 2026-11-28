@@ -76,6 +76,9 @@ class BatteryInteractor @Inject constructor(
     /** @see [BatteryRepository.isBatteryDefenderEnabled] */
     val isBatteryDefenderEnabled = repo.isBatteryDefenderEnabled
 
+    /** @see [BatteryRepository.isBypassCharging] */
+    val isBypassCharging = repo.isBypassCharging
+
     /** @see [BatteryRepository.isPowerSaveEnabled] */
     val powerSave = repo.isPowerSaveEnabled
 
@@ -105,13 +108,17 @@ class BatteryInteractor @Inject constructor(
      * This flow can be used to canonically describe the battery state charging state.
      */
     val batteryAttributionType =
-        combine(isCharging, powerSave, isBatteryDefenderEnabled, isStateUnknown) {
-            charging,
+        combine(
+            isCharging,
             powerSave,
-            defend,
-            unknown ->
+            isBatteryDefenderEnabled,
+            isBypassCharging,
+            isStateUnknown,
+        ) { charging, powerSave, defend, bypass, unknown ->
             if (unknown) {
                 BatteryAttributionModel.Unknown
+            } else if (bypass) {
+                BatteryAttributionModel.Defend
             } else if (powerSave) {
                 BatteryAttributionModel.PowerSave
             } else if (defend) {
