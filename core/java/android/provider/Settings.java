@@ -6927,6 +6927,54 @@ public final class Settings {
                 "screen_flash_notification_color_global";
 
         /**
+         * Custom number of flash pulses for a standard flash notification event (default 2,
+         * range 1..20).
+         * @hide
+         */
+        public static final String FLASH_NOTIFICATION_PULSE_COUNT =
+                "flash_notification_pulse_count";
+
+        /**
+         * Selected speed preset for flash notifications (0=very slow, 1=slow, 2=normal,
+         * 3=fast, 4=very fast, 5=custom; default 2).
+         * @hide
+         */
+        public static final String FLASH_NOTIFICATION_SPEED_PRESET =
+                "flash_notification_speed_preset";
+
+        /**
+         * Custom flash-on duration in milliseconds for notification pulses (default 350,
+         * range 50..2000).
+         * @hide
+         */
+        public static final String FLASH_NOTIFICATION_ON_DURATION_MS =
+                "flash_notification_on_duration_ms";
+
+        /**
+         * Custom flash-off duration in milliseconds between notification pulses (default 250,
+         * range 50..2000).
+         * @hide
+         */
+        public static final String FLASH_NOTIFICATION_OFF_DURATION_MS =
+                "flash_notification_off_duration_ms";
+
+        /**
+         * Custom camera flashlight strength percentage for flash notifications (default 100,
+         * range 1..100).
+         * @hide
+         */
+        public static final String FLASH_NOTIFICATION_TORCH_STRENGTH =
+                "flash_notification_torch_strength";
+
+        /**
+         * Custom flash speed percentage multiplier for incoming calls and alarms (default 100
+         * for 1.0x = 700 ms on / 700 ms off, range 25..500).
+         * @hide
+         */
+        public static final String FLASH_NOTIFICATION_CALL_ALARM_SPEED =
+                "flash_notification_call_alarm_speed";
+
+        /**
          * Volume keys control cursor in text fields (default is 0)
          * 0 - Disabled
          * 1 - Volume up/down moves cursor left/right
@@ -8171,6 +8219,12 @@ public final class Settings {
             PRIVATE_SETTINGS.add(CAMERA_FLASH_NOTIFICATION);
             PRIVATE_SETTINGS.add(SCREEN_FLASH_NOTIFICATION);
             PRIVATE_SETTINGS.add(SCREEN_FLASH_NOTIFICATION_COLOR);
+            PRIVATE_SETTINGS.add(FLASH_NOTIFICATION_PULSE_COUNT);
+            PRIVATE_SETTINGS.add(FLASH_NOTIFICATION_SPEED_PRESET);
+            PRIVATE_SETTINGS.add(FLASH_NOTIFICATION_ON_DURATION_MS);
+            PRIVATE_SETTINGS.add(FLASH_NOTIFICATION_OFF_DURATION_MS);
+            PRIVATE_SETTINGS.add(FLASH_NOTIFICATION_TORCH_STRENGTH);
+            PRIVATE_SETTINGS.add(FLASH_NOTIFICATION_CALL_ALARM_SPEED);
             PRIVATE_SETTINGS.add(DEFAULT_DEVICE_FONT_SCALE);
             PRIVATE_SETTINGS.add(MOUSE_REVERSE_VERTICAL_SCROLLING);
             PRIVATE_SETTINGS.add(MOUSE_SWAP_PRIMARY_BUTTON);
