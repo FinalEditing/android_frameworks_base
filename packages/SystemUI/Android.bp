@@ -527,6 +527,7 @@ android_library {
         "LunarisClockMaker",
         "LunarisExtraInfoWidgets",
         "LunarisLockscreenWidgets",
+        "OmniJawsClient",
         "PlatformAnimationLib",
         "PlatformComposeCore",
         "PlatformComposeSceneTransitionLayout",

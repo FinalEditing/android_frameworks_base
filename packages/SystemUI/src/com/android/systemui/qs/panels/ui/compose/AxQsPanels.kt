@@ -104,7 +104,9 @@ import com.android.systemui.res.R
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import com.android.systemui.util.icuMessageFormat
-import com.android.internal.util.android.OmniJawsClient
+
+import org.omnirom.omnijaws.client.OmniJawsClient;
+
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 

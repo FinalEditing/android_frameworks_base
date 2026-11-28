@@ -26,12 +26,12 @@ import android.os.UserHandle
 import android.os.UserManager
 import android.provider.CalendarContract
 import android.text.format.DateFormat
-import com.android.internal.util.android.OmniJawsClient
 import java.time.LocalDate
 import java.util.Calendar
 import org.lunaris.extrainfowidgets.InfoData
 import org.lunaris.extrainfowidgets.InfoWeather
 import org.lunaris.extrainfowidgets.InfoWidget
+import org.omnirom.omnijaws.client.OmniJawsClient;
 
 internal class ExtraInfoDataSource(
     private val context: Context,
