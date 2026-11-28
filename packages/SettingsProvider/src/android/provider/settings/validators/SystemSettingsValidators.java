@@ -286,6 +286,18 @@ public class SystemSettingsValidators {
         VALIDATORS.put(System.CAMERA_FLASH_NOTIFICATION, BOOLEAN_VALIDATOR);
         VALIDATORS.put(System.SCREEN_FLASH_NOTIFICATION, BOOLEAN_VALIDATOR);
         VALIDATORS.put(System.SCREEN_FLASH_NOTIFICATION_COLOR, ANY_INTEGER_VALIDATOR);
+        VALIDATORS.put(System.FLASH_NOTIFICATION_PULSE_COUNT,
+                new InclusiveIntegerRangeValidator(1, 20));
+        VALIDATORS.put(System.FLASH_NOTIFICATION_SPEED_PRESET,
+                new InclusiveIntegerRangeValidator(0, 5));
+        VALIDATORS.put(System.FLASH_NOTIFICATION_ON_DURATION_MS,
+                new InclusiveIntegerRangeValidator(50, 2000));
+        VALIDATORS.put(System.FLASH_NOTIFICATION_OFF_DURATION_MS,
+                new InclusiveIntegerRangeValidator(50, 2000));
+        VALIDATORS.put(System.FLASH_NOTIFICATION_TORCH_STRENGTH,
+                new InclusiveIntegerRangeValidator(1, 100));
+        VALIDATORS.put(System.FLASH_NOTIFICATION_CALL_ALARM_SPEED,
+                new InclusiveIntegerRangeValidator(25, 500));
         VALIDATORS.put(System.PEAK_REFRESH_RATE, NON_NEGATIVE_FLOAT_VALIDATOR);
         VALIDATORS.put(System.MIN_REFRESH_RATE, NON_NEGATIVE_FLOAT_VALIDATOR);
         VALIDATORS.put(System.NOTIFICATION_COOLDOWN_ENABLED, BOOLEAN_VALIDATOR);

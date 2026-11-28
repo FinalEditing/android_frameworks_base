@@ -106,13 +106,37 @@ class FlashNotificationsController {
 
     private static final int TYPE_DEFAULT_ON_MS = 350;
     private static final int TYPE_DEFAULT_OFF_MS = 250;
+    private static final int TYPE_DEFAULT_REPEAT = 2;
     private static final int TYPE_SEQUENCE_ON_MS = 700;
     private static final int TYPE_SEQUENCE_OFF_MS = 700;
     private static final int TYPE_LONG_PREVIEW_ON_MS = 5000;
     private static final int TYPE_LONG_PREVIEW_OFF_MS = 1000;
     private static final int TYPE_DEFAULT_SCREEN_DELAY_MS = 300;
 
+    @VisibleForTesting
+    static final int MIN_PULSE_COUNT = 1;
+    @VisibleForTesting
+    static final int MAX_PULSE_COUNT = 20;
+    @VisibleForTesting
+    static final int MIN_FLASH_DURATION_MS = 50;
+    @VisibleForTesting
+    static final int MAX_FLASH_DURATION_MS = 2000;
+    @VisibleForTesting
+    static final int DEFAULT_TORCH_STRENGTH_PERCENT = 100;
+    @VisibleForTesting
+    static final int MIN_TORCH_STRENGTH_PERCENT = 1;
+    @VisibleForTesting
+    static final int MAX_TORCH_STRENGTH_PERCENT = 100;
+    @VisibleForTesting
+    static final int DEFAULT_CALL_ALARM_SPEED_PERCENT = 100;
+    @VisibleForTesting
+    static final int MIN_CALL_ALARM_SPEED_PERCENT = 25;
+    @VisibleForTesting
+    static final int MAX_CALL_ALARM_SPEED_PERCENT = 500;
+    private static final int PREVIEW_SEQUENCE_TARGET_DURATION_MS = 3000;
+
     private static final int SCREEN_FADE_DURATION_MS = 200;
+    private static final int SCREEN_FADE_MIN_DURATION_MS = 25;
     private static final int SCREEN_FADE_OUT_TIMEOUT_MS = 10;
 
     @ColorInt
@@ -140,6 +164,8 @@ class FlashNotificationsController {
     static final int PREVIEW_TYPE_SHORT = 0;
     @VisibleForTesting
     static final int PREVIEW_TYPE_LONG = 1;
+    @VisibleForTesting
+    static final int PREVIEW_TYPE_SEQUENCE = 2;
 
     @VisibleForTesting
     static final String SETTING_KEY_CAMERA_FLASH_NOTIFICATION = "camera_flash_notification";
@@ -148,6 +174,21 @@ class FlashNotificationsController {
     @VisibleForTesting
     static final String SETTING_KEY_SCREEN_FLASH_NOTIFICATION_COLOR =
             "screen_flash_notification_color_global";
+    @VisibleForTesting
+    static final String SETTING_KEY_FLASH_PULSE_COUNT =
+            Settings.System.FLASH_NOTIFICATION_PULSE_COUNT;
+    @VisibleForTesting
+    static final String SETTING_KEY_FLASH_ON_DURATION_MS =
+            Settings.System.FLASH_NOTIFICATION_ON_DURATION_MS;
+    @VisibleForTesting
+    static final String SETTING_KEY_FLASH_OFF_DURATION_MS =
+            Settings.System.FLASH_NOTIFICATION_OFF_DURATION_MS;
+    @VisibleForTesting
+    static final String SETTING_KEY_FLASH_TORCH_STRENGTH =
+            Settings.System.FLASH_NOTIFICATION_TORCH_STRENGTH;
+    @VisibleForTesting
+    static final String SETTING_KEY_FLASH_CALL_ALARM_SPEED =
+            Settings.System.FLASH_NOTIFICATION_CALL_ALARM_SPEED;
 
     /**
      * Timeout of the wake lock (5 minutes). It should normally never triggered, the wakelock
@@ -171,6 +212,8 @@ class FlashNotificationsController {
     private boolean mIsCameraOpened = false;
     private CameraManager mCameraManager;
     private String mCameraId = null;
+    private int mMaxTorchStrengthLevel = 1;
+    private final Object mHideScreenFlashToken = new Object();
 
     private final CameraManager.TorchCallback mTorchCallback = new CameraManager.TorchCallback() {
         @Override
@@ -291,8 +334,9 @@ class FlashNotificationsController {
 
     boolean startFlashNotificationSequence(String opPkg,
             @FlashNotificationReason int reason, IBinder token) {
+        final int seqDurationMs = getCustomSequenceDurationMs();
         final FlashNotification flashNotification = new FlashNotification(opPkg, TYPE_SEQUENCE,
-                getScreenFlashColorPreference(reason),
+                getScreenFlashColorPreference(reason), seqDurationMs, seqDurationMs, 0,
                 token, () -> stopFlashNotification(opPkg));
 
         if (!flashNotification.tryLinkToDeath()) return false;
@@ -307,14 +351,24 @@ class FlashNotificationsController {
     }
 
     boolean startFlashNotificationEvent(String opPkg, int reason, String reasonPkg) {
-        requestStartFlashNotification(new FlashNotification(opPkg, TYPE_DEFAULT,
-                getScreenFlashColorPreference(reason, reasonPkg)));
+        requestStartFlashNotification(createDefaultFlashNotification(
+                opPkg, getScreenFlashColorPreference(reason, reasonPkg)));
         return true;
     }
 
     private void startFlashNotificationShortPreview() {
+        requestStartFlashNotification(createDefaultFlashNotification(
+                TAG_PREVIEW, getScreenFlashColorPreference(FLASH_REASON_PREVIEW)));
+    }
+
+    private void startFlashNotificationSequencePreview() {
+        final int seqDurationMs = getCustomSequenceDurationMs();
+        final int cycleMs = Math.max(100, seqDurationMs * 2);
+        final int previewRepeats = clamp(
+                Math.round(PREVIEW_SEQUENCE_TARGET_DURATION_MS / (float) cycleMs), 2, 10);
         requestStartFlashNotification(new FlashNotification(TAG_PREVIEW, TYPE_DEFAULT,
-                getScreenFlashColorPreference(FLASH_REASON_PREVIEW)));
+                getScreenFlashColorPreference(FLASH_REASON_PREVIEW),
+                seqDurationMs, seqDurationMs, previewRepeats, null, null));
     }
 
     private void startFlashNotificationLongPreview(@ColorInt int color) {
@@ -327,12 +381,72 @@ class FlashNotificationsController {
     }
 
     private void startFlashNotificationSequenceForAlarm() {
+        final int seqDurationMs = getCustomSequenceDurationMs();
         requestStartFlashNotification(new FlashNotification(TAG_ALARM, TYPE_SEQUENCE,
-                getScreenFlashColorPreference(FLASH_REASON_ALARM)));
+                getScreenFlashColorPreference(FLASH_REASON_ALARM),
+                seqDurationMs, seqDurationMs, 0, null, null));
     }
 
     private void stopFlashNotificationSequenceForAlarm() {
         stopFlashNotification(TAG_ALARM);
+    }
+
+    private FlashNotification createDefaultFlashNotification(String tag, @ColorInt int color) {
+        return new FlashNotification(tag, TYPE_DEFAULT, color,
+                getCustomOnDurationMs(), getCustomOffDurationMs(), getCustomPulseCount(),
+                null, null);
+    }
+
+    @VisibleForTesting
+    int getCustomPulseCount() {
+        final int raw = Settings.System.getIntForUser(mContext.getContentResolver(),
+                SETTING_KEY_FLASH_PULSE_COUNT, TYPE_DEFAULT_REPEAT, UserHandle.USER_CURRENT);
+        return clamp(raw, MIN_PULSE_COUNT, MAX_PULSE_COUNT);
+    }
+
+    @VisibleForTesting
+    int getCustomOnDurationMs() {
+        final int raw = Settings.System.getIntForUser(mContext.getContentResolver(),
+                SETTING_KEY_FLASH_ON_DURATION_MS, TYPE_DEFAULT_ON_MS, UserHandle.USER_CURRENT);
+        return clamp(raw, MIN_FLASH_DURATION_MS, MAX_FLASH_DURATION_MS);
+    }
+
+    @VisibleForTesting
+    int getCustomOffDurationMs() {
+        final int raw = Settings.System.getIntForUser(mContext.getContentResolver(),
+                SETTING_KEY_FLASH_OFF_DURATION_MS, TYPE_DEFAULT_OFF_MS, UserHandle.USER_CURRENT);
+        return clamp(raw, MIN_FLASH_DURATION_MS, MAX_FLASH_DURATION_MS);
+    }
+
+    @VisibleForTesting
+    int getCustomTorchStrengthPercent() {
+        final int raw = Settings.System.getIntForUser(mContext.getContentResolver(),
+                SETTING_KEY_FLASH_TORCH_STRENGTH, DEFAULT_TORCH_STRENGTH_PERCENT,
+                UserHandle.USER_CURRENT);
+        return clamp(raw, MIN_TORCH_STRENGTH_PERCENT, MAX_TORCH_STRENGTH_PERCENT);
+    }
+
+    @VisibleForTesting
+    int getCustomSequenceDurationMs() {
+        final int speedPercent = clamp(Settings.System.getIntForUser(
+                mContext.getContentResolver(), SETTING_KEY_FLASH_CALL_ALARM_SPEED,
+                DEFAULT_CALL_ALARM_SPEED_PERCENT, UserHandle.USER_CURRENT),
+                MIN_CALL_ALARM_SPEED_PERCENT, MAX_CALL_ALARM_SPEED_PERCENT);
+        final int scaled = Math.round(TYPE_SEQUENCE_ON_MS * 100f / speedPercent);
+        return clamp(scaled, MIN_FLASH_DURATION_MS, MAX_FLASH_DURATION_MS);
+    }
+
+    private int resolveTorchStrengthLevel() {
+        if (mMaxTorchStrengthLevel <= 1) {
+            return -1;
+        }
+        final int strengthPercent = getCustomTorchStrengthPercent();
+        final int level = Math.round((strengthPercent / 100f) * mMaxTorchStrengthLevel);
+        return clamp(level, 1, mMaxTorchStrengthLevel);
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private void requestStartFlashNotification(FlashNotification flashNotification) {
@@ -379,11 +493,28 @@ class FlashNotificationsController {
         if (mCameraManager != null) {
             try {
                 mCameraId = getCameraId();
+                mMaxTorchStrengthLevel = queryMaxTorchStrengthLevel(mCameraId);
             } catch (CameraAccessException e) {
                 Log.e(LOG_TAG, "CameraAccessException", e);
             }
             mCameraManager.registerTorchCallback(mTorchCallback,
                     Flags.flashNotificationsTorchCallbackHandler() ? mMainHandler : null);
+        }
+    }
+
+    private int queryMaxTorchStrengthLevel(@Nullable String cameraId) {
+        if (mCameraManager == null || cameraId == null) {
+            return 1;
+        }
+        try {
+            final CameraCharacteristics characteristics =
+                    mCameraManager.getCameraCharacteristics(cameraId);
+            final Integer maxLevel = characteristics.get(
+                    CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+            return (maxLevel != null && maxLevel > 1) ? maxLevel : 1;
+        } catch (CameraAccessException | RuntimeException e) {
+            Log.w(LOG_TAG, "Failed to query torch strength capability", e);
+            return 1;
         }
     }
 
@@ -403,22 +534,27 @@ class FlashNotificationsController {
         return null;
     }
 
-    private void showScreenNotificationOverlayView(@ColorInt int color) {
-        mMainHandler.sendMessage(obtainMessage(
-                FlashNotificationsController::showScreenNotificationOverlayViewMainThread,
-                this, color));
+    private void showScreenNotificationOverlayView(@ColorInt int color, int onDurationMs) {
+        final int fadeDurationMs = Math.min(SCREEN_FADE_DURATION_MS,
+                Math.max(SCREEN_FADE_MIN_DURATION_MS, onDurationMs / 2));
+        mMainHandler.removeCallbacksAndMessages(mHideScreenFlashToken);
+        mMainHandler.post(() -> showScreenNotificationOverlayViewMainThread(color, fadeDurationMs));
     }
 
-    private void hideScreenNotificationOverlayView() {
-        mMainHandler.sendMessage(obtainMessage(
-                FlashNotificationsController::fadeOutScreenNotificationOverlayViewMainThread,
-                this));
-        mMainHandler.sendMessageDelayed(obtainMessage(
-                FlashNotificationsController::hideScreenNotificationOverlayViewMainThread,
-                this), SCREEN_FADE_DURATION_MS + SCREEN_FADE_OUT_TIMEOUT_MS);
+    private void hideScreenNotificationOverlayView(int offDurationMs) {
+        final int fadeDurationMs = Math.min(SCREEN_FADE_DURATION_MS,
+                Math.max(SCREEN_FADE_MIN_DURATION_MS, offDurationMs - SCREEN_FADE_OUT_TIMEOUT_MS));
+        mMainHandler.removeCallbacksAndMessages(mHideScreenFlashToken);
+        mMainHandler.postAtTime(
+                () -> fadeOutScreenNotificationOverlayViewMainThread(fadeDurationMs),
+                mHideScreenFlashToken, SystemClock.uptimeMillis());
+        mMainHandler.postDelayed(
+                this::hideScreenNotificationOverlayViewMainThread,
+                mHideScreenFlashToken, fadeDurationMs + SCREEN_FADE_OUT_TIMEOUT_MS);
     }
 
-    private void showScreenNotificationOverlayViewMainThread(@ColorInt int color) {
+    private void showScreenNotificationOverlayViewMainThread(@ColorInt int color,
+            int fadeDurationMs) {
         if (DEBUG) Log.d(LOG_TAG, "showScreenNotificationOverlayViewMainThread");
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -439,23 +575,29 @@ class FlashNotificationsController {
             mScreenFlashNotificationOverlayView = getScreenNotificationOverlayView(color);
             mContext.getSystemService(WindowManager.class).addView(
                     mScreenFlashNotificationOverlayView, params);
-            fadeScreenNotificationOverlayViewMainThread(mScreenFlashNotificationOverlayView, true);
+        } else {
+            mScreenFlashNotificationOverlayView.setBackgroundColor(color);
+            mScreenFlashNotificationOverlayView.setVisibility(View.VISIBLE);
         }
+        fadeScreenNotificationOverlayViewMainThread(
+                mScreenFlashNotificationOverlayView, true, fadeDurationMs);
     }
 
-    private void fadeOutScreenNotificationOverlayViewMainThread() {
+    private void fadeOutScreenNotificationOverlayViewMainThread(int fadeDurationMs) {
         if (DEBUG) Log.d(LOG_TAG, "fadeOutScreenNotificationOverlayViewMainThread");
         if (mScreenFlashNotificationOverlayView != null) {
-            fadeScreenNotificationOverlayViewMainThread(mScreenFlashNotificationOverlayView, false);
+            fadeScreenNotificationOverlayViewMainThread(
+                    mScreenFlashNotificationOverlayView, false, fadeDurationMs);
         }
     }
 
-    private void fadeScreenNotificationOverlayViewMainThread(View view, boolean in) {
+    private void fadeScreenNotificationOverlayViewMainThread(View view, boolean in,
+            int fadeDurationMs) {
         ObjectAnimator fade = ObjectAnimator.ofFloat(view, "alpha", in ? 0.0f : 1.0f,
                 in ? 1.0f : 0.0f);
         fade.setInterpolator(new AccelerateInterpolator());
         fade.setAutoCancel(true);
-        fade.setDuration(SCREEN_FADE_DURATION_MS);
+        fade.setDuration(fadeDurationMs);
         fade.start();
     }
 
@@ -521,6 +663,12 @@ class FlashNotificationsController {
         try {
             synchronized (mFlashNotifications) {
                 if (type == TYPE_DEFAULT || type == TYPE_LONG_PREVIEW) {
+                    if (mCurrentFlashNotification != null
+                            && TAG_PREVIEW.equals(tag)
+                            && TAG_PREVIEW.equals(mCurrentFlashNotification.mTag)) {
+                        stopFlashNotificationLocked();
+                        mCurrentFlashNotification = null;
+                    }
                     if (mCurrentFlashNotification != null) {
                         if (DEBUG) {
                             Log.i(LOG_TAG,
@@ -631,10 +779,11 @@ class FlashNotificationsController {
         }
     }
 
-    private void doScreenFlashNotificationOn(@ColorInt int color, boolean forceStartScreenFlash) {
+    private void doScreenFlashNotificationOn(@ColorInt int color, boolean forceStartScreenFlash,
+            int onDurationMs) {
         final boolean isDoze = isDozeMode();
         if ((mIsScreenFlashNotificationEnabled || forceStartScreenFlash) && !isDoze) {
-            showScreenNotificationOverlayView(color);
+            showScreenNotificationOverlayView(color, onDurationMs);
         }
         if (DEBUG) {
             Log.i(LOG_TAG, "doScreenFlashNotificationOn: "
@@ -645,7 +794,11 @@ class FlashNotificationsController {
     }
 
     private void doScreenFlashNotificationOff() {
-        hideScreenNotificationOverlayView();
+        doScreenFlashNotificationOff(TYPE_DEFAULT_OFF_MS);
+    }
+
+    private void doScreenFlashNotificationOff(int offDurationMs) {
+        hideScreenNotificationOverlayView(offDurationMs);
         if (DEBUG) {
             Log.i(LOG_TAG, "doScreenFlashNotificationOff: "
                     + "isScreenFlashNotificationEnabled=" + mIsScreenFlashNotificationEnabled);
@@ -656,11 +809,32 @@ class FlashNotificationsController {
         if (DEBUG) Log.d(LOG_TAG, "doCameraFlashNotification: " + on + " mCameraId : " + mCameraId);
         if (mCameraManager != null && mCameraId != null) {
             try {
-                mCameraManager.setTorchMode(mCameraId, on);
-                mIsTorchTouched = on;
+                if (on) {
+                    final int level = resolveTorchStrengthLevel();
+                    if (level > 0) {
+                        try {
+                            mCameraManager.turnOnTorchWithStrengthLevel(mCameraId, level);
+                        } catch (CameraAccessException | IllegalArgumentException
+                                | UnsupportedOperationException e) {
+                            Log.w(LOG_TAG, "turnOnTorchWithStrengthLevel(" + level
+                                    + ") failed, falling back to setTorchMode", e);
+                            mCameraManager.setTorchMode(mCameraId, true);
+                        }
+                    } else {
+                        mCameraManager.setTorchMode(mCameraId, true);
+                    }
+                    mIsTorchTouched = true;
+                } else {
+                    mCameraManager.setTorchMode(mCameraId, false);
+                    mIsTorchTouched = false;
+                    // Clear tracked torch state immediately after turning off our own flash so
+                    // rapid pulses (e.g. 5-10 pulses/sec) are not dropped waiting for async
+                    // TorchCallback delivery.
+                    mIsTorchOn = false;
+                }
             } catch (CameraAccessException e) {
                 Log.e(LOG_TAG, "Failed to setTorchMode: " + e);
-            } catch (IllegalArgumentException  e) {
+            } catch (IllegalArgumentException e) {
                 Log.e(LOG_TAG, "Failed to setTorchMode: " + e);
             }
         } else {
@@ -686,10 +860,11 @@ class FlashNotificationsController {
 
         private FlashNotification(String tag, @FlashNotificationType int type,
                 @ColorInt int color) {
-            this(tag, type, color, null, null);
+            this(tag, type, color, -1, -1, -1, null, null);
         }
 
         private FlashNotification(String tag, @FlashNotificationType int type, @ColorInt int color,
+                int onDurationMs, int offDurationMs, int repeat,
                 IBinder token, IBinder.DeathRecipient deathRecipient) {
             mType = type;
             mTag = tag;
@@ -699,8 +874,8 @@ class FlashNotificationsController {
 
             switch (type) {
                 case TYPE_SEQUENCE:
-                    mOnDuration = TYPE_SEQUENCE_ON_MS;
-                    mOffDuration = TYPE_SEQUENCE_OFF_MS;
+                    mOnDuration = onDurationMs > 0 ? onDurationMs : TYPE_SEQUENCE_ON_MS;
+                    mOffDuration = offDurationMs > 0 ? offDurationMs : TYPE_SEQUENCE_OFF_MS;
                     mRepeat = 0; // indefinite
                     mForceStartScreenFlash = false;
                     break;
@@ -712,9 +887,9 @@ class FlashNotificationsController {
                     break;
                 case TYPE_DEFAULT:
                 default:
-                    mOnDuration = TYPE_DEFAULT_ON_MS;
-                    mOffDuration = TYPE_DEFAULT_OFF_MS;
-                    mRepeat = 2;
+                    mOnDuration = onDurationMs > 0 ? onDurationMs : TYPE_DEFAULT_ON_MS;
+                    mOffDuration = offDurationMs > 0 ? offDurationMs : TYPE_DEFAULT_OFF_MS;
+                    mRepeat = repeat > 0 ? repeat : TYPE_DEFAULT_REPEAT;
                     mForceStartScreenFlash = false;
                     break;
             }
@@ -805,13 +980,14 @@ class FlashNotificationsController {
                     }
                     if (mShouldDoScreenFlash) {
                         doScreenFlashNotificationOn(mColor,
-                                mFlashNotification.mForceStartScreenFlash);
+                                mFlashNotification.mForceStartScreenFlash,
+                                mFlashNotification.mOnDuration);
                     }
                     if (mShouldDoCameraFlash) {
                         doCameraFlashNotificationOn();
                     }
                     delay(mFlashNotification.mOnDuration);
-                    doScreenFlashNotificationOff();
+                    doScreenFlashNotificationOff(mFlashNotification.mOffDuration);
                     doCameraFlashNotificationOff();
                     if (mForceStop) {
                         break;
@@ -887,6 +1063,8 @@ class FlashNotificationsController {
                         PREVIEW_TYPE_SHORT);
                 if (type == PREVIEW_TYPE_LONG) {
                     startFlashNotificationLongPreview(color);
+                } else if (type == PREVIEW_TYPE_SEQUENCE) {
+                    startFlashNotificationSequencePreview();
                 } else if (type == PREVIEW_TYPE_SHORT) {
                     startFlashNotificationShortPreview();
                 }

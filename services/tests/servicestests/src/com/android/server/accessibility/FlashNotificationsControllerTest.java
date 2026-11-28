@@ -27,8 +27,14 @@ import static com.android.server.accessibility.FlashNotificationsController.ACTI
 import static com.android.server.accessibility.FlashNotificationsController.EXTRA_FLASH_NOTIFICATION_PREVIEW_COLOR;
 import static com.android.server.accessibility.FlashNotificationsController.EXTRA_FLASH_NOTIFICATION_PREVIEW_TYPE;
 import static com.android.server.accessibility.FlashNotificationsController.PREVIEW_TYPE_LONG;
+import static com.android.server.accessibility.FlashNotificationsController.PREVIEW_TYPE_SEQUENCE;
 import static com.android.server.accessibility.FlashNotificationsController.PREVIEW_TYPE_SHORT;
 import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_CAMERA_FLASH_NOTIFICATION;
+import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_FLASH_CALL_ALARM_SPEED;
+import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_FLASH_OFF_DURATION_MS;
+import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_FLASH_ON_DURATION_MS;
+import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_FLASH_PULSE_COUNT;
+import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_FLASH_TORCH_STRENGTH;
 import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_SCREEN_FLASH_NOTIFICATION;
 import static com.android.server.accessibility.FlashNotificationsController.SETTING_KEY_SCREEN_FLASH_NOTIFICATION_COLOR;
 
@@ -354,6 +360,62 @@ public class FlashNotificationsControllerTest {
         simulateCameraClosed();
 
         assertThat(getCameraFlashedCount()).isEqualTo(0);
+    }
+
+    @Test
+    public void testCustomSettings_valuesReadAndClamped() {
+        initController(mTestHandler);
+
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_PULSE_COUNT, 6, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_ON_DURATION_MS, 180, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_OFF_DURATION_MS, 120, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_TORCH_STRENGTH, 65, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_CALL_ALARM_SPEED, 200, UserHandle.USER_CURRENT);
+
+        assertThat(mController.getCustomPulseCount()).isEqualTo(6);
+        assertThat(mController.getCustomOnDurationMs()).isEqualTo(180);
+        assertThat(mController.getCustomOffDurationMs()).isEqualTo(120);
+        assertThat(mController.getCustomTorchStrengthPercent()).isEqualTo(65);
+        assertThat(mController.getCustomSequenceDurationMs()).isEqualTo(350);
+
+        // Verify out-of-range values clamp safely.
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_PULSE_COUNT, 999, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_ON_DURATION_MS, 5, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_OFF_DURATION_MS, 99999, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_TORCH_STRENGTH, 0, UserHandle.USER_CURRENT);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_CALL_ALARM_SPEED, 1000, UserHandle.USER_CURRENT);
+
+        assertThat(mController.getCustomPulseCount()).isEqualTo(20);
+        assertThat(mController.getCustomOnDurationMs()).isEqualTo(50);
+        assertThat(mController.getCustomOffDurationMs()).isEqualTo(2000);
+        assertThat(mController.getCustomTorchStrengthPercent()).isEqualTo(1);
+        assertThat(mController.getCustomSequenceDurationMs()).isEqualTo(140);
+    }
+
+    @Test
+    public void testSequencePreview_putScreenFlashTrue_assertScreenFlashed() {
+        putScreenFlash(true);
+        putScreenColor(COLOR_YELLOW);
+        Settings.System.putIntForUser(mTestableContentResolver,
+                SETTING_KEY_FLASH_CALL_ALARM_SPEED, 350, UserHandle.USER_CURRENT);
+        initController(mTestHandler);
+
+        Intent intent = new Intent(ACTION_FLASH_NOTIFICATION_START_PREVIEW);
+        intent.putExtra(EXTRA_FLASH_NOTIFICATION_PREVIEW_TYPE, PREVIEW_TYPE_SEQUENCE);
+        mController.mFlashBroadcastReceiver.onReceive(mTestableContext, intent);
+        processLooper(5000);
+
+        assertThat(mScreenFlashCount).isGreaterThan(0);
     }
 
     private void initController(Handler flashHandler) {
