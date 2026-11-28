@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     Copyright (C) 2026 RisingOS Revived
+
+     Licensed under the Apache License, Version 2.0 (the "License");
+     you may not use this file except in compliance with the License.
+     You may obtain a copy of the License at
+
+          http://www.apache.org/licenses/LICENSE-2.0
+
+     Unless required by applicable law or agreed to in writing, software
+     distributed under the License is distributed on an "AS IS" BASIS,
+     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     See the License for the specific language governing permissions and
+     limitations under the License.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Translations added by Arlia-Etoile -->
+    <string name="accessibility_assistant_button">AI 助理</string>
+    <string name="app_volume_panel_empty">目前没有应用在播放音频</string>
+    <string name="app_volume_panel_percent">%d%%</string>
+    <string name="app_volume_panel_subtitle_idle">分别调整每个正在播放音频的应用的音量</string>
+    <string name="ax_dynamic_bar_alarm">闹钟</string>
+    <string name="ax_dynamic_bar_charging">正在充电</string>
+    <string name="ax_dynamic_bar_connected">已连接</string>
+    <string name="ax_dynamic_bar_copied">已复制</string>
+    <string name="ax_dynamic_bar_device_unlocked">设备已解锁</string>
+    <string name="ax_dynamic_bar_dismiss">关闭</string>
+    <string name="ax_dynamic_bar_earbuds_case">充电盒</string>
+    <string name="ax_dynamic_bar_flashlight">手电筒</string>
+    <string name="ax_dynamic_bar_hotspot">热点</string>
+    <string name="ax_dynamic_bar_kill_app">结束应用</string>
+    <string name="ax_dynamic_bar_left_earbud">左耳</string>
+    <string name="ax_dynamic_bar_music">音乐</string>
+    <string name="ax_dynamic_bar_next">下一首</string>
+    <string name="ax_dynamic_bar_now_playing">正在播放</string>
+    <string name="ax_dynamic_bar_output">输出</string>
+    <string name="ax_dynamic_bar_pause">暂停</string>
+    <string name="ax_dynamic_bar_paused">已暂停</string>
+    <string name="ax_dynamic_bar_play">播放</string>
+    <string name="ax_dynamic_bar_previous">上一首</string>
+    <string name="ax_dynamic_bar_recording">正在录制</string>
+    <string name="ax_dynamic_bar_right_earbud">右耳</string>
+    <string name="ax_dynamic_bar_ring">响铃</string>
+    <string name="ax_dynamic_bar_ringing">正在响铃</string>
+    <string name="ax_dynamic_bar_saved">已保存</string>
+    <string name="ax_dynamic_bar_saver">省电模式</string>
+    <string name="ax_dynamic_bar_show_less">收起</string>
+    <string name="ax_dynamic_bar_show_more">展开</string>
+    <string name="ax_dynamic_bar_shuffle">随机播放</string>
+    <string name="ax_dynamic_bar_silent">静音</string>
+    <string name="ax_dynamic_bar_sports_final">完场</string>
+    <string name="ax_dynamic_bar_sports_halftime">中场</string>
+    <string name="ax_dynamic_bar_sports_live">直播中</string>
+    <string name="ax_dynamic_bar_sports_upcoming">即将开始</string>
+    <string name="ax_dynamic_bar_stopwatch">秒表</string>
+    <string name="ax_dynamic_bar_timer">计时器</string>
+    <string name="ax_dynamic_bar_unlocked">已解锁</string>
+    <string name="ax_dynamic_bar_vibrate">振动</string>
+    <string name="ax_dynamic_bar_vpn_active">VPN 已启用</string>
+    <string name="ax_dynamic_bar_vpn_connected">VPN 已连接</string>
+    <string name="ax_dynamic_bar_wireless">无线</string>
+    <string name="ax_dynamic_bar_wireless_charging">正在无线充电</string>
+    <string name="data_disabled_icon_title">数据停用图标</string>
+    <string name="empty_shade_all_clear">全部处理完毕</string>
+    <string name="empty_shade_break">休息一下吧</string>
+    <string name="empty_shade_breathe">深呼吸</string>
+    <string name="empty_shade_enjoy_day">去享受美好的一天吧</string>
+    <string name="empty_shade_nice_and_clear">干干净净</string>
+    <string name="empty_shade_nothing_waiting">没有待处理的事项</string>
+    <string name="empty_shade_quiet_moment">享受片刻宁静</string>
+    <string name="enable_fiveg">启用 5G</string>
+    <string name="face_unlock_recognizing">正在识别人脸…</string>
+    <string name="flashlight_strength_title">手电筒亮度</string>
+    <string name="flashlight_strength_turn_off">关闭</string>
+    <string name="flashlight_strength_turn_on">开启</string>
+    <string name="force_stop_dlg_text">强行停止应用可能会导致其运行异常。</string>
+    <string name="force_stop_dlg_title">要强行停止吗？</string>
+    <string name="fps_text_placeholder">帧率：%1$d</string>
+    <string name="global_action_onthego">边走边看</string>
+    <string name="location_privacy_indicator_title">位置隐私指示器</string>
+    <string name="mic_camera_privacy_indicator_title">麦克风和摄像头隐私指示器</string>
+    <string name="omnijaws_label_default">天气</string>
+    <string name="omnijaws_service_error">加载天气数据时出错</string>
+    <string name="omnijaws_service_unknown">无天气数据</string>
+    <string name="onthego_channel_name">主要</string>
+    <string name="onthego_dialog_title">边走边看</string>
+    <string name="onthego_front_camera_summary">使用前置摄像头而不是后置摄像头</string>
+    <string name="onthego_front_camera_title">前置摄像头</string>
+    <string name="onthego_notif_camera_changed">摄像头模式已更改</string>
+    <string name="onthego_notif_error">无法启动边走边看</string>
+    <string name="onthego_notif_options">选项</string>
+    <string name="onthego_notif_restart">重启边走边看</string>
+    <string name="onthego_notif_stop">停止</string>
+    <string name="onthego_notif_ticker">已开启边走边看</string>
+    <string name="onthego_notif_title">边走边看已开启</string>
+    <string name="onthego_opacity_title">摄像头画面不透明度</string>
+    <string name="onthego_restart_summary">切换摄像头时短暂重启预览</string>
+    <string name="onthego_restart_title">切换摄像头时重启</string>
+    <string name="projection_privacy_indicator_title">媒体投射隐私指示器</string>
+    <string name="qs_data_switch_label">切换数据卡</string>
+    <string name="quick_settings_autobrightness_label">自动亮度</string>
+    <string name="quick_settings_compass_init">正在初始化…</string>
+    <string name="quick_settings_compass_label">指南针</string>
+    <string name="quick_settings_cpuinfo_label">CPU 信息</string>
+    <string name="quick_settings_fpsinfo_label">帧率信息</string>
+    <string name="quick_settings_locale_label">语言</string>
+    <string name="quick_settings_locale_more_locales_toast">请先设置多种语言</string>
+    <string name="quick_settings_memory_cleaned_toast">已清理内存</string>
+    <string name="quick_settings_preferred_network_label">首选网络</string>
+    <string name="quick_settings_preferred_network_unsupported">不支持</string>
+    <string name="quick_settings_screenshot_label">屏幕截图</string>
+    <string name="quick_settings_smart_pixels_label">智能像素</string>
+    <string name="quick_settings_smart_pixels_off">关闭</string>
+    <string name="quick_settings_sound_label">声音</string>
+    <string name="quick_settings_sound_mute">静音</string>
+    <string name="quick_settings_sound_ring">响铃</string>
+    <string name="quick_settings_sound_vibrate">振动</string>
+    <string name="quick_settings_volume_panel_label">音量面板</string>
+    <string name="reevaluating_system_theme">正在重新评估系统主题…请稍候几秒钟</string>
+    <string name="refresh_rate_tile_label">刷新率</string>
+    <string name="refresh_rate_unknown">未知</string>
+    <string name="screenrecord_camera_hint">拖动自拍摄像头画面即可移动</string>
+    <string name="screenrecord_camera_preview">自拍摄像头预览。拖动即可移动。</string>
+    <string name="screenrecord_camera_unavailable">自拍摄像头不可用，屏幕录制将继续进行。</string>
+    <string name="screenrecord_keep_screen_awake_label">保持屏幕常亮</string>
+    <string name="screenshot_long_press">长按 - 选定区域</string>
+    <string name="show_fourg_icon_title">4G 图标</string>
+    <string name="status_bar_call_strength">通话信号强度</string>
+    <string name="status_bar_data_saver">流量节省程序</string>
+    <string name="status_bar_hd_calling">高清通话（VoLTE/VoNR）</string>
+    <string name="status_bar_roaming">漫游指示器</string>
+    <string name="status_bar_vowifi">Wi-Fi 通话（VoWiFi）</string>
+    <string name="usb_charging_status">USB 充电已开启</string>
+    <string name="usb_mode_charging_only">仅充电</string>
+    <string name="usb_mode_file_transfer">文件传输</string>
+    <string name="usb_mode_photo_transfer">照片和视频传输</string>
+    <string name="usb_mode_tethering">USB 网络共享</string>
+    <string name="usb_mode_webcam">USB 网络摄像头</string>
+    <string name="vpn_tethering_changed_off">VPN 网络共享已关闭。</string>
+    <string name="vpn_tethering_changed_on">VPN 网络共享已开启。</string>
+    <string name="vpn_tethering_label">VPN 网络共享</string>
+    <string name="weather_condition_clear">晴</string>
+    <string name="weather_condition_clouds">多云</string>
+    <string name="weather_condition_mist">雾</string>
+    <string name="weather_condition_rain">雨</string>
+    <string name="weather_condition_snow">雪</string>
+    <string name="weather_condition_storm">暴风雨</string>
+    <string name="weather_condition_wind">大风</string>
+    <string name="wifi_standard_icon_title">Wi-Fi 标准</string>
+</resources>
