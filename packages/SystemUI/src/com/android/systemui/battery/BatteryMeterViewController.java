@@ -105,6 +105,11 @@ public class BatteryMeterViewController extends ViewController<BatteryMeterView>
                 }
 
                 @Override
+                public void onIsBypassChargingChanged(boolean isBypassCharging) {
+                    mView.onIsBypassChargingChanged(isBypassCharging);
+                }
+
+                @Override
                 public void onIsIncompatibleChargingChanged(boolean isIncompatibleCharging) {
                     if (mFeatureFlags.isEnabled(Flags.INCOMPATIBLE_CHARGING_BATTERY_ICON)) {
                         mView.onIsIncompatibleChargingChanged(isIncompatibleCharging);

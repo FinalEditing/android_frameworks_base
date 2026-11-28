@@ -64,4 +64,10 @@
     <string name="vpn_credentials_username">اسم المستخدم</string>
     <string name="vpn_credentials_password">كلمة المرور</string>
     <string name="vpn_credentials_dialog_connect">اتصال</string>
+    <string name="accessibility_battery_level_bypass_charging">تجاوز الشحن نشط، <xliff:g id="percentage" example="80">%d</xliff:g> بالمئة.</string>
+    <string name="keyguard_plugged_in_bypass_charging">تجاوز الشحن نشط • <xliff:g id="percentage" example="80%">%s</xliff:g></string>
+    <string name="quick_settings_bypass_charging_label">تجاوز الشحن</string>
+    <string name="quick_settings_bypass_charging_active">نشط</string>
+    <string name="quick_settings_bypass_charging_waiting">وصّل الشاحن</string>
+    <string name="quick_settings_bypass_charging_off">متوقف</string>
 </resources>

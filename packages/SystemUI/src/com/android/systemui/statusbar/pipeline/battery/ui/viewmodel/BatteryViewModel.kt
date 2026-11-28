@@ -120,10 +120,26 @@ sealed class BatteryViewModel(
     val attribution: BatteryGlyph? by attributionGlyph.hydratedStateOf(initialValue = null)
 
     private val _colorProfile: Flow<ColorProfile> =
-        combine(interactor.batteryAttributionType, interactor.isCritical) { attr, isCritical ->
+        combine(
+            interactor.batteryAttributionType,
+            interactor.isBypassCharging,
+            interactor.isCritical,
+        ) { attr, isBypass, isCritical ->
             when (attr) {
-                Charging,
                 Defend ->
+                    if (isBypass) {
+                        ColorProfile(
+                            dark = BatteryColors.DarkTheme.Bypass,
+                            light = BatteryColors.LightTheme.Bypass,
+                        )
+                    } else {
+                        ColorProfile(
+                            dark = BatteryColors.DarkTheme.Charging,
+                            light = BatteryColors.LightTheme.Charging,
+                        )
+                    }
+
+                Charging ->
                     ColorProfile(
                         dark = BatteryColors.DarkTheme.Charging,
                         light = BatteryColors.LightTheme.Charging,
@@ -161,12 +177,20 @@ sealed class BatteryViewModel(
         )
 
     val contentDescription: ContentDescription by
-        combine(interactor.batteryAttributionType, interactor.level) { attr, level ->
+        combine(
+            interactor.batteryAttributionType,
+            interactor.isBypassCharging,
+            interactor.level,
+        ) { attr, isBypass, level ->
                 when (attr) {
                     Defend -> {
                         val descr =
                             context.getString(
-                                R.string.accessibility_battery_level_charging_paused,
+                                if (isBypass) {
+                                    R.string.accessibility_battery_level_bypass_charging
+                                } else {
+                                    R.string.accessibility_battery_level_charging_paused
+                                },
                                 level,
                             )
 
@@ -323,8 +347,8 @@ sealed class BatteryViewModel(
         // [BatteryGlyph.Plus] for power save
         const val TEXT_MODE_POWER_SAVE = "\u002B"
 
-        // [BatteryGlyph.Defend] when plugged in, charging paused to protect the battery
-        const val TEXT_MODE_DEFEND = "\u1F6E1"
+        // [BatteryGlyph.Defend] when plugged in, charging paused / bypass charging active
+        const val TEXT_MODE_DEFEND = "\uD83D\uDEE1"
 
         // [BatteryGlyph.Question] when battery state cannot be determined
         const val TEXT_MODE_UNKNOWN = "\u003F"

@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
@@ -64,6 +65,10 @@ interface BatteryRepository {
 
     /** Battery defender means the device is plugged in but not charging to protect the battery */
     val isBatteryDefenderEnabled: Flow<Boolean>
+
+    /** True if hardware bypass charging is currently active while plugged in */
+    val isBypassCharging: Flow<Boolean>
+        get() = flowOf(false)
 
     /** True if the system has detected an incompatible charger (and thus is not charging) */
     val isIncompatibleCharging: Flow<Boolean>
@@ -147,6 +152,12 @@ constructor(
                             }
                         }
 
+                        override fun onIsBypassChargingChanged(isBypassCharging: Boolean) {
+                            trySend { prev ->
+                                prev.copy(isBypassCharging = isBypassCharging)
+                            }
+                        }
+
                         override fun onIsIncompatibleChargingChanged(
                             isIncompatibleCharging: Boolean
                         ) {
@@ -225,6 +236,21 @@ constructor(
                 scope,
                 SharingStarted.WhileSubscribed(),
                 batteryState.value.isBatteryDefenderEnabled,
+            )
+
+    override val isBypassCharging =
+        batteryState
+            .map { it.isBypassCharging }
+            .distinctUntilChanged()
+            .logDiffsForTable(
+                tableLogBuffer = tableLog,
+                columnName = COL_BYPASS_CHARGING,
+                initialValue = batteryState.value.isBypassCharging,
+            )
+            .stateIn(
+                scope,
+                SharingStarted.WhileSubscribed(),
+                batteryState.value.isBypassCharging,
             )
 
     override val isIncompatibleCharging =
@@ -407,6 +433,7 @@ constructor(
         private const val COL_POWER_SAVE = "powerSave"
         private const val COL_EXTREME_POWER_SAVE = "extremePowerSave"
         private const val COL_DEFEND = "defend"
+        private const val COL_BYPASS_CHARGING = "bypassCharging"
         private const val COL_INCOMPATIBLE_CHARGING = "incompatibleCharging"
         private const val COL_LEVEL = "level"
         private const val COL_UNKNOWN = "unknown"
@@ -422,6 +449,7 @@ private data class BatteryCallbackState(
     val isPowerSaveEnabled: Boolean = false,
     val isExtremePowerSaveEnabled: Boolean = false,
     val isBatteryDefenderEnabled: Boolean = false,
+    val isBypassCharging: Boolean = false,
     val isStateUnknown: Boolean = false,
     val isIncompatibleCharging: Boolean = false,
 )

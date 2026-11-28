@@ -87,6 +87,7 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
     private boolean mPluggedIn;
     private boolean mPowerSaveEnabled;
     private boolean mIsBatteryDefender;
+    private boolean mIsBypassCharging;
     private boolean mIsIncompatibleCharging;
     // Error state where we know nothing about the current battery state
     private boolean mBatteryStateUnknown;
@@ -267,7 +268,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
         if (!NewStatusBarIcons.isEnabled()) return null;
 
         int resId = 0;
-        if (mPowerSaveEnabled) {
+        if (mIsBatteryDefender && mPluggedIn) {
+            resId = R.drawable.battery_unified_attr_defend;
+        } else if (mPowerSaveEnabled) {
             resId = R.drawable.battery_unified_attr_powersave;
         } else if (mIsBatteryDefender) {
             resId = R.drawable.battery_unified_attr_defend;
@@ -324,6 +327,14 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                     )
             );
         }
+    }
+
+    void onIsBypassChargingChanged(boolean isBypassCharging) {
+        if (mIsBypassCharging == isBypassCharging) {
+            return;
+        }
+        mIsBypassCharging = isBypassCharging;
+        updateContentDescription();
     }
 
     void onIsBatteryDefenderChanged(boolean isBatteryDefender) {
@@ -508,6 +519,9 @@ public class BatteryMeterView extends LinearLayout implements DarkReceiver {
                             : R.string.accessibility_battery_level_with_estimate,
                     mLevel,
                     mEstimateText);
+        } else if (mIsBypassCharging) {
+            contentDescription =
+                    context.getString(R.string.accessibility_battery_level_bypass_charging, mLevel);
         } else if (mIsBatteryDefender) {
             contentDescription =
                     context.getString(R.string.accessibility_battery_level_charging_paused, mLevel);

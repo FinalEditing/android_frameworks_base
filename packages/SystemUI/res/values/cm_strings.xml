@@ -142,4 +142,12 @@
 
     <!-- Brightness tile -->
     <string name="quick_settings_brightness_label">Brightness</string>
+
+    <!-- Bypass charging -->
+    <string name="accessibility_battery_level_bypass_charging">Bypass charging active, <xliff:g id="percentage" example="80">%d</xliff:g> percent.</string>
+    <string name="keyguard_plugged_in_bypass_charging">Bypass charging • <xliff:g id="percentage" example="80%">%s</xliff:g></string>
+    <string name="quick_settings_bypass_charging_label">Bypass charging</string>
+    <string name="quick_settings_bypass_charging_active">Active</string>
+    <string name="quick_settings_bypass_charging_waiting">Plug in charger</string>
+    <string name="quick_settings_bypass_charging_off">Off</string>
 </resources>

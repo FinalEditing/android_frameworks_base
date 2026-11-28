@@ -67,6 +67,10 @@ sealed interface BatteryColors {
             override val fill = Color(0xFF18CC47)
         }
 
+        data object Bypass : LightTheme() {
+            override val fill = Color(0xFF29B6F6)
+        }
+
         data object Error : LightTheme() {
             override val fill = Color(0xFFFF0E01)
         }
@@ -101,6 +105,10 @@ sealed interface BatteryColors {
 
         data object Charging : DarkTheme() {
             override val fill = Color(0xFF18CC47)
+        }
+
+        data object Bypass : DarkTheme() {
+            override val fill = Color(0xFF29B6F6)
         }
 
         data object Error : DarkTheme() {

@@ -136,6 +136,14 @@ public interface BatteryController extends DemoMode,
     }
 
     /**
+     * Returns {@code true} if hardware bypass charging is currently actively engaged while plugged
+     * in (powering the device directly from the charger without charging the battery).
+     */
+    default boolean isBypassCharging() {
+        return false;
+    }
+
+    /**
      * A listener that will be notified whenever a change in battery level or power save mode has
      * occurred.
      */
@@ -160,6 +168,9 @@ public interface BatteryController extends DemoMode,
         }
 
         default void onIsBatteryDefenderChanged(boolean isBatteryDefender) {
+        }
+
+        default void onIsBypassChargingChanged(boolean isBypassCharging) {
         }
 
         default void onIsIncompatibleChargingChanged(boolean isIncompatibleCharging) {
