@@ -363,7 +363,7 @@ constructor(
             keyguardTransitionInteractor.transitionValue(ALTERNATE_BOUNCER).map { it > 0f }
         }
 
-    private val isOnAnyBouncer: Flow<Boolean> =
+    val isOnAnyBouncer: Flow<Boolean> =
         anyOf(
             alternateBouncerVisible,
             keyguardTransitionInteractor

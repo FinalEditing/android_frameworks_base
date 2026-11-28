@@ -48,6 +48,7 @@ import com.android.systemui.statusbar.notification.domain.interactor.HeadsUpNoti
 import com.android.systemui.statusbar.notification.emptyshade.ui.viewmodel.EmptyShadeViewModelImpl
 import com.android.systemui.statusbar.notification.shared.EmptyShadeInCompose
 import com.android.systemui.statusbar.notification.stack.domain.interactor.NotificationStackAppearanceInteractor
+import com.android.systemui.statusbar.notification.stack.rising.RisingStacksController
 import com.android.systemui.statusbar.notification.stack.shared.model.AccessibilityScrollEvent
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimBounds
 import com.android.systemui.statusbar.notification.stack.shared.model.ShadeScrimRounding
@@ -90,6 +91,7 @@ constructor(
     val emptyShadeComposer: EmptyShadeContent,
     val emptyShadeViewModelFactory: EmptyShadeViewModelImpl.Factory,
     private val mediaViewModelFactory: MediaViewModel.Factory,
+    private val risingStacksController: RisingStacksController? = null,
 ) :
     HydratedActivatable(),
     ActivatableFlowDumper by ActivatableFlowDumperImpl(
@@ -166,6 +168,10 @@ constructor(
                         state.toContent == Scenes.Shade &&
                         state.fromContent == Scenes.Gone
                 }
+
+    /** Enables the lock-screen scrolling surface only for Rising Stacks. */
+    val risingStacksActive: Flow<Boolean> =
+        risingStacksController?.state?.map { it.visible } ?: flowOf(false)
 
     /**
      * Sets y position of notif stack contents. If the media is going to shade, the scroll top is

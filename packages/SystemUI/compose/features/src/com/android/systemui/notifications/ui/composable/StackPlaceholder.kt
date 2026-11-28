@@ -31,6 +31,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.modifiers.onUnplaced
 import com.android.systemui.Flags
@@ -54,6 +56,8 @@ internal fun ContentScope.StackPlaceholder(
     viewModel: NotificationsPlaceholderViewModel,
     stackScrollView: NotificationScrollView,
     modifier: Modifier = Modifier,
+    totalVerticalPadding: Dp = 0.dp,
+    constrainToMaxHeight: Boolean = true,
 ) {
     val resources = LocalResources.current
     val stackTopPaddingPx =
@@ -69,7 +73,11 @@ internal fun ContentScope.StackPlaceholder(
             modifier
                 .element(Elements.StackPlaceholder)
                 .fillMaxWidth()
-                .notificationStackHeight(view = stackScrollView, constrainToMaxHeight = true)
+                .notificationStackHeight(
+                    view = stackScrollView,
+                    totalVerticalPadding = totalVerticalPadding,
+                    constrainToMaxHeight = constrainToMaxHeight,
+                )
                 .debugBackground(viewModel, DEBUG_STACK_COLOR)
                 .onSizeChanged { size ->
                     debugLog(viewModel) { "$tag.STACK onSizeChanged: size=$size" }
