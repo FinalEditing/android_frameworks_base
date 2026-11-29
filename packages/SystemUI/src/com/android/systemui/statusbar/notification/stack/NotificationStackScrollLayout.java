@@ -528,6 +528,9 @@ public class NotificationStackScrollLayout
     private final ArrayList<ExpandableNotificationRow> mMotoCompactPreviewRows = new ArrayList<>();
     private final MotoCompactNotificationAnimator mMotoCompactAnimator =
             new MotoCompactNotificationAnimator(this);
+    private final float[] mMiuiTouchPosition = new float[2];
+    private float mMiuiTouchOffsetX;
+    private float mMiuiTouchOffsetY;
     private StatusBarIconView mMotoCompactIcon;
     private Consumer<Boolean> mMotoCompactPreviewListener;
     /**
@@ -6962,6 +6965,19 @@ public class NotificationStackScrollLayout
     public void onMotoCompactDesignChanged() {
         finishMotoCompactSelection();
         updateMotoCompactPreview();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (changedView == this && mMiuiShadeAnimator != null) {
+            mMiuiShadeAnimator.refreshVisibility();
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
     }
 
     @Override
