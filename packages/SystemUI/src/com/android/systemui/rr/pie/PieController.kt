@@ -6,6 +6,7 @@ package com.android.systemui.rr.pie
 
 import android.app.StatusBarManager
 import android.app.ActivityManager
+import android.app.ActivityTaskManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -54,8 +55,13 @@ import com.android.systemui.shared.system.InputChannelCompat
 import com.android.systemui.shared.system.InputMonitorCompat
 import com.android.systemui.statusbar.notification.stack.rising.RisingStacksIconPack
 import com.android.systemui.statusbar.policy.FlashlightController
+import com.android.systemui.statusbar.policy.BluetoothController
+import com.android.systemui.statusbar.policy.RotationLockController
+import com.android.systemui.statusbar.policy.ZenModeController
+import com.android.systemui.qs.tiles.dialog.WifiStateWorker
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import javax.inject.Inject
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -74,6 +80,10 @@ constructor(
     private val context: Context,
     private val keyguardStateController: KeyguardStateController,
     private val flashlightController: FlashlightController,
+    private val bluetoothController: BluetoothController,
+    private val rotationLockController: RotationLockController,
+    private val zenModeController: ZenModeController,
+    private val wifiStateWorker: WifiStateWorker,
     private val activityStarter: ActivityStarter,
 ) : CoreStartable {
 
@@ -90,6 +100,13 @@ constructor(
     private var items = DEFAULT_ITEMS
     private var apps = emptyList<String>()
     private var appsEnabled = true
+    private var appsMode = 0
+    private var appsLimit = 6
+    private var recentBottomUp = false
+    private var gestureGeneration = 0
+    private val recentExecutor = Executors.newSingleThreadExecutor()
+    private var recentIconsForGesture: Map<String, Drawable>? = null
+    private var pendingRecentOpen = false
     private var appIconPack: String? = null
     private val iconPack = RisingStacksIconPack(context)
     private var style = STYLE_CLASSIC
@@ -102,6 +119,8 @@ constructor(
     private var edgeWidth = 16f
     private var movementTolerance = 100
     private var showClock = true
+    private var clockPill = false
+    private var ringSpacing = 0
     private var size = 100
 
     private var downX = 0f
@@ -151,10 +170,15 @@ constructor(
         edgeWidth = int(KEY_EDGE_WIDTH, 16).coerceIn(8, 32).toFloat()
         movementTolerance = int(KEY_TOLERANCE, 100).coerceIn(50, 200)
         showClock = int(KEY_CLOCK, 1) == 1
+        clockPill = int(KEY_CLOCK_PILL, 0) == 1
+        ringSpacing = int(KEY_RING_SPACING, 0).coerceIn(0, 12)
         size = int(KEY_SIZE, 100).coerceIn(60, 150)
         items = Settings.System.getStringForUser(resolver, KEY_ITEMS, UserHandle.USER_CURRENT)
             ?: DEFAULT_ITEMS
         appsEnabled = int(KEY_APPS_ENABLED, 1) == 1
+        appsMode = int(KEY_APPS_MODE, 0).coerceIn(0, 1)
+        appsLimit = int(KEY_APPS_LIMIT, 6).coerceIn(6, MAX_APPS)
+        recentBottomUp = int(KEY_RECENT_ORDER, 0) == 1
         apps = (Settings.System.getStringForUser(resolver, KEY_APPS, UserHandle.USER_CURRENT) ?: "")
             .split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_APPS)
         appIconPack = Settings.System.getStringForUser(resolver, KEY_APP_ICON_PACK, UserHandle.USER_CURRENT)
@@ -200,9 +224,13 @@ constructor(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (keyguardStateController.isShowing || !inZone(event.rawX, event.rawY)) return
+                gestureGeneration++
                 downX = event.rawX
                 downY = event.rawY
                 tracking = true
+                recentIconsForGesture = null
+                pendingRecentOpen = false
+                if (appsEnabled && appsMode == 1) prefetchRecentApps()
                 handler.postDelayed(open, holdDuration)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -211,6 +239,7 @@ constructor(
                 if (fan == null) {
                     if (hypot(event.rawX - downX, event.rawY - downY) > slop * movementTolerance / 100f) {
                         tracking = false
+                        gestureGeneration++
                         handler.removeCallbacks(open)
                     }
                 } else if (fan.select(event.rawX, event.rawY)) {
@@ -226,21 +255,84 @@ constructor(
         if (!tracking || !enabled || keyguardStateController.isShowing) return
         val slices = items.split(',').map { it.trim() }.filter { it in ACTIONS }
         if (slices.isEmpty()) return
+        if (appsEnabled && appsMode == 1) {
+            val icons = recentIconsForGesture
+            if (icons == null) {
+                pendingRecentOpen = true
+                return
+            }
+            pendingRecentOpen = false
+            showPie(slices, icons, recentBottomUp)
+            return
+        }
         val userContext = currentUserContext()
-        // Keep each configured shortcut in the ring even if its icon cannot be loaded.
-        // PackageManager lookups must use a concrete user, not USER_CURRENT (-2).
-        val appIcons = (if (appsEnabled) apps else emptyList()).associateWith { pkg ->
-            runCatching {
-                if (userContext == null) context.packageManager.defaultActivityIcon else
-                    iconPack.icon(appIconPack, userContext, pkg)
-                        ?: userContext.packageManager.getApplicationIcon(pkg)
-            }.getOrElse { error ->
-                Log.w(TAG, "Unable to load Pie shortcut icon for $pkg", error)
-                context.packageManager.defaultActivityIcon
+        val appIcons = (if (appsEnabled) apps.take(appsLimit) else emptyList())
+            .associate { pkg -> APP_PREFIX + pkg to loadAppIcon(userContext, pkg, appIconPack) }
+        showPie(slices, appIcons, null)
+    }
+
+    private fun prefetchRecentApps() {
+        val generation = gestureGeneration
+        val userId = ActivityManager.getCurrentUser()
+        val limit = appsLimit
+        val pack = appIconPack
+        recentExecutor.execute {
+            val icons = runCatching { loadRecentIcons(userId, limit, pack) }.getOrElse { error ->
+                Log.w(TAG, "Unable to prepare recent apps for Pie", error)
+                emptyMap()
+            }
+            handler.post {
+                if (tracking && enabled && !keyguardStateController.isShowing &&
+                    view == null && gestureGeneration == generation &&
+                    ActivityManager.getCurrentUser() == userId && appsMode == 1 && appsEnabled) {
+                    recentIconsForGesture = icons
+                    if (pendingRecentOpen) openPie()
+                }
             }
         }
-        val pie = PieView(windowContext, slices, appIcons, downX, downY, style, surfaceStyle,
-            firstColor, secondColor, glowIntensity, neonTransparency, showClock, size / 100f)
+    }
+
+    private fun loadAppIcon(userContext: Context?, pkg: String, pack: String?): Drawable =
+        runCatching {
+            if (userContext == null) context.packageManager.defaultActivityIcon else
+                synchronized(iconPack) { iconPack.icon(pack, userContext, pkg) }
+                    ?: userContext.packageManager.getApplicationIcon(pkg)
+        }.getOrElse { error ->
+            Log.w(TAG, "Unable to load Pie app icon for $pkg", error)
+            context.packageManager.defaultActivityIcon
+        }
+
+    private fun loadRecentIcons(userId: Int, limit: Int, pack: String?): Map<String, Drawable> {
+        val userContext = runCatching {
+            context.createContextAsUser(UserHandle.of(userId), 0)
+        }.getOrNull() ?: return emptyMap()
+        val home = userContext.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+        )?.activityInfo?.packageName
+        val result = linkedMapOf<String, Drawable>()
+        val seen = mutableSetOf<String>()
+        try {
+            val tasks = ActivityTaskManager.getInstance().getRecentTasks(
+                100, ActivityManager.RECENT_IGNORE_UNAVAILABLE, userId)
+            for (task in tasks) {
+                if (task.userId != userId || task.taskId < 0) continue
+                val pkg = task.baseIntent?.component?.packageName
+                    ?: task.baseActivity?.packageName ?: continue
+                if (pkg == context.packageName || pkg == home || !seen.add(pkg)) continue
+                result[RECENT_PREFIX + task.taskId] = loadAppIcon(userContext, pkg, pack)
+                if (result.size >= limit) break
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Unable to load recent apps for Pie", error)
+        }
+        return result
+    }
+
+    private fun showPie(slices: List<String>, appIcons: Map<String, Drawable>, bottomUp: Boolean?) {
+        if (!tracking || !enabled || keyguardStateController.isShowing || view != null) return
+        val pie = PieView(windowContext, slices, appIcons, bottomUp, downX, downY, style, surfaceStyle,
+            firstColor, secondColor, glowIntensity, neonTransparency, showClock, clockPill,
+            ringSpacing, size / 100f)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -268,6 +360,9 @@ constructor(
 
     private fun closePie(run: Boolean) {
         tracking = false
+        gestureGeneration++
+        recentIconsForGesture = null
+        pendingRecentOpen = false
         handler.removeCallbacks(open)
         val pie = view ?: return
         view = null
@@ -281,6 +376,15 @@ constructor(
     }
 
     private fun run(slice: String) {
+        if (slice.startsWith(RECENT_PREFIX)) {
+            val taskId = slice.removePrefix(RECENT_PREFIX).toIntOrNull() ?: return
+            try {
+                context.getSystemService(ActivityManager::class.java).moveTaskToFront(taskId, 0)
+            } catch (error: Exception) {
+                Log.w(TAG, "Unable to return to recent task $taskId", error)
+            }
+            return
+        }
         if (slice.startsWith(APP_PREFIX)) {
             val pkg = slice.removePrefix(APP_PREFIX)
             val userContext = currentUserContext() ?: return
@@ -299,6 +403,17 @@ constructor(
             NOTIFICATIONS -> context.getSystemService(StatusBarManager::class.java)
                 ?.expandNotificationsPanel()
             FLASHLIGHT -> flashlightController.setFlashlight(!flashlightController.isEnabled)
+            WIFI -> runCatching { wifiStateWorker.setWifiEnabled(!wifiStateWorker.isWifiEnabled) }
+                .onFailure { Log.w(TAG, "Unable to toggle Wi-Fi", it) }
+            BLUETOOTH -> runCatching { bluetoothController.setBluetoothEnabled(!bluetoothController.isBluetoothEnabled) }
+                .onFailure { Log.w(TAG, "Unable to toggle Bluetooth", it) }
+            ROTATION -> runCatching { rotationLockController.setRotationLocked(!rotationLockController.isRotationLocked, TAG) }
+                .onFailure { Log.w(TAG, "Unable to toggle rotation lock", it) }
+            DND -> runCatching {
+                val next = if (zenModeController.zen == Settings.Global.ZEN_MODE_OFF)
+                    Settings.Global.ZEN_MODE_IMPORTANT_INTERRUPTIONS else Settings.Global.ZEN_MODE_OFF
+                zenModeController.setZen(next, null, TAG)
+            }.onFailure { Log.w(TAG, "Unable to toggle Do Not Disturb", it) }
             SCREENSHOT -> key(KeyEvent.KEYCODE_SYSRQ)
             POWER -> try {
                 WindowManagerGlobal.getWindowManagerService()?.showGlobalActions()
@@ -336,6 +451,7 @@ constructor(
         context: Context,
         private val slices: List<String>,
         appIcons: Map<String, Drawable>,
+        recentBottomUp: Boolean?,
         private val cx: Float,
         private val cy: Float,
         private val style: Int,
@@ -345,18 +461,25 @@ constructor(
         private val glowIntensity: Int,
         private val neonTransparency: Int,
         private val showClock: Boolean,
+        private val clockPill: Boolean,
+        spacing: Int,
         scale: Float,
     ) : View(context) {
         private val density = resources.displayMetrics.density
         private val inner = slices.take(3)
         private val outer = slices.drop(3)
-        private val appSlices = appIcons.keys.map { APP_PREFIX + it }
+        private val appSlices = appIcons.keys.toList().let { slices ->
+            // Arc order starts at the top on the left edge, and bottom on the right.
+            if (recentBottomUp != null && recentBottomUp !=
+                (cx > resources.displayMetrics.widthPixels / 2f)) slices.reversed() else slices
+        }
         private val r0 = 36 * density * scale
         private val r1 = 84 * density * scale
-        private val r2 = 88 * density * scale
-        private val r3 = 140 * density * scale
-        private val r4 = 144 * density * scale
-        private val r5 = 196 * density * scale
+        private val extraGap = spacing.coerceIn(0, 12) * density * scale
+        private val r2 = 88 * density * scale + extraGap
+        private val r3 = 140 * density * scale + extraGap
+        private val r4 = 144 * density * scale + 2 * extraGap
+        private val r5 = 196 * density * scale + 2 * extraGap
         private val onRight = cx > resources.displayMetrics.widthPixels / 2f
         // The half facing into the screen.
         private val start = if (onRight) 90f else -90f
@@ -392,7 +515,7 @@ constructor(
                 } else icon
                 resolved?.let { icons[slice] = it }
             }
-            appIcons.forEach { (pkg, icon) -> icons[APP_PREFIX + pkg] = icon.mutate() }
+            appIcons.forEach { (key, icon) -> icons[key] = icon.mutate() }
         }
 
         /** A theme can resolve a navigation vector with zero alpha; tint cannot make it visible. */
@@ -438,18 +561,68 @@ constructor(
             if (appSlices.isNotEmpty()) drawRing(canvas, appSlices, r4, r5, glass, classic)
             if (showClock) {
                 val radius = if (appSlices.isEmpty()) r3 else r5
-                val labelX = cx + (if (onRight) -1 else 1) * (radius * 0.6f)
-                val labelY = (cy - radius - 28 * density).coerceAtLeast(30 * density)
+                var labelX = cx + (if (onRight) -1 else 1) * (radius * 0.6f)
+                var labelY = (cy - radius - 28 * density).coerceAtLeast(30 * density)
+                val time = DateFormat.getTimeFormat(context).format(System.currentTimeMillis())
                 textPaint.textSize = 30 * density
                 textPaint.alpha = 255
-                canvas.drawText(DateFormat.getTimeFormat(context).format(System.currentTimeMillis()),
-                    labelX, labelY, textPaint)
+                if (clockPill) {
+                    val pad = 12 * density
+                    val pillWidth = textPaint.measureText(time) + 2 * pad
+                    val halfWidth = pillWidth / 2
+                    labelX = labelX.coerceIn(halfWidth + pad,
+                        (width - halfWidth - pad).coerceAtLeast(halfWidth + pad))
+                    labelY = labelY.coerceIn(42 * density,
+                        (height - 34 * density).coerceAtLeast(42 * density))
+                    val bounds = RectF(labelX - halfWidth, labelY - 32 * density,
+                        labelX + halfWidth, labelY + 29 * density)
+                    drawClockPill(canvas, bounds)
+                }
+                val lightPill = clockPill && (style == STYLE_COLOR || style == STYLE_DUAL_COLOR) &&
+                    (Color.luminance(firstColor) + Color.luminance(
+                        if (style == STYLE_DUAL_COLOR) secondColor else firstColor)) / 2f > .5f
+                textPaint.color = if (lightPill) Color.BLACK else Color.WHITE
+                canvas.drawText(time, labelX, labelY, textPaint)
                 val level = context.getSystemService(BatteryManager::class.java)
                     ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 0
                 textPaint.textSize = 13 * density
                 textPaint.alpha = 190
                 canvas.drawText("$level%", labelX, labelY + 20 * density, textPaint)
             }
+        }
+
+        private fun drawClockPill(canvas: Canvas, bounds: RectF) {
+            val pill = Path().apply { addRoundRect(bounds, bounds.height() / 2,
+                bounds.height() / 2, Path.Direction.CW) }
+            val neon = style == STYLE_NEON || style == STYLE_DUAL_NEON
+            val colored = style == STYLE_COLOR || style == STYLE_DUAL_COLOR
+            val end = if (style == STYLE_DUAL_NEON || style == STYLE_DUAL_COLOR)
+                secondColor else firstColor
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            if (neon) drawNeonHalo(canvas, "clock_pill", pill)
+            if (neon || colored) {
+                val opacity = (100 - neonTransparency) * 255 / 100
+                val startFill = if (neon) (firstColor and 0x00ffffff) or
+                    (minOf(Color.alpha(firstColor), opacity) shl 24) else firstColor
+                val endFill = if (neon) (end and 0x00ffffff) or
+                    (minOf(Color.alpha(end), opacity) shl 24) else end
+                paint.shader = LinearGradient(bounds.left, 0f, bounds.right, 0f,
+                    startFill, endFill, Shader.TileMode.CLAMP)
+            } else {
+                paint.color = if (style == STYLE_GLASS) 0x59FFFFFF else 0xE6202020.toInt()
+            }
+            canvas.drawPath(pill, paint)
+            drawSurfaceStyle(canvas, pill)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density
+            paint.color = if (style == STYLE_GLASS) 0x80FFFFFF.toInt() else 0x26FFFFFF
+            if (neon && glowIntensity > 0) {
+                paint.shader = LinearGradient(bounds.left, 0f, bounds.right, 0f,
+                    firstColor, end, Shader.TileMode.CLAMP)
+                paint.alpha = glowIntensity * 230 / 100
+            }
+            canvas.drawPath(pill, paint)
         }
 
         // Cache each slice's soft halo on a software canvas. The normal
@@ -582,9 +755,10 @@ constructor(
                 val rm = (ra + rb) / 2
                 val ix = cx + rm * cos(mid).toFloat()
                 val iy = cy + rm * sin(mid).toFloat()
-                val half = 12 * density * (if (on) 1.2f else 1f)
+                val maxHalf = rm * sin(Math.toRadians((sweep / 2).toDouble())).toFloat() * 0.8f
+                val half = minOf(12 * density * (if (on) 1.2f else 1f), maxHalf)
                 icons[slice]?.let {
-                    if (!slice.startsWith(APP_PREFIX)) {
+                    if (!slice.startsWith(APP_PREFIX) && !slice.startsWith(RECENT_PREFIX)) {
                         val lightColor = color && (Color.luminance(firstColor)
                             + Color.luminance(endColor)) / 2f > .5f
                         it.setTint(if (glass && !on || lightColor) 0xFF1B1517.toInt() else Color.WHITE)
@@ -608,8 +782,12 @@ constructor(
         const val KEY_APPS = "pie_apps"
         const val KEY_APPS_ENABLED = "pie_apps_enabled"
         const val KEY_APP_ICON_PACK = "pie_app_icon_pack"
+        const val KEY_APPS_MODE = "pie_apps_mode"
+        const val KEY_APPS_LIMIT = "pie_apps_limit"
+        const val KEY_RECENT_ORDER = "pie_recent_order"
         private const val APP_PREFIX = "app:"
-        private const val MAX_APPS = 6
+        private const val RECENT_PREFIX = "recent:"
+        private const val MAX_APPS = 12
         /** 0 neon, 1 glass, 2 classic, 3 dual neon, 4 color, 5 dual color. */
         const val KEY_STYLE = "pie_style"
         const val KEY_SURFACE_STYLE = "pie_surface_style"
@@ -618,6 +796,8 @@ constructor(
         const val KEY_GLOW_INTENSITY = "pie_glow_intensity"
         const val KEY_NEON_TRANSPARENCY = "pie_neon_transparency"
         const val KEY_CLOCK = "pie_clock"
+        const val KEY_CLOCK_PILL = "pie_clock_pill"
+        const val KEY_RING_SPACING = "pie_ring_spacing"
         /** 60 to 150, percent. */
         const val KEY_SIZE = "pie_size"
         const val KEY_HOLD = "pie_hold_duration"
@@ -625,6 +805,8 @@ constructor(
         const val KEY_TOLERANCE = "pie_movement_tolerance"
         private val KEYS = arrayOf(KEY_ENABLED, KEY_EDGES, KEY_ZONE, KEY_ITEMS, KEY_STYLE, KEY_CLOCK,
             KEY_SIZE, KEY_HOLD, KEY_EDGE_WIDTH, KEY_TOLERANCE, KEY_APPS, KEY_APP_ICON_PACK, KEY_APPS_ENABLED,
+            KEY_CLOCK_PILL, KEY_RING_SPACING,
+            KEY_APPS_MODE, KEY_APPS_LIMIT, KEY_RECENT_ORDER,
             KEY_SURFACE_STYLE, KEY_FIRST_COLOR, KEY_SECOND_COLOR, KEY_GLOW_INTENSITY, KEY_NEON_TRANSPARENCY)
 
         private const val EDGES_LEFT = 0
@@ -645,6 +827,10 @@ constructor(
         private const val RECENTS = "recents"
         private const val NOTIFICATIONS = "notifications"
         private const val FLASHLIGHT = "flashlight"
+        private const val WIFI = "wifi"
+        private const val BLUETOOTH = "bluetooth"
+        private const val ROTATION = "rotation"
+        private const val DND = "dnd"
         private const val SCREENSHOT = "screenshot"
         private const val POWER = "power"
         private const val ASSISTANT = "assistant"
@@ -653,6 +839,8 @@ constructor(
         private val ICONS = mapOf(
             BACK to R.drawable.ic_sysbar_back, HOME to R.drawable.ic_sysbar_home,
             RECENTS to R.drawable.ic_sysbar_recent, NOTIFICATIONS to R.drawable.ic_notification_bell,
+            WIFI to R.drawable.vd_wifi, BLUETOOTH to R.drawable.qs_bluetooth_icon_on,
+            ROTATION to R.drawable.qs_auto_rotate_icon_on, DND to R.drawable.qs_dnd_icon_on,
             FLASHLIGHT to R.drawable.qs_flashlight_icon_on, SCREENSHOT to R.drawable.ic_screen_capture_camera_outline,
             POWER to R.drawable.ic_qs_footer_power, ASSISTANT to R.drawable.ic_assistant,
             CAMERA to R.drawable.ic_camera,
