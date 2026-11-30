@@ -181,6 +181,8 @@ public class ContextualSearchManagerService extends SystemService {
     @GuardedBy("mLock")
     private IContextualSearchCallback mStateCallback;
 
+    private final ContextualSearchManagerStub mStub = new ContextualSearchManagerStub();
+
     public ContextualSearchManagerService(@NonNull Context context) {
         super(context);
         if (DEBUG) Log.d(TAG, "ContextualSearchManagerService created");
@@ -205,7 +207,14 @@ public class ContextualSearchManagerService extends SystemService {
 
     @Override
     public void onStart() {
-        publishBinderService(CONTEXTUAL_SEARCH_SERVICE, new ContextualSearchManagerStub());
+        publishBinderService(CONTEXTUAL_SEARCH_SERVICE, mStub);
+        LocalServices.addService(ContextualSearchManagerInternal.class,
+                new ContextualSearchManagerInternal() {
+                    @Override
+                    public boolean startContextualSearch(int entrypoint, int userId) {
+                        return mStub.startContextualSearchForUser(entrypoint, userId);
+                    }
+                });
     }
 
     private void updateSecureSetting() {
@@ -571,7 +580,8 @@ public class ContextualSearchManagerService extends SystemService {
                             + ", config: " + config);
                 }
                 enforceForegroundApp("startContextualSearchForApp");
-                startContextualSearchInternal(INTERNAL_ENTRYPOINT_APP, config);
+                startContextualSearchInternal(INTERNAL_ENTRYPOINT_APP, config,
+                        Binder.getCallingUserHandle().getIdentifier());
             }
         }
 
@@ -586,23 +596,38 @@ public class ContextualSearchManagerService extends SystemService {
                 }
                 enforcePermission("startContextualSearch");
                 startContextualSearchInternal(entrypoint,
-                        config != null ? config : ContextualSearchConfig.DEFAULT_CONFIG);
+                        config != null ? config : ContextualSearchConfig.DEFAULT_CONFIG,
+                        Binder.getCallingUserHandle().getIdentifier());
+            }
+        }
+
+        private boolean startContextualSearchForUser(final int entrypoint, final int userId) {
+            if (!mContext.getPackageManager().hasSystemFeature(FEATURE_CONTEXTUAL_SEARCH)) {
+                return false;
+            }
+            synchronized (this) {
+                if (getResolvedLaunchIntent(userId) == null) {
+                    return false;
+                }
+                return startContextualSearchInternal(
+                        entrypoint, ContextualSearchConfig.DEFAULT_CONFIG, userId);
             }
         }
 
         @RequiresPermission(allOf = {START_TASKS_FROM_RECENTS}, anyOf = {
                 MANAGE_USERS, CREATE_USERS, QUERY_USERS})
-        private void startContextualSearchInternal(final int entrypoint,
-                                                   @NonNull final ContextualSearchConfig config) {
+        private boolean startContextualSearchInternal(final int entrypoint,
+                                                   @NonNull final ContextualSearchConfig config,
+                                                   final int callingUserId) {
             final String callingPackage = mPackageManager.getNameForUid(Binder.getCallingUid());
-            final int callingUserId = Binder.getCallingUserHandle().getIdentifier();
             mAssistDataRequester.cancel();
             // Creates a new CallbackToken at mToken and an expiration handler.
             issueToken(config);
             // We get the launch intent with the system server's identity because the system
             // server has READ_FRAME_BUFFER permission to get the screenshot and because only
             // the system server can invoke non-exported activities.
-            Binder.withCleanCallingIdentity(() -> {
+            final long ident = Binder.clearCallingIdentity();
+            try {
                 final Intent launchIntent = getContextualSearchIntent(entrypoint, config,
                         callingUserId, callingPackage, mToken);
                 if (launchIntent != null) {
@@ -613,8 +638,12 @@ public class ContextualSearchManagerService extends SystemService {
                         Log.d(TAG, "Launch intent: " + launchIntent);
                         Log.d(TAG, "Launch result: " + result);
                     }
+                    return ActivityManager.isStartResultSuccessful(result);
                 }
-            });
+            } finally {
+                Binder.restoreCallingIdentity(ident);
+            }
+            return false;
         }
 
         @Override

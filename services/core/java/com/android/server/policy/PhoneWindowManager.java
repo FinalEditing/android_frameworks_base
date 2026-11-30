@@ -140,6 +140,7 @@ import android.app.PendingIntent;
 import android.app.ProgressDialog;
 import android.app.SearchManager;
 import android.app.UiModeManager;
+import android.app.contextualsearch.ContextualSearchManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
@@ -273,6 +274,8 @@ import com.android.server.policy.pocket.PocketLock;
 import com.android.server.statusbar.StatusBarManagerInternal;
 import com.android.server.vr.VrManagerInternal;
 import com.android.server.wallpaper.WallpaperManagerInternal;
+import com.android.server.contextualsearch.ContextualSearchManagerInternal;
+import com.android.server.pm.LauncherAppsService.LauncherAppsServiceInternal;
 import com.android.server.wm.ActivityTaskManagerInternal;
 import com.android.server.wm.DisplayPolicy;
 import com.android.server.wm.DisplayRotation;
@@ -713,6 +716,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private volatile Action mThreeFingersSwipeAction;
     // Read from the sensor thread in ShakeGestureService callback.
     private volatile Action mShakeGestureAction;
+    private volatile Action mQuickTapAction = QUICK_TAP_DEFAULT_ACTION;
 
     // support for activating the lock screen while the screen is on
     private HashSet<Integer> mAllowLockscreenWhenOnDisplays = new HashSet<>();
@@ -1135,6 +1139,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(LineageSettings.System.getUriFor(
                     LineageSettings.System.KEY_SHAKE_GESTURE_ACTION), false, this,
+                    UserHandle.USER_ALL);
+            resolver.registerContentObserver(LineageSettings.System.getUriFor(
+                    LineageSettings.System.KEY_QUICK_TAP_ACTION), false, this,
                     UserHandle.USER_ALL);
             resolver.registerContentObserver(Settings.System.getUriFor(
                     "smart_power_off_enabled"), false, this,
@@ -2483,9 +2490,126 @@ public class PhoneWindowManager implements WindowManagerPolicy {
             case SYSTEM_POPUP:
                 showSystemPopupFromGesture();
                 break;
+            case POWER_MENU:
+                showGlobalActionsInternal();
+                break;
+            case CONTEXTUAL_SEARCH:
+                startContextualSearch();
+                break;
+            case SILENCE_CALL:
+                silenceIncomingCall();
+                break;
             default:
                 break;
         }
+    }
+
+    private boolean startContextualSearch() {
+        final ContextualSearchManagerInternal contextualSearch =
+                LocalServices.getService(ContextualSearchManagerInternal.class);
+        return contextualSearch != null && contextualSearch.startContextualSearch(
+                ContextualSearchManager.ENTRYPOINT_SYSTEM_ACTION, mCurrentUserId);
+    }
+
+    private boolean silenceIncomingCall() {
+        final TelecomManager telecomManager = getTelecommService();
+        if (telecomManager != null && telecomManager.isRinging()) {
+            telecomManager.silenceRinger();
+            return true;
+        }
+        return false;
+    }
+
+    private boolean canPerformQuickTapAction(Action action) {
+        switch (action) {
+            case NOTHING:
+                return false;
+            case PLAY_PAUSE_MUSIC:
+            case CYCLE_RINGER_MODE:
+            case TORCH:
+            case SILENCE_CALL:
+                return true;
+            case AMBIENT_DISPLAY:
+                return !isScreenOn();
+            case LAUNCH_CAMERA:
+            case SLEEP:
+            case SCREENSHOT:
+            case PARTIAL_SCREENSHOT:
+                return isScreenOn();
+            case POWER_MENU:
+                return isScreenOn() && (!keyguardOn() || mGlobalActionsOnLockEnable);
+            default:
+                return isScreenOn() && !keyguardOn();
+        }
+    }
+
+    private boolean performQuickTapAction(Action action, KeyEvent event) {
+        switch (action) {
+            case CONTEXTUAL_SEARCH:
+                return startContextualSearch();
+            case SILENCE_CALL:
+                return silenceIncomingCall();
+            case LAUNCH_APP:
+                return launchQuickTapApp();
+            default:
+                performKeyAction(action, event, AssistUtils.INVOCATION_TYPE_PHYSICAL_GESTURE);
+                return true;
+        }
+    }
+
+    private boolean launchQuickTapApp() {
+        if (!isUserSetupComplete()) {
+            return false;
+        }
+        final ContentResolver resolver = mContext.getContentResolver();
+        final String app = LineageSettings.System.getStringForUser(
+                resolver,
+                getLaunchAppSetting(LineageSettings.System.KEY_QUICK_TAP_ACTION),
+                UserHandle.USER_CURRENT);
+        if (TextUtils.isEmpty(app)) {
+            return false;
+        }
+        final ComponentName component = ComponentName.unflattenFromString(app);
+        if (component == null) {
+            return false;
+        }
+        final String shortcutId = LineageSettings.System.getStringForUser(
+                resolver,
+                getLaunchShortcutSetting(LineageSettings.System.KEY_QUICK_TAP_ACTION),
+                UserHandle.USER_CURRENT);
+        if (!TextUtils.isEmpty(shortcutId)) {
+            final LauncherAppsServiceInternal launcherApps = LocalServices.getService(
+                    LauncherAppsServiceInternal.class);
+            if (launcherApps == null) {
+                return false;
+            }
+            try {
+                return launcherApps.startShortcut(
+                        Process.myUid(),
+                        Process.myPid(),
+                        mContext.getOpPackageName(),
+                        component.getPackageName(),
+                        null /* featureId */,
+                        shortcutId,
+                        null /* sourceBounds */,
+                        null /* startActivityOptions */,
+                        mCurrentUserId);
+            } catch (Exception e) {
+                Slog.w(TAG, "Failed to start Quick Tap shortcut: " + shortcutId, e);
+                return false;
+            }
+        }
+        final Intent intent = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        if (mContext.getPackageManager().resolveActivityAsUser(
+                intent, PackageManager.MATCH_DIRECT_BOOT_AUTO, mCurrentUserId) == null) {
+            return false;
+        }
+        startActivityAsUser(intent, UserHandle.of(mCurrentUserId));
+        return true;
     }
 
     private void cycleRingerMode() {
@@ -3030,6 +3154,15 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         filter = new IntentFilter();
         filter.addAction(ACTION_TORCH_OFF);
         mContext.registerReceiver(torchReceiver, filter);
+
+        // Register for Quick Tap gesture broadcasts
+        filter = new IntentFilter(lineageos.content.Intent.ACTION_QUICK_TAP);
+        mContext.registerReceiverForAllUsers(
+                mQuickTapReceiver,
+                filter,
+                android.Manifest.permission.STATUS_BAR_SERVICE,
+                mHandler,
+                Context.RECEIVER_EXPORTED);
     }
 
     /**
@@ -3547,6 +3680,10 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         mShakeGestureAction = Action.fromSettings(resolver,
                 LineageSettings.System.KEY_SHAKE_GESTURE_ACTION,
                 Action.NOTHING);
+
+        mQuickTapAction = Action.fromSettings(resolver,
+                LineageSettings.System.KEY_QUICK_TAP_ACTION,
+                QUICK_TAP_DEFAULT_ACTION);
 
         mShortPressOnWindowBehavior = SHORT_PRESS_WINDOW_NOTHING;
         if (mPackageManager.hasSystemFeature(FEATURE_PICTURE_IN_PICTURE)) {
@@ -6288,6 +6425,38 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 mSettingsObserver.onChange(false);
                 mDefaultDisplayRotation.onUserSwitch();
                 mWindowManagerFuncs.onUserSwitched();
+            }
+        }
+    };
+
+    BroadcastReceiver mQuickTapReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!lineageos.content.Intent.ACTION_QUICK_TAP.equals(intent.getAction())) {
+                return;
+            }
+            final Action action = mQuickTapAction;
+            if (!canPerformQuickTapAction(action)) {
+                return;
+            }
+            final long now = SystemClock.uptimeMillis();
+            final KeyEvent event = new KeyEvent(now, now, KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_UNKNOWN, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                    KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_UNKNOWN);
+            if (!performQuickTapAction(action, event)) {
+                return;
+            }
+            if (action != Action.CYCLE_RINGER_MODE
+                    && mVibrator != null && mVibrator.hasVibrator()) {
+                final int effect = intent.getIntExtra(
+                        lineageos.content.Intent.EXTRA_QUICK_TAP_HAPTIC_EFFECT,
+                        VibrationEffect.EFFECT_HEAVY_CLICK);
+                try {
+                    mVibrator.vibrate(VibrationEffect.createPredefined(effect),
+                            VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+                } catch (IllegalArgumentException e) {
+                    Slog.w(TAG, "Invalid Quick Tap haptic effect: " + effect, e);
+                }
             }
         }
     };
