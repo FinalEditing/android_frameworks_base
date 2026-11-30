@@ -120,6 +120,8 @@ internal fun CosIslandShell(
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
     tall: Boolean = false,
+    borderColor: Color = CosIsland.StrokeColor,
+    borderWidth: Dp = CosIsland.StrokeWidth,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -301,10 +303,10 @@ internal fun CosIslandShell(
                             cornerRadius = CornerRadius(size.height / 2f),
                         )
                         drawContent()
-                        val stroke = CosIsland.StrokeWidth.toPx()
-                        if (size.minDimension > stroke * 2) {
+                        val stroke = borderWidth.toPx()
+                        if (stroke > 0f && size.minDimension > stroke * 2) {
                             drawRoundRect(
-                                CosIsland.StrokeColor,
+                                borderColor,
                                 topLeft = Offset(stroke / 2f, stroke / 2f),
                                 size = Size(size.width - stroke, size.height - stroke),
                                 cornerRadius = CornerRadius((size.height - stroke) / 2f),

@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import com.android.systemui.common.shared.model.Icon as IconModel
 import com.android.systemui.common.ui.compose.Icon
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandConfig
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
 import com.android.systemui.statusbar.quickactions.screenrecord.shared.model.ScreenRecordPopupModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEventKind
@@ -108,9 +109,10 @@ fun StatusBarDynamicIslandChip(
     onChipBoundsChanged: (Rect) -> Unit = {},
     /** Draw for the ColorOS island shell, which supplies the capsule, instead of our own. */
     cos: Boolean = false,
+    config: DynamicIslandConfig = DynamicIslandConfig(),
 ) {
     val isMediaChip = viewModel.popupContent is PopupContentModel.Media
-    val chipShape = RoundedCornerShape(50)
+    val chipShape = RoundedCornerShape(percent = config.mainCornerPercent)
     val cosMedia = (viewModel.popupContent as? PopupContentModel.Media)?.takeIf { cos }?.model
     val cosArtTint =
         if (cosMedia != null) {
@@ -127,18 +129,21 @@ fun StatusBarDynamicIslandChip(
             isSelected = viewModel.isPopupShown,
             colorScheme = MaterialTheme.colorScheme,
         )
-    val chipOutline =
+    val defaultOutline =
         colors.chipOutline(
             isSelected = viewModel.isPopupShown,
             colorScheme = MaterialTheme.colorScheme,
         )
+    val resolvedBorder = resolveMainIslandBorder(viewModel, config, defaultOutline)
     val view = LocalView.current
     val boundsModifier =
         Modifier.onGloballyPositioned { coordinates ->
-            onChipBoundsChanged(coordinates.boundsInScreen(view))
+            onChipBoundsChanged(coordinates.islandBoundsInScreen(view))
         }
     val hapticOnTap: () -> Unit = {
-        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        if (config.hapticsEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        }
         onTap()
     }
     val mediaOpenApp: (() -> Unit)? =
@@ -147,7 +152,9 @@ fun StatusBarDynamicIslandChip(
             ?.model
             ?.openApp
     val hapticOnLongPress: () -> Unit = {
-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (config.hapticsEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        }
         mediaOpenApp?.invoke()
     }
     if (!cos && viewModel.popupContent.isUtilityStatusContent() && viewModel.icons.isNotEmpty()) {
@@ -161,7 +168,9 @@ fun StatusBarDynamicIslandChip(
             widthScale = widthScale,
             heightScale = heightScale,
             chipContentColor = chipContentColor,
-            chipOutline = chipOutline,
+            chipOutline = resolvedBorder.color,
+            borderWidth = resolvedBorder.width,
+            chipShape = chipShape,
             modifier = modifier.then(boundsModifier),
         )
         return
@@ -237,7 +246,17 @@ fun StatusBarDynamicIslandChip(
                             }
                             .clip(chipShape)
                             .background(Color.Black)
-                            .border(width = 1.dp, color = chipOutline, shape = chipShape)
+                            .then(
+                                if (resolvedBorder.width > 0.dp) {
+                                    Modifier.border(
+                                        width = resolvedBorder.width,
+                                        color = resolvedBorder.color,
+                                        shape = chipShape,
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                     }
                 )
                 .combinedClickable(
@@ -426,6 +445,8 @@ private fun UtilityStatusIslandChip(
     heightScale: Float = 1f,
     chipContentColor: Color,
     chipOutline: Color,
+    borderWidth: Dp = 1.dp,
+    chipShape: RoundedCornerShape = RoundedCornerShape(50),
     modifier: Modifier = Modifier,
 ) {
     val collapseState = rememberDynamicIslandCollapseState(viewModel.isPopupShown)
@@ -531,9 +552,15 @@ private fun UtilityStatusIslandChip(
                         else -> Modifier.width(connectedIslandWidth)
                     }
                 )
-                .clip(RoundedCornerShape(50))
+                .clip(chipShape)
                 .background(Color.Black)
-                .border(width = 1.dp, color = chipOutline, shape = RoundedCornerShape(50))
+                .then(
+                    if (borderWidth > 0.dp) {
+                        Modifier.border(width = borderWidth, color = chipOutline, shape = chipShape)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(onClick = onTap)
                 .graphicsLayer { alpha = collapseState.contentAlpha }
                 .then(
@@ -1040,10 +1067,33 @@ internal fun rememberDynamicIslandSizeScale(): Pair<Float, Float> {
     return widthScale to heightScale
 }
 
-private data class DynamicIslandCollapseState(val scale: Float, val contentAlpha: Float)
+internal data class ResolvedIslandBorder(val color: Color, val width: Dp)
 
 @Composable
-private fun rememberDynamicIslandCollapseState(isOpen: Boolean): DynamicIslandCollapseState {
+internal fun resolveMainIslandBorder(
+    chip: QuickActionChipModel.PopupChip,
+    config: DynamicIslandConfig,
+    defaultOutline: Color,
+): ResolvedIslandBorder {
+    val width =
+        if (config.mainBorderMode == DynamicIslandFeatureSettings.MAIN_BORDER_NONE) 0.dp
+        else config.mainBorderWidthDp.dp
+    val color =
+        when (config.mainBorderMode) {
+            DynamicIslandFeatureSettings.MAIN_BORDER_EVENT_ACCENT ->
+                chip.resolveAccentColor(defaultOutline)
+                    .copy(alpha = if (chip.isPopupShown) 0.55f else 0.35f)
+            DynamicIslandFeatureSettings.MAIN_BORDER_NONE -> Color.Transparent
+            DynamicIslandFeatureSettings.MAIN_BORDER_CUSTOM -> Color(config.mainBorderColor)
+            else -> defaultOutline
+        }
+    return ResolvedIslandBorder(color = color, width = width)
+}
+
+internal data class DynamicIslandCollapseState(val scale: Float, val contentAlpha: Float)
+
+@Composable
+internal fun rememberDynamicIslandCollapseState(isOpen: Boolean): DynamicIslandCollapseState {
     val scaleX = remember { Animatable(1f, visibilityThreshold = 0.0005f) }
     val currentIsOpen by rememberUpdatedState(isOpen)
 
@@ -1076,7 +1126,7 @@ private fun rememberDynamicIslandCollapseState(isOpen: Boolean): DynamicIslandCo
     return DynamicIslandCollapseState(scale = scaleX.value, contentAlpha = alpha)
 }
 
-private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
+internal fun LayoutCoordinates.islandBoundsInScreen(view: android.view.View): Rect {
     val location = IntArray(2)
     view.getLocationOnScreen(location)
     return boundsInRoot().translate(Offset(location[0].toFloat(), location[1].toFloat()))

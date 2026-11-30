@@ -49,6 +49,8 @@ import com.android.systemui.statusbar.quickactions.liveactivity.ui.viewmodel.Liv
 import com.android.systemui.statusbar.quickactions.livescore.ui.viewmodel.LiveScorePopupChipViewModel
 import com.android.systemui.statusbar.quickactions.media.ui.viewmodel.MediaControlChipViewModel
 import com.android.systemui.statusbar.quickactions.popups.StatusBarPopupChips
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.readDynamicIslandFeatureEnabled
 import com.android.systemui.statusbar.quickactions.screenrecord.ui.viewmodel.LargeScreenRecordingChipViewModel
 import com.android.systemui.statusbar.quickactions.screenrecord.ui.viewmodel.ScreenRecordPopupChipViewModel
 import com.android.systemui.statusbar.quickactions.popups.shared.model.SystemEventKind
@@ -323,7 +325,17 @@ constructor(
      */
     private suspend fun peekChargingOnPlugIn() {
         chargingChip.plugIns.collectLatest {
-            if (!isDynamicIslandEnabled || isOnLockscreen || isShadeCoveringIsland) {
+            val chargingPeekEnabled =
+                context.contentResolver.readDynamicIslandFeatureEnabled(
+                    DynamicIslandFeatureSettings.CHARGING_PEEK,
+                    defaultValue = true,
+                )
+            if (
+                !isDynamicIslandEnabled ||
+                    !chargingPeekEnabled ||
+                    isOnLockscreen ||
+                    isShadeCoveringIsland
+            ) {
                 return@collectLatest
             }
             // The chip is built from the same battery flows and can land just after the event.

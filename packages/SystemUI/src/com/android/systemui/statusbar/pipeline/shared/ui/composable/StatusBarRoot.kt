@@ -422,9 +422,19 @@ fun StatusBarRoot(
                 var islandExpanded = false
                 var lastIslandBoundsReported = Rect()
                 var islandExpandedHandler: (Boolean) -> Unit = {}
+                val islandResolver = context.contentResolver
+                var hideOverlapIcons =
+                    with(DynamicIslandFeatureSettings) {
+                        islandResolver.readDynamicIslandFeatureEnabled(
+                            HIDE_OVERLAP_ICONS,
+                            defaultValue = true,
+                        )
+                    }
 
                 fun publishIslandBounds() {
-                    val effective = if (islandExpanded) Rect() else lastIslandBoundsReported
+                    val effective =
+                        if (islandExpanded || !hideOverlapIcons) Rect()
+                        else lastIslandBoundsReported
                     islandBoundsState.value = effective
                     collapseOverlappingStatusIcons(
                         statusIconContainerRef,
@@ -436,6 +446,7 @@ fun StatusBarRoot(
                 // Edge holding the camera. Anything but TOP means the island is docked to a side
                 // camera by [sideEdgeHost] and this status bar copy stays out of composition.
                 val islandEdgeState = mutableStateOf(DynamicIslandEdge.TOP)
+                val islandStartAnchoredState = mutableStateOf(false)
 
                 val composeView =
                     ComposeView(context).apply {
@@ -480,10 +491,11 @@ fun StatusBarRoot(
                                             appHandleBounds = appHandlesViewModel.appHandleBounds,
                                         )
                                     }
-                                // A tablet island may step beside an app handle. Span the status
-                                // bar so it stays inside this view and keeps receiving taps; empty
-                                // space passes touches through to the status bar below.
-                                val spanStatusBar = dynamicIslandAvoidsAppHandles()
+                                // Span the centered status bar area so the detached secondary circle
+                                // and camera-aligned offsets stay inside touch bounds; empty space
+                                // passes touches through to the status bar below.
+                                val spanStatusBar =
+                                    !islandStartAnchoredState.value || dynamicIslandAvoidsAppHandles()
                                 SideEffect {
                                     val width =
                                         if (spanStatusBar) {
@@ -538,7 +550,6 @@ fun StatusBarRoot(
                 // Vertical shift that puts the island on the camera when the camera is not at the
                 // vertical centre of the status bar; the user's offset is applied on top of it.
                 var islandAutoOffsetYPx = 0f
-                val islandResolver = context.contentResolver
 
                 fun applyIslandOffset() {
                     islandOffsetXPx =
@@ -650,6 +661,7 @@ fun StatusBarRoot(
                             phoneStatusBarView.layoutDirection == View.LAYOUT_DIRECTION_RTL,
                         )
                     val startAnchored = cutout != null && anchor == DynamicIslandAnchor.START
+                    islandStartAnchoredState.value = startAnchored
                     val host: ViewGroup = if (startAnchored) startSideHost else centeredArea
                     if (composeView.parent !== host) {
                         (composeView.parent as? ViewGroup)?.removeView(composeView)
@@ -739,6 +751,14 @@ fun StatusBarRoot(
                 val islandOffsetObserver =
                     object : android.database.ContentObserver(composeView.handler) {
                         override fun onChange(selfChange: Boolean) {
+                            hideOverlapIcons =
+                                with(DynamicIslandFeatureSettings) {
+                                    islandResolver.readDynamicIslandFeatureEnabled(
+                                        HIDE_OVERLAP_ICONS,
+                                        defaultValue = true,
+                                    )
+                                }
+                            publishIslandBounds()
                             schedulePlaceIsland()
                         }
                     }
@@ -749,6 +769,7 @@ fun StatusBarRoot(
                                     DynamicIslandFeatureSettings.OFFSET_X_DP10,
                                     DynamicIslandFeatureSettings.OFFSET_Y_DP10,
                                     DynamicIslandFeatureSettings.LANDSCAPE_TOP,
+                                    DynamicIslandFeatureSettings.HIDE_OVERLAP_ICONS,
                                 )
                                 .forEach {
                                     islandResolver.registerContentObserver(

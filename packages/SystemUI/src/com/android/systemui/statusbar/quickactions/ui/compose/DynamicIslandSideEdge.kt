@@ -163,8 +163,8 @@ fun DynamicIslandSideEdgeLayout(
     content: @Composable () -> Unit,
 ) {
     val marginPx = with(LocalDensity.current) { DynamicIslandSideEdgeMargin.roundToPx() }
-    val maxThicknessPx = with(LocalDensity.current) { 56.dp.roundToPx() }
-    val maxLengthPx = with(LocalDensity.current) { 240.dp.roundToPx() }
+    val maxThicknessPx = with(LocalDensity.current) { 64.dp.roundToPx() }
+    val maxLengthPx = with(LocalDensity.current) { 320.dp.roundToPx() }
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
