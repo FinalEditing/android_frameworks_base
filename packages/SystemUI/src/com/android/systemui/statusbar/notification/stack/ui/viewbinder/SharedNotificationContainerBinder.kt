@@ -80,6 +80,7 @@ constructor(
         val disposables = DisposableHandles()
         risingStacksController?.let { stacks ->
             val selector = RisingStacksView(view.context, stacks::select)
+            var lastSelectionTransition = stacks.state.value.selectionTransition
             view.setRisingStacksView(selector)
             disposables += view.repeatWhenAttached {
                 repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -98,6 +99,12 @@ constructor(
                                 state.selected?.packageName,
                                 state.selected?.userId ?: android.os.UserHandle.USER_NULL,
                             )
+                            if (state.selectionTransition != lastSelectionTransition) {
+                                lastSelectionTransition = state.selectionTransition
+                                if (state.visible && !bouncerShowing) {
+                                    controller.view.animateRisingStacksSelection()
+                                }
+                            }
                             // Keep the compact shelf suppressed while hiding the selector from
                             // the credential screen, including bouncer transitions.
                             view.renderRisingStacks(

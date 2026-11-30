@@ -28,6 +28,7 @@ class RisingStacksController @Inject constructor(
 ) {
     data class UiState(
         val visible: Boolean = false,
+        val selectionTransition: Int = 0,
         val groups: List<RisingStacksModel.AppGroup> = emptyList(),
         val selected: RisingStacksModel.AppKey? = null,
         val iconPack: String? = null,
@@ -46,6 +47,8 @@ class RisingStacksController @Inject constructor(
     private val enabledState = MutableStateFlow(false)
     val isEnabled: StateFlow<Boolean> = enabledState
     private var enabled = false
+    private var selectionTransition = 0
+    private var pendingSelectionTransition = false
     private var selected: RisingStacksModel.AppKey? = null
     private var allSelectedByUser = false
     private var iconPack: String? = null
@@ -79,10 +82,18 @@ class RisingStacksController @Inject constructor(
             updateGroups(entries)
         }
         pipeline.addFinalizeFilter(filter)
+        pipeline.addOnAfterRenderListListener {
+            if (pendingSelectionTransition && enabled && onLockscreen()) {
+                pendingSelectionTransition = false
+                selectionTransition++
+                publish()
+            }
+        }
         statusBarStateController.addCallback(object : StatusBarStateController.StateListener {
             override fun onStateChanged(newState: Int) {
                 if (newState != StatusBarState.KEYGUARD) {
                     selected = null
+                    pendingSelectionTransition = false
                     allSelectedByUser = false
                 }
                 publish()
@@ -96,6 +107,7 @@ class RisingStacksController @Inject constructor(
         })
         tunerService.addTunable({ _, value ->
             enabled = TunerService.parseIntegerSwitch(value, false)
+            pendingSelectionTransition = false
             enabledState.value = enabled
             // Tuner replays settings on user changes. Never retain another user's icons or selection.
             selected = null
@@ -131,6 +143,7 @@ class RisingStacksController @Inject constructor(
         if (selected == app && allSelectedByUser == (app == null)) return
         allSelectedByUser = app == null
         selected = app
+        pendingSelectionTransition = true
         publish()
         filter.invalidateList("Rising Stacks selection changed")
     }
@@ -173,7 +186,7 @@ class RisingStacksController @Inject constructor(
     private fun publish() {
         val show = enabled && onLockscreen() &&
             visibleGroups.isNotEmpty()
-        mutableState.value = UiState(show, if (show) visibleGroups else emptyList(), selected, iconPack,
+        mutableState.value = UiState(show, selectionTransition, if (show) visibleGroups else emptyList(), selected, iconPack,
             iconSize, iconSpacing, effect, firstColor, secondColor, outline, glowIntensity, neonTransparency)
     }
 
