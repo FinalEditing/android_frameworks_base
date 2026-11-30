@@ -536,6 +536,8 @@ public final class NotificationPanelViewController implements
     /** Goes to sleep after the double tap timeout unless a third tap turns it into a triple tap. */
     private Runnable mDeferredDoubleTapSleepRunnable;
     private final Handler mHandler;
+    private boolean mTouchStartedOnLockscreenMedia;
+    private boolean mIsLockscreenDoubleTapEnabled;
 
     private final KeyguardIndicationController mKeyguardIndicationController;
     private int mHeadsUpInset;
@@ -3929,6 +3931,7 @@ public final class NotificationPanelViewController implements
                             TunerService.parseIntegerSwitch(newValue,
                                 mResources.getBoolean(org.lineageos.platform.internal.R.bool.
                                 config_dt2sGestureEnabledByDefault));
+                    mIsLockscreenDoubleTapEnabled = mDoubleTapToSleepEnabled;
                     break;
                 case STATUS_BAR_TRIPLE_TAP_FREEFORM:
                     mTripleTapToFreeformEnabled =
@@ -4430,13 +4433,33 @@ public final class NotificationPanelViewController implements
                 return false;
             }
 
-            if (!mPulsing && !mDozing) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                mTouchStartedOnLockscreenMedia = mBarState == StatusBarState.KEYGUARD
+                        && mKeyguardMediaController.isWithinMediaViewBounds(
+                                (int) event.getRawX(), (int) event.getRawY());
+                if (mTouchStartedOnLockscreenMedia) {
+                    // Clear any pending tap so it cannot pair with a tap on the media player.
+                    cancelDeferredDoubleTapSleep();
+                    mTripleTapArmed = false;
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    mDoubleTapGesture.onTouchEvent(cancel);
+                    cancel.recycle();
+                }
+            }
+
+            if (!mTouchStartedOnLockscreenMedia) {
                 if (mDoubleTapToSleepEnabled || mTripleTapToFreeformEnabled) {
                     if (mTripleTapToFreeformEnabled) {
                         // Run before the detector so the tap that completes a triple tap is not
                         // seen by it before our own tap streak has been updated.
                         handleTripleTapGesture(event);
                     }
+                }
+                if (((mIsLockscreenDoubleTapEnabled && !mPulsing && !mDozing
+                                && mBarState == StatusBarState.KEYGUARD)
+                        || (!mQsController.getExpanded() && mDoubleTapToSleepEnabled
+                                && event.getY() < mStatusBarHeaderHeightKeyguard))) {
                     mDoubleTapGesture.onTouchEvent(event);
                 }
             }
