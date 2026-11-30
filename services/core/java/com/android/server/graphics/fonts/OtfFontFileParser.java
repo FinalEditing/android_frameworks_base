@@ -31,6 +31,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.DirectByteBuffer;
 import java.nio.NioUtils;
 import java.nio.channels.FileChannel;
@@ -38,9 +39,37 @@ import java.nio.channels.FileChannel;
 /* package */  class OtfFontFileParser implements UpdatableFontDir.FontFileParser {
     @Override
     public String getPostScriptName(File file) throws IOException {
+        return getPostScriptName(file, 0);
+    }
+
+    @Override
+    public String getPostScriptName(File file, int index) throws IOException {
         ByteBuffer buffer = mmap(file);
         try {
-            return FontFileUtil.getPostScriptName(buffer, 0);
+            return FontFileUtil.getPostScriptName(buffer, index);
+        } finally {
+            unmap(buffer);
+        }
+    }
+
+    @Override
+    public int getCollectionCount(File file) throws IOException {
+        ByteBuffer buffer = mmap(file);
+        try {
+            int isCollection = FontFileUtil.isCollectionFont(buffer);
+            if (isCollection == 1) {
+                ByteOrder originalOrder = buffer.order();
+                buffer.order(ByteOrder.BIG_ENDIAN);
+                try {
+                    if (buffer.capacity() < 12) {
+                        return 0;
+                    }
+                    return Math.max(0, buffer.getInt(8));
+                } finally {
+                    buffer.order(originalOrder);
+                }
+            }
+            return isCollection == 0 ? 1 : 0;
         } finally {
             unmap(buffer);
         }
@@ -50,11 +79,33 @@ import java.nio.channels.FileChannel;
     public String buildFontFileName(File file) throws IOException {
         ByteBuffer buffer = mmap(file);
         try {
-            String psName = FontFileUtil.getPostScriptName(buffer, 0);
-            int isType1Font = FontFileUtil.isPostScriptType1Font(buffer, 0);
             int isCollection = FontFileUtil.isCollectionFont(buffer);
+            if (isCollection == -1) {
+                return null;
+            }
+            int faceCount = 1;
+            if (isCollection == 1) {
+                ByteOrder originalOrder = buffer.order();
+                buffer.order(ByteOrder.BIG_ENDIAN);
+                try {
+                    faceCount = buffer.capacity() >= 12 ? Math.max(1, buffer.getInt(8)) : 1;
+                } finally {
+                    buffer.order(originalOrder);
+                }
+            }
+            String psName = null;
+            int isType1Font = -1;
+            for (int i = 0; i < faceCount; i++) {
+                String candidate = FontFileUtil.getPostScriptName(buffer, i);
+                int type1 = FontFileUtil.isPostScriptType1Font(buffer, i);
+                if (!TextUtils.isEmpty(candidate) && type1 != -1) {
+                    psName = candidate;
+                    isType1Font = type1;
+                    break;
+                }
+            }
 
-            if (TextUtils.isEmpty(psName) || isType1Font == -1 || isCollection == -1) {
+            if (TextUtils.isEmpty(psName) || isType1Font == -1) {
                 return null;
             }
 
@@ -73,9 +124,14 @@ import java.nio.channels.FileChannel;
 
     @Override
     public long getRevision(File file) throws IOException {
+        return getRevision(file, 0);
+    }
+
+    @Override
+    public long getRevision(File file, int index) throws IOException {
         ByteBuffer buffer = mmap(file);
         try {
-            return FontFileUtil.getRevision(buffer, 0);
+            return FontFileUtil.getRevision(buffer, index);
         } finally {
             unmap(buffer);
         }
@@ -83,36 +139,49 @@ import java.nio.channels.FileChannel;
 
     @Override
     public void tryToCreateTypeface(File file) throws Throwable {
+        tryToCreateTypeface(file, 0, "");
+    }
+
+    @Override
+    public void tryToCreateTypeface(File file, int index, String variationSettings)
+            throws Throwable {
         ByteBuffer buffer = mmap(file);
         try {
-            Font font = new Font.Builder(buffer).build();
+            Font.Builder fontBuilder = new Font.Builder(buffer).setTtcIndex(index);
+            if (!TextUtils.isEmpty(variationSettings)) {
+                fontBuilder.setFontVariationSettings(variationSettings);
+            }
+            Font font = fontBuilder.build();
             FontFamily family = new FontFamily.Builder(font).build();
             Typeface typeface = new Typeface.CustomFallbackBuilder(family).build();
-
-            TextPaint p = new TextPaint();
-            p.setTextSize(24f);
-            p.setTypeface(typeface);
-
-            // Test string to try with the passed font.
-            // TODO: Good to extract from font file.
-            String testTextToDraw = "abcXYZ@- "
-                    + "\uD83E\uDED6" // Emoji E13.0
-                    + "\uD83C\uDDFA\uD83C\uDDF8" // Emoji Flags
-                    + "\uD83D\uDC8F\uD83C\uDFFB" // Emoji Skin tone Sequence
-                    // ZWJ Sequence
-                    + "\uD83D\uDC68\uD83C\uDFFC\u200D\u2764\uFE0F\u200D\uD83D\uDC8B\u200D"
-                    + "\uD83D\uDC68\uD83C\uDFFF";
-
-            int width = (int) Math.ceil(Layout.getDesiredWidth(testTextToDraw, p));
-            StaticLayout layout = StaticLayout.Builder.obtain(
-                    testTextToDraw, 0, testTextToDraw.length(), p, width).build();
-            Bitmap bmp = Bitmap.createBitmap(
-                    layout.getWidth(), layout.getHeight(), Bitmap.Config.ALPHA_8);
-            Canvas canvas = new Canvas(bmp);
-            layout.draw(canvas);
+            drawTestText(typeface);
         } finally {
             unmap(buffer);
         }
+    }
+
+    private static void drawTestText(Typeface typeface) {
+        TextPaint p = new TextPaint();
+        p.setTextSize(24f);
+        p.setTypeface(typeface);
+
+        // Test string to try with the passed font.
+        // TODO: Good to extract from font file.
+        String testTextToDraw = "abcXYZ@- "
+                + "\uD83E\uDED6" // Emoji E13.0
+                + "\uD83C\uDDFA\uD83C\uDDF8" // Emoji Flags
+                + "\uD83D\uDC8F\uD83C\uDFFB" // Emoji Skin tone Sequence
+                // ZWJ Sequence
+                + "\uD83D\uDC68\uD83C\uDFFC\u200D\u2764\uFE0F\u200D\uD83D\uDC8B\u200D"
+                + "\uD83D\uDC68\uD83C\uDFFF";
+
+        int width = (int) Math.ceil(Layout.getDesiredWidth(testTextToDraw, p));
+        StaticLayout layout = StaticLayout.Builder.obtain(
+                testTextToDraw, 0, testTextToDraw.length(), p, width).build();
+        Bitmap bmp = Bitmap.createBitmap(
+                layout.getWidth(), layout.getHeight(), Bitmap.Config.ALPHA_8);
+        Canvas canvas = new Canvas(bmp);
+        layout.draw(canvas);
     }
 
     private static ByteBuffer mmap(File file) throws IOException {

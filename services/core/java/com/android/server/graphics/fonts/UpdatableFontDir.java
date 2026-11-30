@@ -56,9 +56,11 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -97,11 +99,28 @@ final class UpdatableFontDir {
     interface FontFileParser {
         String getPostScriptName(File file) throws IOException;
 
+        default String getPostScriptName(File file, int index) throws IOException {
+            return getPostScriptName(file);
+        }
+
+        default int getCollectionCount(File file) throws IOException {
+            return 1;
+        }
+
         String buildFontFileName(File file) throws IOException;
 
         long getRevision(File file) throws IOException;
 
+        default long getRevision(File file, int index) throws IOException {
+            return getRevision(file);
+        }
+
         void tryToCreateTypeface(File file) throws Throwable;
+
+        default void tryToCreateTypeface(File file, int index, String variationSettings)
+                throws Throwable {
+            tryToCreateTypeface(file);
+        }
     }
 
     /** Interface to mock fs-verity in tests. */
@@ -174,6 +193,12 @@ final class UpdatableFontDir {
     private final ArrayMap<String, FontFileInfo> mFontFileInfoMap = new ArrayMap<>();
 
     /**
+     * Separate map for user-installed custom font faces (keyed by face PostScript name) so custom
+     * fonts do not collide with GMS font updates or trigger preinstalled font downgrade checks.
+     */
+    private final ArrayMap<String, FontFileInfo> mCustomFontFileMap = new ArrayMap<>();
+
+    /**
      * Holds the user's emoji font. Kept out of {@link #mFontFileInfoMap} and the persistent
      * config: those are keyed by PostScript name, and an emoji font named NotoColorEmoji would
      * clash with the preinstalled one and with GMS updates of it.
@@ -240,6 +265,7 @@ final class UpdatableFontDir {
      */
     /* package */ void loadFontFileMap() {
         mFontFileInfoMap.clear();
+        mCustomFontFileMap.clear();
         mLastModifiedMillis = 0;
         mConfigVersion = 1;
         loadCustomEmoji();
@@ -248,11 +274,12 @@ final class UpdatableFontDir {
             PersistentSystemFontConfig.Config config = readPersistentConfig();
             List<PersistentSystemFontConfig.PrioritizedFamily> prioritizedFamilyList =
                     config.prioritizedFamilyList;
-            String activeCustomFont = null;
+            Set<String> activeCustomPsNames = new HashSet<>();
             for (FontUpdateRequest.Family family : config.fontFamilies) {
-                if (CUSTOM_FONT_FAMILY_NAME.equals(family.getName())
-                        && !family.getFonts().isEmpty()) {
-                    activeCustomFont = family.getFonts().get(0).getPostScriptName();
+                if (CUSTOM_FONT_FAMILY_NAME.equals(family.getName())) {
+                    for (FontUpdateRequest.Font font : family.getFonts()) {
+                        activeCustomPsNames.add(font.getPostScriptName());
+                    }
                 }
             }
             mLastModifiedMillis = config.lastModifiedMillis;
@@ -309,13 +336,35 @@ final class UpdatableFontDir {
                     return;
                 }
 
-                if (isCustomFont
-                        && !Objects.equals(activeCustomFont, mParser.getPostScriptName(fontFile))) {
-                    FileUtils.deleteContentsAndDir(dir);
+                if (isCustomFont) {
+                    if (activeCustomPsNames.isEmpty()
+                            || !mFsverityUtil.hasFsverity(fontFile.getAbsolutePath())) {
+                        FileUtils.deleteContentsAndDir(dir);
+                        continue;
+                    }
+                    int collectionCount = Math.max(1, mParser.getCollectionCount(fontFile));
+                    boolean matchedAnyFace = false;
+                    for (int idx = 0; idx < collectionCount; idx++) {
+                        String psName = mParser.getPostScriptName(fontFile, idx);
+                        if (TextUtils.isEmpty(psName) || !activeCustomPsNames.contains(psName)) {
+                            continue;
+                        }
+                        long rev = mParser.getRevision(fontFile, idx);
+                        if (rev == -1) {
+                            throw new SystemFontException(
+                                    FontManager.RESULT_ERROR_INVALID_FONT_FILE,
+                                    "Font validation failed. Could not read revision: " + fontFile);
+                        }
+                        mCustomFontFileMap.put(psName, new FontFileInfo(fontFile, psName, rev));
+                        matchedAnyFace = true;
+                    }
+                    if (!matchedAnyFace) {
+                        FileUtils.deleteContentsAndDir(dir);
+                    }
                     continue;
                 }
 
-                FontFileInfo fontFileInfo = validateFontFile(fontFile, signature, isCustomFont);
+                FontFileInfo fontFileInfo = validateFontFile(fontFile, signature, false);
                 if (fontConfig == null) {
                     // Use preinstalled font config for checking revision number.
                     fontConfig = mConfigSupplier.apply(Collections.emptyMap());
@@ -331,8 +380,12 @@ final class UpdatableFontDir {
             // Treat as error if post script name of font family was not installed.
             for (int i = 0; i < config.fontFamilies.size(); ++i) {
                 FontUpdateRequest.Family family = config.fontFamilies.get(i);
+                boolean isCustom = CUSTOM_FONT_FAMILY_NAME.equals(family.getName());
                 for (int j = 0; j < family.getFonts().size(); ++j) {
                     FontUpdateRequest.Font font = family.getFonts().get(j);
+                    if (isCustom && mCustomFontFileMap.containsKey(font.getPostScriptName())) {
+                        continue;
+                    }
                     if (mFontFileInfoMap.containsKey(font.getPostScriptName())) {
                         continue;
                     }
@@ -361,6 +414,7 @@ final class UpdatableFontDir {
             // Delete all files just in case if we find a problematic file.
             if (!success) {
                 mFontFileInfoMap.clear();
+                mCustomFontFileMap.clear();
                 mLastModifiedMillis = 0;
                 FileUtils.deleteContents(mFilesDir);
                 mConfigFile.delete();
@@ -370,13 +424,16 @@ final class UpdatableFontDir {
 
     private static class UpdateBackup {
         final ArrayMap<String, FontFileInfo> mBackupMap;
+        final ArrayMap<String, FontFileInfo> mBackupCustomMap;
         final PersistentSystemFontConfig.Config mCurConfig;
         final long mBackupLastModifiedDate;
 
         UpdateBackup(ArrayMap<String, FontFileInfo> backupMap,
+                ArrayMap<String, FontFileInfo> backupCustomMap,
                 PersistentSystemFontConfig.Config curConfig,
                 long backupLastModifiedDate) {
             this.mBackupMap = backupMap;
+            this.mBackupCustomMap = backupCustomMap;
             this.mCurConfig = curConfig;
             this.mBackupLastModifiedDate = backupLastModifiedDate;
         }
@@ -398,9 +455,10 @@ final class UpdatableFontDir {
         }
         // Backup the mapping for rollback.
         ArrayMap<String, FontFileInfo> backupMap = new ArrayMap<>(mFontFileInfoMap);
+        ArrayMap<String, FontFileInfo> backupCustomMap = new ArrayMap<>(mCustomFontFileMap);
         PersistentSystemFontConfig.Config curConfig = readPersistentConfig();
         long backupLastModifiedDate = mLastModifiedMillis;
-        return new UpdateBackup(backupMap, curConfig, backupLastModifiedDate);
+        return new UpdateBackup(backupMap, backupCustomMap, curConfig, backupLastModifiedDate);
     }
 
     /**
@@ -452,6 +510,9 @@ final class UpdatableFontDir {
             for (FontFileInfo info : mFontFileInfoMap.values()) {
                 newConfig.updatedFontDirs.add(info.getRandomizedFontDir().getName());
             }
+            for (FontFileInfo info : mCustomFontFileMap.values()) {
+                newConfig.updatedFontDirs.add(info.getRandomizedFontDir().getName());
+            }
             newConfig.fontFamilies.addAll(familyMap.values());
             newConfig.prioritizedFamilyList.addAll(curConfig.prioritizedFamilyList);
             writePersistentConfig(newConfig);
@@ -461,33 +522,132 @@ final class UpdatableFontDir {
             if (!success) {
                 mFontFileInfoMap.clear();
                 mFontFileInfoMap.putAll(backupMap);
+                mCustomFontFileMap.clear();
+                mCustomFontFileMap.putAll(backup.mBackupCustomMap);
                 mLastModifiedMillis = backupLastModifiedDate;
             }
         }
     }
 
     void installCustomFont(FileDescriptor fd) throws SystemFontException {
-        UpdateBackup backup = validateRequestsAndBackup(Collections.emptyList());
-        Map<String, FontUpdateRequest.Family> familyMap = new HashMap<>();
-        for (FontUpdateRequest.Family family : backup.mCurConfig.fontFamilies) {
-            familyMap.put(family.getName(), family);
+        FontUpdateRequest.Font defaultFont = new FontUpdateRequest.Font(
+                "custom",
+                new FontStyle(FontStyle.FONT_WEIGHT_NORMAL, FontStyle.FONT_SLANT_UPRIGHT),
+                0,
+                "");
+        installCustomFontFamily(
+                Collections.singletonList(fd),
+                new int[]{ 0 },
+                new FontUpdateRequest.Family(
+                        CUSTOM_FONT_FAMILY_NAME, Collections.singletonList(defaultFont)));
+    }
+
+    void installCustomFontFamily(
+            @NonNull List<FileDescriptor> fds,
+            @NonNull int[] fdIndices,
+            @NonNull FontUpdateRequest.Family family) throws SystemFontException {
+        if (fds == null || fds.isEmpty() || family == null || family.getFonts().isEmpty()
+                || fdIndices == null || fdIndices.length != family.getFonts().size()) {
+            throw new SystemFontException(
+                    FontManager.RESULT_ERROR_INVALID_ARGUMENT,
+                    "Invalid custom font family request.");
+        }
+        List<FontUpdateRequest.Font> requestedFonts = family.getFonts();
+        Set<Long> seenStyles = new HashSet<>();
+        for (int i = 0; i < requestedFonts.size(); i++) {
+            int fdIdx = fdIndices[i];
+            if (fdIdx < 0 || fdIdx >= fds.size() || fds.get(fdIdx) == null) {
+                throw new SystemFontException(
+                        FontManager.RESULT_ERROR_INVALID_ARGUMENT,
+                        "Invalid font file descriptor index: " + fdIdx);
+            }
+            FontUpdateRequest.Font req = requestedFonts.get(i);
+            long styleKey = (((long) req.getFontStyle().getSlant()) << 32)
+                    | (req.getFontStyle().getWeight() & 0xFFFFFFFFL);
+            if (!seenStyles.add(styleKey)) {
+                throw new SystemFontException(
+                        FontManager.RESULT_ERROR_INVALID_ARGUMENT,
+                        "Duplicate font style in custom font family: " + req.getFontStyle());
+            }
         }
 
+        UpdateBackup backup = validateRequestsAndBackup(Collections.emptyList());
+        Map<String, FontUpdateRequest.Family> familyMap = new HashMap<>();
+        for (FontUpdateRequest.Family existingFamily : backup.mCurConfig.fontFamilies) {
+            familyMap.put(existingFamily.getName(), existingFamily);
+        }
+
+        List<File> createdDirs = new ArrayList<>();
         boolean success = false;
         try {
-            FontFileInfo fontFileInfo = installFontFile(fd, new byte[0], true);
-            FontUpdateRequest.Font font = new FontUpdateRequest.Font(
-                    fontFileInfo.getPostScriptName(),
-                    new FontStyle(FontStyle.FONT_WEIGHT_NORMAL, FontStyle.FONT_SLANT_UPRIGHT),
-                    0,
-                    "");
+            File[] installedFiles = new File[fds.size()];
+            int[] collectionCounts = new int[fds.size()];
+            for (int fdIdx : fdIndices) {
+                if (installedFiles[fdIdx] != null) {
+                    continue;
+                }
+                File fontFile = writeVerifiedFontFileToNewDir(
+                        fds.get(fdIdx), EMPTY_SIGNATURE, /* isCustomFont= */ true);
+                createdDirs.add(fontFile.getParentFile());
+                installedFiles[fdIdx] = fontFile;
+                try {
+                    collectionCounts[fdIdx] = Math.max(1, mParser.getCollectionCount(fontFile));
+                } catch (IOException e) {
+                    throw new SystemFontException(
+                            FontManager.RESULT_ERROR_INVALID_FONT_FILE,
+                            "Failed to inspect custom font collection.", e);
+                }
+            }
+
+            ArrayMap<String, FontFileInfo> newCustomMap = new ArrayMap<>();
+            List<FontUpdateRequest.Font> resolvedFonts = new ArrayList<>(requestedFonts.size());
+            for (int i = 0; i < requestedFonts.size(); i++) {
+                FontUpdateRequest.Font req = requestedFonts.get(i);
+                int fdIdx = fdIndices[i];
+                File fontFile = installedFiles[fdIdx];
+                int index = req.getIndex();
+                if (index < 0 || index >= collectionCounts[fdIdx]) {
+                    throw new SystemFontException(
+                            FontManager.RESULT_ERROR_INVALID_FONT_FILE,
+                            "Font collection index out of bounds: " + index);
+                }
+                FontFileInfo faceInfo = validateFontFile(
+                        fontFile, EMPTY_SIGNATURE, /* isCustomFont= */ true, index);
+                try {
+                    mParser.tryToCreateTypeface(
+                            faceInfo.getFile(), index, req.getFontVariationSettings());
+                } catch (Throwable t) {
+                    throw new SystemFontException(
+                            FontManager.RESULT_ERROR_INVALID_FONT_FILE,
+                            "Failed to create Typeface from custom font face", t);
+                }
+                FontFileInfo existing = newCustomMap.get(faceInfo.getPostScriptName());
+                if (existing != null && !existing.getFile().equals(faceInfo.getFile())) {
+                    throw new SystemFontException(
+                            FontManager.RESULT_ERROR_INVALID_FONT_NAME,
+                            "Duplicate PostScript name across custom font files: "
+                                    + faceInfo.getPostScriptName());
+                }
+                newCustomMap.put(faceInfo.getPostScriptName(), faceInfo);
+                resolvedFonts.add(new FontUpdateRequest.Font(
+                        faceInfo.getPostScriptName(),
+                        req.getFontStyle(),
+                        index,
+                        req.getFontVariationSettings()));
+            }
+
+            mCustomFontFileMap.clear();
+            mCustomFontFileMap.putAll(newCustomMap);
             familyMap.put(CUSTOM_FONT_FAMILY_NAME, new FontUpdateRequest.Family(
-                    CUSTOM_FONT_FAMILY_NAME, Collections.singletonList(font)));
+                    CUSTOM_FONT_FAMILY_NAME, resolvedFonts));
 
             PersistentSystemFontConfig.Config newConfig = new PersistentSystemFontConfig.Config();
             mLastModifiedMillis = mCurrentTimeSupplier.get();
             newConfig.lastModifiedMillis = mLastModifiedMillis;
             for (FontFileInfo info : mFontFileInfoMap.values()) {
+                newConfig.updatedFontDirs.add(info.getRandomizedFontDir().getName());
+            }
+            for (FontFileInfo info : mCustomFontFileMap.values()) {
                 newConfig.updatedFontDirs.add(info.getRandomizedFontDir().getName());
             }
             newConfig.fontFamilies.addAll(familyMap.values());
@@ -497,8 +657,13 @@ final class UpdatableFontDir {
             success = true;
         } finally {
             if (!success) {
+                for (File dir : createdDirs) {
+                    FileUtils.deleteContentsAndDir(dir);
+                }
                 mFontFileInfoMap.clear();
                 mFontFileInfoMap.putAll(backup.mBackupMap);
+                mCustomFontFileMap.clear();
+                mCustomFontFileMap.putAll(backup.mBackupCustomMap);
                 mLastModifiedMillis = backup.mBackupLastModifiedDate;
             }
         }
@@ -523,6 +688,7 @@ final class UpdatableFontDir {
             mLastModifiedMillis = previousLastModifiedMillis;
             throw e;
         }
+        mCustomFontFileMap.clear();
         mLastModifiedMillis = newLastModifiedMillis;
         mConfigVersion++;
     }
@@ -793,7 +959,11 @@ final class UpdatableFontDir {
         if (!CUSTOM_FONT_FAMILY_NAME.equals(family.getName()) || family.getFonts().isEmpty()) {
             return false;
         }
-        FontFileInfo info = mFontFileInfoMap.get(family.getFonts().get(0).getPostScriptName());
+        String psName = family.getFonts().get(0).getPostScriptName();
+        FontFileInfo info = mCustomFontFileMap.get(psName);
+        if (info == null) {
+            info = mFontFileInfoMap.get(psName);
+        }
         return info != null
                 && new File(info.getRandomizedFontDir(), CUSTOM_FONT_MARKER_FILE).isFile();
     }
@@ -985,10 +1155,40 @@ final class UpdatableFontDir {
      */
     private FontFileInfo installFontFile(FileDescriptor fd, byte[] pkcs7Signature)
             throws SystemFontException {
-        return installFontFile(fd, pkcs7Signature, false);
+        File newFontFile = writeVerifiedFontFileToNewDir(fd, pkcs7Signature, false);
+        File newDir = newFontFile.getParentFile();
+        boolean success = false;
+        try {
+            FontFileInfo fontFileInfo = validateFontFile(newFontFile, pkcs7Signature, false);
+
+            // Try to create Typeface and treat as failure something goes wrong.
+            try {
+                mParser.tryToCreateTypeface(fontFileInfo.getFile());
+            } catch (Throwable t) {
+                throw new SystemFontException(
+                        FontManager.RESULT_ERROR_INVALID_FONT_FILE,
+                        "Failed to create Typeface from file", t);
+            }
+
+            // Leave the custom emoji out: its PostScript name is often NotoColorEmoji, and it
+            // must not be taken as the installed revision of a GMS emoji update.
+            FontConfig fontConfig = getSystemFontConfig(/* includeCustomEmoji= */ false);
+            if (!addFileToMapIfSameOrNewer(fontFileInfo, /* prioritizedFamily= */null, fontConfig,
+                    /* deleteOldFile= */ false)) {
+                throw new SystemFontException(
+                        FontManager.RESULT_ERROR_DOWNGRADING,
+                        "Downgrading font file is forbidden.");
+            }
+            success = true;
+            return fontFileInfo;
+        } finally {
+            if (!success) {
+                FileUtils.deleteContentsAndDir(newDir);
+            }
+        }
     }
 
-    private FontFileInfo installFontFile(
+    private File writeVerifiedFontFileToNewDir(
             FileDescriptor fd, byte[] pkcs7Signature, boolean isCustomFont)
             throws SystemFontException {
         File newDir = getRandomDir(mFilesDir);
@@ -1085,29 +1285,8 @@ final class UpdatableFontDir {
                             "Failed to create custom font marker", e);
                 }
             }
-            FontFileInfo fontFileInfo = validateFontFile(
-                    newFontFile, pkcs7Signature, isCustomFont);
-
-            // Try to create Typeface and treat as failure something goes wrong.
-            try {
-                mParser.tryToCreateTypeface(fontFileInfo.getFile());
-            } catch (Throwable t) {
-                throw new SystemFontException(
-                        FontManager.RESULT_ERROR_INVALID_FONT_FILE,
-                        "Failed to create Typeface from file", t);
-            }
-
-            // Leave the custom emoji out: its PostScript name is often NotoColorEmoji, and it
-            // must not be taken as the installed revision of a GMS emoji update.
-            FontConfig fontConfig = getSystemFontConfig(/* includeCustomEmoji= */ false);
-            if (!addFileToMapIfSameOrNewer(fontFileInfo, /* prioritizedFamily= */null, fontConfig,
-                    /* deleteOldFile= */ false)) {
-                throw new SystemFontException(
-                        FontManager.RESULT_ERROR_DOWNGRADING,
-                        "Downgrading font file is forbidden.");
-            }
             success = true;
-            return fontFileInfo;
+            return newFontFile;
         } finally {
             if (!success) {
                 FileUtils.deleteContentsAndDir(newDir);
@@ -1270,6 +1449,12 @@ final class UpdatableFontDir {
     private FontFileInfo validateFontFile(
             File file, byte[] pkcs7Signature, boolean isCustomFont)
             throws SystemFontException {
+        return validateFontFile(file, pkcs7Signature, isCustomFont, 0);
+    }
+
+    private FontFileInfo validateFontFile(
+            File file, byte[] pkcs7Signature, boolean isCustomFont, int index)
+            throws SystemFontException {
         boolean verified = isCustomFont
                 ? mFsverityUtil.hasFsverity(file.getAbsolutePath())
                 : mFsverityUtil.isFromTrustedProvider(file.getAbsolutePath(), pkcs7Signature);
@@ -1280,13 +1465,18 @@ final class UpdatableFontDir {
         }
         final String psName;
         try {
-            psName = mParser.getPostScriptName(file);
+            psName = mParser.getPostScriptName(file, index);
         } catch (IOException e) {
             throw new SystemFontException(
                     FontManager.RESULT_ERROR_INVALID_FONT_NAME,
                     "Font validation failed. Could not read PostScript name name: " + file);
         }
-        long revision = getFontRevision(file);
+        if (TextUtils.isEmpty(psName)) {
+            throw new SystemFontException(
+                    FontManager.RESULT_ERROR_INVALID_FONT_NAME,
+                    "Font validation failed. Empty PostScript name: " + file);
+        }
+        long revision = getFontRevision(file, index);
         if (revision == -1) {
             throw new SystemFontException(
                     FontManager.RESULT_ERROR_INVALID_FONT_FILE,
@@ -1296,8 +1486,12 @@ final class UpdatableFontDir {
     }
     /** Returns the non-negative font revision of the given font file, or -1. */
     private long getFontRevision(File file) {
+        return getFontRevision(file, 0);
+    }
+
+    private long getFontRevision(File file, int index) {
         try {
-            return mParser.getRevision(file);
+            return mParser.getRevision(file, index);
         } catch (IOException e) {
             Slog.e(TAG, "Failed to read font file", e);
             return -1;
@@ -1308,9 +1502,13 @@ final class UpdatableFontDir {
             FontUpdateRequest.Family fontFamily) {
         List<FontUpdateRequest.Font> fontList = fontFamily.getFonts();
         List<FontConfig.Font> resolvedFonts = new ArrayList<>(fontList.size());
+        boolean isCustom = CUSTOM_FONT_FAMILY_NAME.equals(fontFamily.getName());
         for (int i = 0; i < fontList.size(); i++) {
             FontUpdateRequest.Font font = fontList.get(i);
-            FontFileInfo info = mFontFileInfoMap.get(font.getPostScriptName());
+            FontFileInfo info = isCustom ? mCustomFontFileMap.get(font.getPostScriptName()) : null;
+            if (info == null) {
+                info = mFontFileInfoMap.get(font.getPostScriptName());
+            }
             if (info == null) {
                 Slog.e(TAG, "Failed to lookup font file that has " + font.getPostScriptName());
                 return null;
@@ -1326,7 +1524,17 @@ final class UpdatableFontDir {
     }
 
     Map<String, File> getPostScriptMap() {
+        return getPostScriptMap(/* includeCustom= */ true);
+    }
+
+    private Map<String, File> getPostScriptMap(boolean includeCustom) {
         Map<String, File> map = new ArrayMap<>();
+        if (includeCustom) {
+            for (int i = 0; i < mCustomFontFileMap.size(); ++i) {
+                FontFileInfo info = mCustomFontFileMap.valueAt(i);
+                map.put(info.getPostScriptName(), info.getFile());
+            }
+        }
         for (int i = 0; i < mFontFileInfoMap.size(); ++i) {
             FontFileInfo info = mFontFileInfoMap.valueAt(i);
             map.put(info.getPostScriptName(), info.getFile());
@@ -1413,7 +1621,7 @@ final class UpdatableFontDir {
     }
 
     private FontConfig getSystemFontConfig(boolean includeCustomEmoji) {
-        FontConfig config = mConfigSupplier.apply(getPostScriptMap());
+        FontConfig config = mConfigSupplier.apply(getPostScriptMap(/* includeCustom= */ false));
         PersistentSystemFontConfig.Config persistentConfig = readPersistentConfig();
 
         // First, handle the named families.

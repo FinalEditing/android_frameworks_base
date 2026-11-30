@@ -93,22 +93,44 @@ public final class UpdatableFontDirTest {
      * file content.
      */
     private static class FakeFontFileParser implements UpdatableFontDir.FontFileParser {
+        private static String[] parseFaceLine(File file, int index) throws IOException {
+            String content = FileUtils.readTextFile(file, 4096, "");
+            String[] lines = content.split("\n");
+            if (index < 0 || index >= lines.length) {
+                throw new IOException("Index out of bounds: " + index);
+            }
+            return lines[index].split(",");
+        }
+
         @Override
         public String getPostScriptName(File file) throws IOException {
-            String content = FileUtils.readTextFile(file, 100, "");
-            return content.split(",")[2];
+            return getPostScriptName(file, 0);
+        }
+
+        @Override
+        public String getPostScriptName(File file, int index) throws IOException {
+            return parseFaceLine(file, index)[2];
+        }
+
+        @Override
+        public int getCollectionCount(File file) throws IOException {
+            String content = FileUtils.readTextFile(file, 4096, "");
+            return content.split("\n").length;
         }
 
         @Override
         public String buildFontFileName(File file) throws IOException {
-            String content = FileUtils.readTextFile(file, 100, "");
-            return content.split(",")[0];
+            return parseFaceLine(file, 0)[0];
         }
 
         @Override
         public long getRevision(File file) throws IOException {
-            String content = FileUtils.readTextFile(file, 100, "");
-            return Long.parseLong(content.split(",")[1]);
+            return getRevision(file, 0);
+        }
+
+        @Override
+        public long getRevision(File file, int index) throws IOException {
+            return Long.parseLong(parseFaceLine(file, index)[1]);
         }
 
         @Override
@@ -509,13 +531,149 @@ public final class UpdatableFontDirTest {
     }
 
     @Test
-    public void isUiFontFamilyName_matchesFrameworkUiFamiliesOnly() {
-        assertThat(UpdatableFontDir.isUiFontFamilyName("sans-serif")).isTrue();
-        assertThat(UpdatableFontDir.isUiFontFamilyName("google-sans-text")).isTrue();
-        assertThat(UpdatableFontDir.isUiFontFamilyName("variable-body-medium")).isTrue();
-        assertThat(UpdatableFontDir.isUiFontFamilyName("roboto-flex")).isTrue();
-        assertThat(UpdatableFontDir.isUiFontFamilyName("serif")).isFalse();
-        assertThat(UpdatableFontDir.isUiFontFamilyName("monospace")).isFalse();
+    public void isOverridableFamily_matchesFrameworkUiFamiliesOnly() {
+        assertThat(com.android.internal.util.android.FontController
+                .isOverridableFamily("sans-serif")).isTrue();
+        assertThat(com.android.internal.util.android.FontController
+                .isOverridableFamily("google-sans-text")).isTrue();
+        assertThat(com.android.internal.util.android.FontController
+                .isOverridableFamily("variable-body-medium")).isTrue();
+        assertThat(com.android.internal.util.android.FontController
+                .isOverridableFamily("roboto-flex")).isTrue();
+        assertThat(com.android.internal.util.android.FontController
+                .isOverridableFamily("serif")).isFalse();
+        assertThat(com.android.internal.util.android.FontController
+                .isOverridableFamily("monospace")).isFalse();
+    }
+
+    @Test
+    public void customFontFamily_ttcMultiWeightSurvivesReloadAndClear() throws Exception {
+        UpdatableFontDir dir = new UpdatableFontDir(
+                mUpdatableFontFilesDir, mParser, mFakeFsverityUtil,
+                mConfigFile, mCurrentTimeSupplier, mConfigSupplier);
+        dir.loadFontFileMap();
+
+        String ttcContent = String.join("\n",
+                "expo.ttc,1,ExpoArabic-Light",
+                "expo.ttc,1,ExpoArabic-Book",
+                "expo.ttc,1,ExpoArabic-Medium",
+                "expo.ttc,1,ExpoArabic-SemiBold",
+                "expo.ttc,1,ExpoArabic-Bold");
+        List<FontUpdateRequest.Font> requested = Arrays.asList(
+                new FontUpdateRequest.Font("ExpoArabic-Book", new FontStyle(400, 0), 1, ""),
+                new FontUpdateRequest.Font("ExpoArabic-Medium", new FontStyle(500, 0), 2, ""),
+                new FontUpdateRequest.Font("ExpoArabic-Bold", new FontStyle(700, 0), 4, ""));
+        try (ParcelFileDescriptor fontFd = newFontFile(ttcContent)) {
+            dir.installCustomFontFamily(
+                    Collections.singletonList(fontFd.getFileDescriptor()),
+                    new int[]{ 0, 0, 0 },
+                    new FontUpdateRequest.Family("sans-serif", requested));
+        }
+
+        FontConfig.FontFamily family = getLastFamily(dir.getSystemFontConfig(), "sans-serif");
+        assertThat(family).isNotNull();
+        assertThat(family.getFontList()).hasSize(3);
+        assertThat(family.getFontList().get(0).getPostScriptName()).isEqualTo("ExpoArabic-Book");
+        assertThat(family.getFontList().get(0).getTtcIndex()).isEqualTo(1);
+        assertThat(family.getFontList().get(0).getStyle().getWeight()).isEqualTo(400);
+        assertThat(family.getFontList().get(1).getPostScriptName()).isEqualTo("ExpoArabic-Medium");
+        assertThat(family.getFontList().get(1).getTtcIndex()).isEqualTo(2);
+        assertThat(family.getFontList().get(2).getPostScriptName()).isEqualTo("ExpoArabic-Bold");
+        assertThat(family.getFontList().get(2).getTtcIndex()).isEqualTo(4);
+
+        File ttcFile = dir.getPostScriptMap().get("ExpoArabic-Book");
+        assertThat(ttcFile).isNotNull();
+        assertThat(dir.getPostScriptMap().get("ExpoArabic-Bold")).isEqualTo(ttcFile);
+
+        // Survives reload even though index 0 (ExpoArabic-Light) was not selected.
+        dir.loadFontFileMap();
+        assertThat(dir.getPostScriptMap()).containsKey("ExpoArabic-Book");
+        assertThat(dir.getPostScriptMap()).containsKey("ExpoArabic-Medium");
+        assertThat(dir.getPostScriptMap()).containsKey("ExpoArabic-Bold");
+
+        dir.clearCustomFont();
+        assertThat(dir.getCustomFontName()).isNull();
+        dir.loadFontFileMap();
+        assertThat(dir.getPostScriptMap()).doesNotContainKey("ExpoArabic-Book");
+        assertThat(ttcFile.getParentFile().exists()).isFalse();
+    }
+
+    @Test
+    public void customFontFamily_multipleFilesSurvivesReload() throws Exception {
+        UpdatableFontDir dir = new UpdatableFontDir(
+                mUpdatableFontFilesDir, mParser, mFakeFsverityUtil,
+                mConfigFile, mCurrentTimeSupplier, mConfigSupplier);
+        dir.loadFontFileMap();
+
+        List<FontUpdateRequest.Font> requested = Arrays.asList(
+                new FontUpdateRequest.Font("MyFont-Regular", new FontStyle(400, 0), 0, ""),
+                new FontUpdateRequest.Font("MyFont-Bold", new FontStyle(700, 0), 0, ""));
+        try (ParcelFileDescriptor regFd = newFontFile("reg.ttf,1,MyFont-Regular");
+             ParcelFileDescriptor boldFd = newFontFile("bold.ttf,1,MyFont-Bold")) {
+            dir.installCustomFontFamily(
+                    Arrays.asList(regFd.getFileDescriptor(), boldFd.getFileDescriptor()),
+                    new int[]{ 0, 1 },
+                    new FontUpdateRequest.Family("sans-serif", requested));
+        }
+
+        FontConfig.FontFamily family = getLastFamily(dir.getSystemFontConfig(), "sans-serif");
+        assertThat(family.getFontList()).hasSize(2);
+        assertThat(family.getFontList().get(0).getPostScriptName()).isEqualTo("MyFont-Regular");
+        assertThat(family.getFontList().get(1).getPostScriptName()).isEqualTo("MyFont-Bold");
+
+        dir.loadFontFileMap();
+        assertThat(dir.getPostScriptMap()).containsKey("MyFont-Regular");
+        assertThat(dir.getPostScriptMap()).containsKey("MyFont-Bold");
+    }
+
+    @Test
+    public void customFontFamily_rejectsDuplicateStyle() throws Exception {
+        UpdatableFontDir dir = new UpdatableFontDir(
+                mUpdatableFontFilesDir, mParser, mFakeFsverityUtil,
+                mConfigFile, mCurrentTimeSupplier, mConfigSupplier);
+        dir.loadFontFileMap();
+
+        List<FontUpdateRequest.Font> requested = Arrays.asList(
+                new FontUpdateRequest.Font("FaceA", new FontStyle(400, 0), 0, ""),
+                new FontUpdateRequest.Font("FaceB", new FontStyle(400, 0), 1, ""));
+        try (ParcelFileDescriptor fd = newFontFile("dup.ttc,1,FaceA\ndup.ttc,1,FaceB")) {
+            dir.installCustomFontFamily(
+                    Collections.singletonList(fd.getFileDescriptor()),
+                    new int[]{ 0, 0 },
+                    new FontUpdateRequest.Family("sans-serif", requested));
+            fail("Expected SystemFontException for duplicate style");
+        } catch (FontManagerService.SystemFontException e) {
+            assertThat(e.getErrorCode()).isEqualTo(FontManager.RESULT_ERROR_INVALID_ARGUMENT);
+        }
+    }
+
+    @Test
+    public void customFontFamily_allowsLowerRevisionThanPreinstalled() throws Exception {
+        File preinstalled = new File(mPreinstalledFontDirs.get(0), "Preinstalled.ttf");
+        FileUtils.stringToFile(preinstalled, "Preinstalled.ttf,10,PreinstalledPS");
+        UpdatableFontDir dir = new UpdatableFontDir(
+                mUpdatableFontFilesDir, mParser, mFakeFsverityUtil,
+                mConfigFile, mCurrentTimeSupplier, (map) -> {
+            FontConfig.Font font = new FontConfig.Font(
+                    preinstalled, null, "PreinstalledPS",
+                    new FontStyle(400, FontStyle.FONT_SLANT_UPRIGHT),
+                    0, "", null, FontConfig.Font.VAR_TYPE_AXES_NONE);
+            FontConfig.FontFamily family = new FontConfig.FontFamily(
+                    Collections.singletonList(font), LocaleList.getEmptyLocaleList(),
+                    FontConfig.FontFamily.VARIANT_DEFAULT);
+            return new FontConfig(
+                    Collections.emptyList(),
+                    Collections.emptyList(),
+                    Collections.singletonList(new FontConfig.NamedFamilyList(
+                            Collections.singletonList(family), "sans-serif", null)),
+                    Collections.emptyList(), 0, 1);
+        });
+        dir.loadFontFileMap();
+
+        try (ParcelFileDescriptor fd = newFontFile("custom.ttf,1,PreinstalledPS")) {
+            dir.installCustomFont(fd.getFileDescriptor());
+        }
+        assertThat(dir.getCustomFontName()).isEqualTo("PreinstalledPS");
     }
 
     @Test

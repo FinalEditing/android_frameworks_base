@@ -155,6 +155,54 @@ public final class FontManagerService extends IFontManager.Stub {
 
     @RequiresPermission(Manifest.permission.UPDATE_FONTS)
     @Override
+    public int installCustomFontFamily(
+            @NonNull List<ParcelFileDescriptor> fontFds,
+            @NonNull int[] fontFdIndices,
+            @NonNull FontUpdateRequest familyRequest) {
+        Objects.requireNonNull(fontFds);
+        Objects.requireNonNull(fontFdIndices);
+        Objects.requireNonNull(familyRequest);
+        getContext().enforceCallingPermission(Manifest.permission.UPDATE_FONTS,
+                "UPDATE_FONTS permission required.");
+        try {
+            if (familyRequest.getType() != FontUpdateRequest.TYPE_UPDATE_FONT_FAMILY
+                    || familyRequest.getFontFamily() == null) {
+                return FontManager.RESULT_ERROR_INVALID_ARGUMENT;
+            }
+            List<FileDescriptor> fds = new java.util.ArrayList<>(fontFds.size());
+            for (ParcelFileDescriptor pfd : fontFds) {
+                if (pfd == null) {
+                    return FontManager.RESULT_ERROR_INVALID_ARGUMENT;
+                }
+                fds.add(pfd.getFileDescriptor());
+            }
+            synchronized (mUpdatableFontDirLock) {
+                if (!ensureUpdatableFontDirLocked()) {
+                    return FontManager.RESULT_ERROR_FONT_UPDATER_DISABLED;
+                }
+                mUpdatableFontDir.installCustomFontFamily(
+                        fds, fontFdIndices, familyRequest.getFontFamily());
+                updateSerializedFontMap();
+            }
+            return FontManager.RESULT_SUCCESS;
+        } catch (SystemFontException e) {
+            Slog.e(TAG, "Failed to install custom font family", e);
+            return e.getErrorCode();
+        } finally {
+            for (ParcelFileDescriptor pfd : fontFds) {
+                if (pfd != null) {
+                    try {
+                        pfd.close();
+                    } catch (IOException e) {
+                        Slog.w(TAG, "Failed to close custom font fd", e);
+                    }
+                }
+            }
+        }
+    }
+
+    @RequiresPermission(Manifest.permission.UPDATE_FONTS)
+    @Override
     public int clearCustomFont() {
         getContext().enforceCallingPermission(Manifest.permission.UPDATE_FONTS,
                 "UPDATE_FONTS permission required.");
