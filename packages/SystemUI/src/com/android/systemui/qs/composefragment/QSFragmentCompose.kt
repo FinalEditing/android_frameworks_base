@@ -245,6 +245,7 @@ import com.android.systemui.qs.panels.shared.model.SectionType
 import com.android.systemui.qs.panels.shared.model.QSLayoutItem
 import com.android.systemui.qs.panels.ui.viewmodel.EditTileViewModel
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberCustomLabelColors
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsAppearance
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.FullScreenTilePicker
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.LocalQsTileBlurVisible
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.neonHaloModifier
@@ -420,7 +421,11 @@ constructor(
 
     @Composable
     private fun Content(modifier: Modifier = Modifier) {
-        CompositionLocalProvider(LocalQSControlRenderer provides rememberQSControlRenderer()) {
+        val appearance = rememberCustomLabelColors()
+        CompositionLocalProvider(
+            LocalQSControlRenderer provides rememberQSControlRenderer(),
+            LocalQsAppearance provides appearance,
+        ) {
             ContentInner(modifier)
         }
     }

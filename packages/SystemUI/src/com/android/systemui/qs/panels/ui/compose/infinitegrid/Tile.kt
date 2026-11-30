@@ -575,8 +575,13 @@ internal data class CustomLabelColors(
     val inactiveNeonTransparency: Int = 78,
 )
 
+// A QS host provides one shared settings snapshot to all of its tiles and controls.
+// Consumers outside that host (for example the lockscreen mini player) retain their own observer.
+internal val LocalQsAppearance = compositionLocalOf<CustomLabelColors?> { null }
+
 @Composable
 internal fun rememberCustomLabelColors(): CustomLabelColors {
+    LocalQsAppearance.current?.let { return it }
     val context = LocalContext.current
     val resolver = context.contentResolver
     fun readColors(): CustomLabelColors {
@@ -609,6 +614,8 @@ internal fun rememberCustomLabelColors(): CustomLabelColors {
             }
             return if (Settings.System.getIntForUser(resolver, "qs_" + kind + "_gradient_enabled", 0, UserHandle.USER_CURRENT) != 0) 2 else 1
         }
+        val activeEffect = effect("active")
+        val inactiveEffect = effect("inactive")
         return CustomLabelColors(
             active = color("qs_active_label_color_enabled", "qs_active_label_color", 0xff000000.toInt()),
             inactive = color("qs_inactive_label_color_enabled", "qs_inactive_label_color", 0xffffffff.toInt()),
@@ -628,12 +635,12 @@ internal fun rememberCustomLabelColors(): CustomLabelColors {
             tileStyle = Settings.System.getIntForUser(
                 resolver, "qs_compose_tile_style", 0, UserHandle.USER_CURRENT
             ),
-            activeBackground = if (effect("active") !in 1..6) null else rawColor("qs_active_background_color", 0xff6200ee.toInt()),
-            activeGradientEnd = if (effect("active") in listOf(2, 4, 6)) rawColor("qs_active_gradient_end_color", 0xff0000ff.toInt()) else null,
-            inactiveBackground = if (effect("inactive") !in 1..6) null else rawColor("qs_inactive_background_color", 0xff55555f.toInt()),
-            inactiveGradientEnd = if (effect("inactive") in listOf(2, 4, 6)) rawColor("qs_inactive_gradient_end_color", 0xff0000ff.toInt()) else null,
-            activeEffect = effect("active"),
-            inactiveEffect = effect("inactive"),
+            activeBackground = if (activeEffect !in 1..6) null else rawColor("qs_active_background_color", 0xff6200ee.toInt()),
+            activeGradientEnd = if (activeEffect in listOf(2, 4, 6)) rawColor("qs_active_gradient_end_color", 0xff0000ff.toInt()) else null,
+            inactiveBackground = if (inactiveEffect !in 1..6) null else rawColor("qs_inactive_background_color", 0xff55555f.toInt()),
+            inactiveGradientEnd = if (inactiveEffect in listOf(2, 4, 6)) rawColor("qs_inactive_gradient_end_color", 0xff0000ff.toInt()) else null,
+            activeEffect = activeEffect,
+            inactiveEffect = inactiveEffect,
             activeGlowIntensity = Settings.System.getIntForUser(resolver, "qs_active_glow_intensity", 60, UserHandle.USER_CURRENT).coerceIn(0, 100),
             inactiveGlowIntensity = Settings.System.getIntForUser(resolver, "qs_inactive_glow_intensity", 60, UserHandle.USER_CURRENT).coerceIn(0, 100),
             activeNeonTransparency = Settings.System.getIntForUser(resolver, "qs_active_neon_transparency", 78, UserHandle.USER_CURRENT).coerceIn(0, 100),
