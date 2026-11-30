@@ -61,6 +61,9 @@ class AmbientPeekController @Inject constructor(
     private var durationMs = 8000L
     private var maxApps = 6
     private var initialized = false
+    private var fullyDozing = status.dozeAmount >= 1f
+    private var suppressAodIcons = false
+    private var suppressAodIconsListener: ((Boolean) -> Unit)? = null
     // Do not expose notification content until both bouncer state flows have reported.
     private var bouncerShowing = true
     private var selected: AppKey? = null
@@ -77,6 +80,14 @@ class AmbientPeekController @Inject constructor(
     private val statusCallback = object : StatusBarStateController.StateListener {
         override fun onDozingChanged(isDozing: Boolean) { resetAndRender() }
         override fun onStateChanged(newState: Int) { resetAndRender() }
+        override fun onDozeAmountChanged(linear: Float, eased: Float) {
+            updateAodIconSuppression()
+            val nowFullyDozing = linear >= 1f
+            if (fullyDozing != nowFullyDozing) {
+                fullyDozing = nowFullyDozing
+                resetAndRender()
+            }
+        }
     }
     private val collectionCallback = object : NotifCollectionListener {
         override fun onEntryAdded(entry: NotificationEntry) { resetAndRender() }
@@ -91,6 +102,7 @@ class AmbientPeekController @Inject constructor(
 
     fun attach(target: AmbientPeekTapView) {
         view = WeakReference(target)
+        fullyDozing = status.dozeAmount >= 1f
         if (!initialized) {
             initialized = true
             pipeline.get().addCollectionListener(collectionCallback)
@@ -115,6 +127,24 @@ class AmbientPeekController @Inject constructor(
         render()
     }
 
+    /**
+     * Suppress the stock AOD icon container as soon as doze begins. Peek's own icons
+     * still wait until the doze transition is complete.
+     */
+    fun setAodIconSuppressionListener(listener: ((Boolean) -> Unit)?) {
+        suppressAodIconsListener = listener
+        updateAodIconSuppression(force = true)
+    }
+
+    private fun updateAodIconSuppression(force: Boolean = false) {
+        val suppress = enabled && status.state == StatusBarState.KEYGUARD &&
+            (status.isDozing || status.dozeAmount > 0f)
+        if (force || suppress != suppressAodIcons) {
+            suppressAodIcons = suppress
+            suppressAodIconsListener?.invoke(suppress)
+        }
+    }
+
     fun detach(target: AmbientPeekTapView) {
         if (view.get() === target) {
             view.clear()
@@ -124,7 +154,7 @@ class AmbientPeekController @Inject constructor(
     }
 
     private fun isActive(): Boolean {
-        if (!enabled || !deviceProvisioned.isDeviceProvisioned || !status.isDozing ||
+        if (!enabled || !deviceProvisioned.isDeviceProvisioned || !status.isDozing || !fullyDozing ||
             status.state != StatusBarState.KEYGUARD || bouncerShowing) return false
         val user = ActivityManager.getCurrentUser()
         if (!ambientDisplayConfiguration.enabled(user) ||
@@ -188,6 +218,7 @@ class AmbientPeekController @Inject constructor(
     }
 
     private fun render() {
+        updateAodIconSuppression()
         val target = view.get() ?: return
         val sensorLocation = authController.fingerprintSensorLocation
         val sensorRadius = authController.udfpsRadius
