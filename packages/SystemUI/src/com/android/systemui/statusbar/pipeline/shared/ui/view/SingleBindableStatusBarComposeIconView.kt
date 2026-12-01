@@ -22,6 +22,7 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -88,6 +89,7 @@ class SingleBindableStatusBarComposeIconView(context: Context, attrs: AttributeS
             val iconTint: MutableStateFlow<Int> = MutableStateFlow(Color.WHITE)
             val decorTint: MutableStateFlow<Int> = MutableStateFlow(Color.WHITE)
             var shouldBeVisibleLatestVal = false
+            view.isVisible = false
 
             var isCollecting: Boolean = false
 
@@ -97,7 +99,13 @@ class SingleBindableStatusBarComposeIconView(context: Context, attrs: AttributeS
 
                 lifecycleScope.launch {
                     repeatOnLifecycle(Lifecycle.State.CREATED) {
-                        shouldBeVisible.collect { shouldBeVisibleLatestVal = it }
+                        shouldBeVisible.collect { visible ->
+                            if (shouldBeVisibleLatestVal != visible) {
+                                shouldBeVisibleLatestVal = visible
+                                view.isVisible = visible
+                                view.requestLayout()
+                            }
+                        }
                     }
                 }
 

@@ -30,13 +30,16 @@ import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
 import com.android.systemui.lifecycle.activateIn
+import com.android.systemui.shared.settings.data.repository.fakeSystemSettingsRepository
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.fake
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.fakeMobileConnectionsRepositoryKairos
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.mobileConnectionsRepositoryKairos
+import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractorImpl.Companion.KEY_COMBINE_SIGNAL_ICONS
 import com.android.systemui.testKosmos
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -49,6 +52,7 @@ class StackedMobileIconViewModelKairosTest : SysuiTestCase() {
             featureFlagsClassic.fake.apply {
                 setDefault(Flags.FILTER_PROVISIONING_NETWORK_SUBSCRIPTIONS)
             }
+            runBlocking { fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1) }
         }
 
     private val Kosmos.underTest: StackedMobileIconViewModelKairos by
@@ -110,6 +114,43 @@ class StackedMobileIconViewModelKairosTest : SysuiTestCase() {
 
             assertThat(underTest.dualSim!!.primary.level).isEqualTo(2)
             assertThat(underTest.dualSim!!.secondary.level).isEqualTo(1)
+        }
+
+    @Test
+    @EnableFlags(NewStatusBarIcons.FLAG_NAME)
+    fun dualSim_fallsBackToDefaultDataSubId_andSwapsImmediately() =
+        kosmos.runKairosTest {
+            mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1, SUB_2))
+            setIconLevel(SUB_1.subscriptionId, 1)
+            setIconLevel(SUB_2.subscriptionId, 3)
+
+            // Active sub is null, default data sub is 2 -> sub 2 is primary
+            mobileConnectionsRepositoryKairos.fake.setDefaultDataSubId(SUB_2.subscriptionId)
+
+            assertThat(underTest.primarySubId).isEqualTo(SUB_2.subscriptionId)
+            assertThat(underTest.secondarySubId).isEqualTo(SUB_1.subscriptionId)
+            assertThat(underTest.dualSim!!.primary.level).isEqualTo(3)
+            assertThat(underTest.dualSim!!.secondary.level).isEqualTo(1)
+
+            // Active sub switches to 1 -> swaps immediately
+            mobileConnectionsRepositoryKairos.fake.setActiveMobileDataSubscriptionId(
+                SUB_1.subscriptionId
+            )
+
+            assertThat(underTest.primarySubId).isEqualTo(SUB_1.subscriptionId)
+            assertThat(underTest.secondarySubId).isEqualTo(SUB_2.subscriptionId)
+            assertThat(underTest.dualSim!!.primary.level).isEqualTo(1)
+            assertThat(underTest.dualSim!!.secondary.level).isEqualTo(3)
+        }
+
+    @Test
+    @EnableFlags(NewStatusBarIcons.FLAG_NAME)
+    fun dualSim_nullWhenCombineSettingDisabled() =
+        kosmos.runKairosTest {
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 0)
+            mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1, SUB_2))
+
+            assertThat(underTest.dualSim).isNull()
         }
 
     @Test

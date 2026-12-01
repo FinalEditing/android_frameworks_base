@@ -29,6 +29,7 @@ import com.android.systemui.statusbar.pipeline.mobile.StatusBarMobileIconKairos
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.FakeMobileIconsInteractor
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
+import com.android.systemui.statusbar.pipeline.mobile.ui.SignalIconLoader
 import com.android.systemui.statusbar.pipeline.mobile.ui.VerboseMobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.util.FakeMobileMappingsProxy
 import com.android.systemui.statusbar.pipeline.shared.ConnectivityConstants
@@ -83,6 +84,7 @@ class MobileIconsViewModelTest : SysuiTestCase() {
                     override val hasDataCapabilities = true
                     override val shouldShowActivityConfig = false
                 },
+                SignalIconLoader.getInstance(context),
                 logcatTableLogBuffer(kosmos, "summaryLogger"),
                 testScope.backgroundScope,
             )

@@ -38,6 +38,9 @@ import com.android.systemui.kosmos.applicationCoroutineScope
 import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.tableLogBufferFactory
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType
@@ -52,7 +55,9 @@ import com.android.systemui.statusbar.pipeline.shared.data.repository.connectivi
 import com.android.systemui.statusbar.policy.data.repository.FakeUserSetupRepository
 import com.android.systemui.util.lifecycle.kairos.KairosBuilder
 import com.android.systemui.util.lifecycle.kairos.kairosBuilder
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 
 @SmallTest
@@ -64,6 +69,10 @@ class MobileIconsInteractorKairosAdapterTest : MobileIconsInteractorTestBase() {
             MobileConnectionsRepoWrapper(connectionsRepository).also {
                 activateKairosActivatable(it)
             }
+        val commonImsRepo =
+            mock<CommonImsRepository> {
+                on { imsIconState } doReturn MutableStateFlow(ImsIconModel())
+            }
         val kairosInteractor =
             MobileIconsInteractorKairosImpl(
                     mobileConnectionsRepo = repoK,
@@ -72,7 +81,9 @@ class MobileIconsInteractorKairosAdapterTest : MobileIconsInteractorTestBase() {
                     connectivityRepository = connectivityRepository,
                     userSetupRepo = userSetupRepo,
                     context = context,
+                    commonImsRepo = commonImsRepo,
                     featureFlagsClassic = featureFlagsClassic,
+                    systemSettingsRepository = systemSettingsRepository,
                 )
                 .also { activateKairosActivatable(it) }
         return MobileIconsInteractorKairosAdapter(

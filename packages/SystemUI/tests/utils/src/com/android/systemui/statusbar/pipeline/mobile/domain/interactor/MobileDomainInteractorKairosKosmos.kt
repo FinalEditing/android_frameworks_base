@@ -21,12 +21,22 @@ import com.android.systemui.flags.featureFlagsClassic
 import com.android.systemui.kairos.ActivatedKairosFixture
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.log.table.logcatTableLogBuffer
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.mobileConnectionsRepositoryKairos
 import com.android.systemui.statusbar.pipeline.shared.data.repository.connectivityRepository
 import com.android.systemui.statusbar.policy.data.repository.userSetupRepository
 import com.android.systemui.util.carrierConfigTracker
+import com.android.systemui.util.mockito.mock
+import com.android.systemui.util.mockito.whenever
+import kotlinx.coroutines.flow.MutableStateFlow
 
 val Kosmos.mobileIconsInteractorKairos by ActivatedKairosFixture {
+    val commonImsRepo =
+        mock<CommonImsRepository>().also {
+            whenever(it.imsIconState).thenReturn(MutableStateFlow(ImsIconModel()))
+        }
     MobileIconsInteractorKairosImpl(
         mobileConnectionsRepositoryKairos,
         carrierConfigTracker,
@@ -34,6 +44,8 @@ val Kosmos.mobileIconsInteractorKairos by ActivatedKairosFixture {
         connectivityRepository,
         userSetupRepository,
         applicationContext,
+        commonImsRepo,
         featureFlagsClassic,
+        systemSettingsRepository,
     )
 }

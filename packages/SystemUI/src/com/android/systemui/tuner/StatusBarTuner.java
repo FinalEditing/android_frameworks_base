@@ -64,6 +64,7 @@ public class StatusBarTuner extends SettingsBasePreferenceFragment {
     private void removeMobilePreferences() {
         String[] mobileKeys = new String[] {
                 "mobile",
+                "system:status_bar_combine_signal_icons",
                 "system:data_disabled_icon",
                 "call_strength",
                 "roaming",

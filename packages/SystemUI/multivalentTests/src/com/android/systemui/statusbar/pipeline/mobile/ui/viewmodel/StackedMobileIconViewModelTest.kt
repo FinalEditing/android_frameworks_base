@@ -155,6 +155,58 @@ class StackedMobileIconViewModelTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
+    fun dualSim_fallsBackToDefaultDataSubIdWhenActiveIsNull() =
+        kosmos.runTest {
+            fakeMobileIconsInteractor.filteredSubscriptions.value = listOf(SUB_1, SUB_2)
+            setIconLevel(SUB_1.subscriptionId, 1)
+            setIconLevel(SUB_2.subscriptionId, 3)
+
+            fakeMobileIconsInteractor.activeMobileDataSubscriptionId.value = null
+            fakeMobileIconsInteractor.defaultDataSubId.value = SUB_2.subscriptionId
+
+            assertThat(underTest.primarySubId).isEqualTo(SUB_2.subscriptionId)
+            assertThat(underTest.secondarySubId).isEqualTo(SUB_1.subscriptionId)
+            assertThat(underTest.dualSim!!.primary.level).isEqualTo(3)
+            assertThat(underTest.dualSim!!.secondary.level).isEqualTo(1)
+
+            // Switching default data SIM swaps immediately
+            fakeMobileIconsInteractor.defaultDataSubId.value = SUB_1.subscriptionId
+
+            assertThat(underTest.primarySubId).isEqualTo(SUB_1.subscriptionId)
+            assertThat(underTest.secondarySubId).isEqualTo(SUB_2.subscriptionId)
+            assertThat(underTest.dualSim!!.primary.level).isEqualTo(1)
+            assertThat(underTest.dualSim!!.secondary.level).isEqualTo(3)
+        }
+
+    @Test
+    @EnableFlags(NewStatusBarIcons.FLAG_NAME)
+    fun dualSim_swapsImmediatelyWhenActiveDataSubChanges() =
+        kosmos.runTest {
+            fakeMobileIconsInteractor.filteredSubscriptions.value = listOf(SUB_1, SUB_2)
+            setIconLevel(SUB_1.subscriptionId, 1)
+            setIconLevel(SUB_2.subscriptionId, 4)
+            fakeMobileIconsInteractor.getInteractorForSubId(SUB_1.subscriptionId)!!.isRoaming.value =
+                false
+            fakeMobileIconsInteractor.getInteractorForSubId(SUB_2.subscriptionId)!!.isRoaming.value =
+                true
+            fakeMobileIconsInteractor.defaultDataSubId.value = SUB_1.subscriptionId
+            fakeMobileIconsInteractor.activeMobileDataSubscriptionId.value = SUB_1.subscriptionId
+
+            assertThat(underTest.primarySubId).isEqualTo(SUB_1.subscriptionId)
+            assertThat(underTest.isRoamingVisible).isFalse()
+            assertThat(underTest.dualSim!!.primary.level).isEqualTo(1)
+
+            fakeMobileIconsInteractor.activeMobileDataSubscriptionId.value = SUB_2.subscriptionId
+
+            assertThat(underTest.primarySubId).isEqualTo(SUB_2.subscriptionId)
+            assertThat(underTest.secondarySubId).isEqualTo(SUB_1.subscriptionId)
+            assertThat(underTest.isRoamingVisible).isTrue()
+            assertThat(underTest.dualSim!!.primary.level).isEqualTo(4)
+            assertThat(underTest.dualSim!!.secondary.level).isEqualTo(1)
+        }
+
+    @Test
+    @EnableFlags(NewStatusBarIcons.FLAG_NAME)
     fun contentDescription_requiresBothIcons() =
         kosmos.runTest {
             fakeMobileIconsInteractor.filteredSubscriptions.value = listOf()
@@ -234,6 +286,7 @@ class StackedMobileIconViewModelTest : SysuiTestCase() {
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
     fun mobileContext_tracksPrimaryConnection() =
         kosmos.runTest {
+            fakeMobileIconsInteractor.defaultDataSubId.value = null
             val contextSub1 = mock(Context::class.java)
             val contextSub2 = mock(Context::class.java)
             whenever(mobileContextProvider.getMobileContextForSub(eq(SUB_1.subscriptionId), any()))

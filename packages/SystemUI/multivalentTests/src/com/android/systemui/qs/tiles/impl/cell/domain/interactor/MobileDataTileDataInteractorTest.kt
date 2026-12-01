@@ -39,10 +39,13 @@ import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.qs.flags.QsSplitInternetTile
 import com.android.systemui.qs.tiles.impl.cell.domain.model.MobileDataTileModel
 import com.android.systemui.res.R
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.fake
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.airplaneModeInteractor
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
@@ -59,6 +62,7 @@ import com.android.systemui.user.data.repository.fakeUserRepository
 import com.android.systemui.user.data.repository.userRepository
 import com.android.systemui.util.CarrierConfigTracker
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -102,8 +106,10 @@ class MobileDataTileDataInteractorTest(flags: FlagsParameterization) : SysuiTest
             connectivityRepository,
             userSetupRepo,
             testScope.backgroundScope,
+            mock<CommonImsRepository> { on { imsIconState } doReturn MutableStateFlow(ImsIconModel()) },
             context,
             featureFlags,
+            kosmos.systemSettingsRepository,
         )
 
     private val mobileContextProvider: MobileContextProvider = mock {

@@ -36,11 +36,13 @@ import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.testScope
 import com.android.systemui.kosmos.useUnconfinedTestDispatcher
+import com.android.systemui.shared.settings.data.repository.fakeSystemSettingsRepository
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.fake
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.fakeMobileConnectionsRepositoryKairos
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.mobileConnectionsRepositoryKairos
+import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractorImpl.Companion.KEY_COMBINE_SIGNAL_ICONS
 import com.android.systemui.statusbar.pipeline.shared.data.model.ConnectivitySlot
 import com.android.systemui.statusbar.pipeline.shared.data.repository.connectivityRepository
 import com.android.systemui.statusbar.pipeline.shared.data.repository.fake
@@ -849,8 +851,24 @@ class MobileIconsInteractorKairosTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
+    fun isStackable_followsCombineSignalIconsSetting() = runTest {
+        val latest by underTest.isStackable.collectLastValue()
+
+        mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1, SUB_2))
+        assertThat(latest).isFalse()
+
+        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
+        assertThat(latest).isTrue()
+
+        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 0)
+        assertThat(latest).isFalse()
+    }
+
+    @Test
+    @EnableFlags(NewStatusBarIcons.FLAG_NAME)
     fun isStackable_tracksNumberOfSubscriptions() = runTest {
         val latest by underTest.isStackable.collectLastValue()
+        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
         mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1))
         assertThat(latest).isFalse()
@@ -868,6 +886,7 @@ class MobileIconsInteractorKairosTest : SysuiTestCase() {
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
     fun isStackable_checksForTerrestrialConnections() = runTest {
         val latest by underTest.isStackable.collectLastValue()
+        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
         mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1, SUB_2))
         setNumberOfLevelsForSubId(SUB_1_ID, 5)
@@ -884,20 +903,20 @@ class MobileIconsInteractorKairosTest : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
-    fun isStackable_checksForNumberOfBars() = runTest {
+    fun isStackable_allowsDifferentNumberOfBars() = runTest {
         val latest by underTest.isStackable.collectLastValue()
+        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
-        // Number of levels is the same for both
         mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1, SUB_2))
         setNumberOfLevelsForSubId(SUB_1_ID, 5)
         setNumberOfLevelsForSubId(SUB_2_ID, 5)
 
         assertThat(latest).isTrue()
 
-        // Change the number of levels to be different than SUB_2
+        // Mixed 4-bar (5 levels) and 5-bar (6 levels) SIMs can still combine cleanly
         setNumberOfLevelsForSubId(SUB_1_ID, 6)
 
-        assertThat(latest).isFalse()
+        assertThat(latest).isTrue()
     }
 
     private suspend fun KairosTestScope.setNumberOfLevelsForSubId(subId: Int, numberOfLevels: Int) {
