@@ -44,15 +44,15 @@ import android.view.ViewStub
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.WindowManagerGlobal
-import android.widget.FrameLayout
 import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.RelativeLayout
 import android.widget.TextClock
 import android.widget.TextView
-import com.android.systemui.keyguard.ui.animation.AodContentMotion
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.graphics.ColorUtils
+import com.android.systemui.keyguard.ui.animation.AodContentMotion
 import com.android.systemui.Dependency
 import com.android.systemui.keyguard.WakefulnessLifecycle
 import com.android.systemui.media.MediaSessionManager
@@ -84,6 +84,7 @@ import org.lunaris.clockmaker.ClockDigits
 import org.lunaris.clockmaker.ClockElementAnimation
 import org.lunaris.clockmaker.ClockElementKind
 import org.lunaris.clockmaker.ClockEffects
+import org.lunaris.clockmaker.ClockFonts
 import org.lunaris.clockmaker.ClockGlass
 import org.lunaris.clockmaker.ClockGlassController
 import org.lunaris.clockmaker.ClockGlassPreload
@@ -91,10 +92,13 @@ import org.lunaris.clockmaker.ClockGlassStyle
 import org.lunaris.clockmaker.ClockPreviewGeometry
 import org.lunaris.clockmaker.ClockParallaxSettings
 import org.lunaris.clockmaker.ClockViewTransform
+import org.lunaris.clockmaker.ClockLayoutProfile
+import org.lunaris.clockmaker.DynamicClockSettings
 import org.lunaris.extrainfowidgets.ExtraInfoGridView
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 class ClockStyle @JvmOverloads constructor(
@@ -332,8 +336,9 @@ class ClockStyle @JvmOverloads constructor(
             currentShiftX = random.nextInt(BURN_IN_PROTECTION_MAX_SHIFT * 2) - BURN_IN_PROTECTION_MAX_SHIFT
             currentShiftY = random.nextInt(BURN_IN_PROTECTION_MAX_SHIFT * 2) - BURN_IN_PROTECTION_MAX_SHIFT
             currentClockView?.apply {
-                translationX = currentShiftX * aodProgress
-                translationY = currentShiftY * aodProgress
+                val progress = if (this is ClockDesignView) clockAodProgress() else aodProgress
+                translationX = currentShiftX * progress
+                translationY = currentShiftY * progress
             }
             invalidate()
             handler.postDelayed(this, BURN_IN_PROTECTION_INTERVAL)
@@ -348,17 +353,27 @@ class ClockStyle @JvmOverloads constructor(
         }
 
         override fun onDozingChanged(dozing: Boolean) {
+            if (isHomeScreenClock) return
             if (isDozing == dozing) return
             applyDozing(dozing)
         }
 
         override fun onDozeAmountChanged(linear: Float, eased: Float) {
+            if (isHomeScreenClock || isDynamicFace) return
             aodProgress = AodContentMotion.progress(linear)
-            applyAodFrame()
             parallaxDozeAmount = maxOf(linear, eased).coerceIn(0f, 1f)
             updateClockParallax()
-        }
+            dynamicClockController?.onDozeAmountChanged(eased)
             updateGlassAmount()
+            if (currentClockView is ClockDesignView) {
+                (currentClockView as ClockDesignView).setAodProgress(eased)
+                applyClockAlpha()
+                applyClockShadow()
+                applyClockScale()
+            } else {
+                applyAodFrame()
+            }
+        }
     }
 
     private val parallaxKeyguardCallback = object : KeyguardStateController.Callback {
@@ -397,33 +412,26 @@ class ClockStyle @JvmOverloads constructor(
     override fun onFinishInflate() {
         super.onFinishInflate()
         clockStub = findViewById(R.id.clock_view_stub)
+        clockContainer = findViewById(R.id.clock_frame)
         warmUpGlass()
         updateClockView()
     }
 
-    private fun warmUpGlass(design: ClockDesign? = null) {
-        val radii = design?.elements
-            ?.filter { it.visible && it.glass }
-            ?.map { it.glassStyle.normalized().blurRadius }
-            ?.distinct()?.toIntArray()
-            ?.takeIf { it.isNotEmpty() }
-            ?: intArrayOf(ClockGlassStyle().blurRadius)
-        ClockGlassPreload.warmUp(context, ActivityManager.getCurrentUser(), radii)
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = if (isDynamicFace && resources.getBoolean(R.bool.config_use_split_notification_shade))
+            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) / 2).coerceAtLeast(1),
+                MeasureSpec.getMode(widthMeasureSpec)) else widthMeasureSpec
+        val height = if (isDynamicFace || dynamicClockController?.enabled == true)
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else heightMeasureSpec
+        super.onMeasure(width, height)
+        val frame = clockContainer
+        val top = (frame?.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+        dynamicClockController?.measuredHeight(top + (frame?.measuredHeight ?: 0))?.let {
+            setMeasuredDimension(measuredWidthAndState,
+                resolveSizeAndState(it, heightMeasureSpec, measuredState shl MEASURED_HEIGHT_STATE_SHIFT))
+        }
     }
 
-    private fun updatePreviewGeometry() {
-        if (!canUpdatePreview()) return
-        val view = currentClockView ?: return
-        val frame = clockContainer ?: return
-        val params = frame.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        if (view.width <= 0 || height <= 0) return
-        val matrix = Matrix()
-        if (!ClockViewTransform.toGlobal(this, matrix, excludeAnimationOf = this,
-                excludeTransformOf = parent as? View)) return
-        val origin = floatArrayOf((frame.left + view.left).toFloat(),
-            (frame.top - params.topMargin + view.top).toFloat())
-        if (renderer !== this) {
-            val faceMatrix = Matrix()
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         if (isDynamicFace && layoutAodSource != null && currentLayoutGeometry() != layoutClockGeometry) {
@@ -431,82 +439,89 @@ class ClockStyle @JvmOverloads constructor(
         }
     }
 
-            if (!ClockViewTransform.toAncestor(renderer, this, faceMatrix,
-                    excludeTransformOf = renderer)) return
-            faceMatrix.mapPoints(origin)
+    internal val baseClockStyle: Int get() = clockStyle
+    internal val isClockDozing: Boolean get() = isDozing
+    internal val isClockSwitchingVisible: Boolean
+        get() = isShown && windowVisibility == View.VISIBLE && statusBarStateController.state == StatusBarState.KEYGUARD
+    internal val isDynamicClockTransitionRunning: Boolean
+        get() = dynamicClockController?.isAnimating == true
+    internal val isDynamicClockOnLockscreen: Boolean
+        get() = dynamicClockController?.isOnLockscreen == true
+    internal val isDynamicClockEnabled: Boolean
+        get() = dynamicClockController?.enabled == true
+    internal val isDynamicClockLayoutActive: Boolean
+        get() = dynamicClockController?.isLayoutActive == true
+    internal val layoutClockCenterY: Float
+        get() = (clockContainer?.top ?: 0) + (currentClockView?.height ?: 0) / 2f
+    internal val layoutClockHeight: Int
+        get() = (measuredHeight + if (layoutAodSource != null && clockAodProgress() > 0f)
+            currentClockView?.translationY ?: 0f else 0f).roundToInt()
+            .coerceAtLeast(0)
+    internal val canRenderParallax: Boolean
+        get() = parallaxEnabled && !isHomeScreenClock && parallaxIntensityPercent > 0 &&
+            clockOpacity > 0 && currentClockView != null
+    internal val parallaxIntensity: Float
+        get() = if (parallaxEnabled) parallaxIntensityPercent / 100f else 0f
+    internal val isClockParallaxSuspended: Boolean
+        get() = !isAttachedToWindow || !screenInteractive || isDozing || parallaxDozeAmount > 0f
+    internal val canSenseClockParallax: Boolean
+        get() = !isHomeScreenClock && !isDynamicFace && !isClockParallaxSuspended &&
+            parallaxSwitchingAllowed && isClockSwitchingVisible && alpha > 0f &&
+            (parallaxStateManaged || keyguardStateController.isShowing &&
+                !keyguardStateController.isOccluded && !keyguardStateController.isPrimaryBouncerShowing &&
+                !keyguardStateController.isKeyguardGoingAway && !keyguardStateController.isKeyguardFadingAway)
+
+    internal fun configureClockParallax(small: ClockStyle?, large: ClockStyle?,
+        fraction: Float, transitioning: Boolean) {
+        parallaxController?.configure(small, large, fraction, transitioning)
+    }
+
+    private fun updateClockParallax() {
+        if (isDynamicFace) parallaxHost?.updateClockParallax()
+        else parallaxController?.updateState()
+    }
+
+    internal fun setParallaxRotation(rotationX: Float, rotationY: Float) {
+        if (parallaxRotationX == rotationX && parallaxRotationY == rotationY) return
+        parallaxRotationX = rotationX
+        parallaxRotationY = rotationY
+        if (parallaxEnabled && !isHomeScreenClock && isShown) {
+            currentClockView?.rotationX = rotationX
+            currentClockView?.rotationY = rotationY
         }
-        matrix.mapPoints(origin)
-        val bounds = context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds
-            ?: return
-        if (bounds.width() <= 0 || bounds.height() <= 0 || view.width > bounds.width()) return
-        val displayId = display?.displayId ?: return
-        val user = ActivityManager.getCurrentUser()
-        val density = resources.displayMetrics.density
-        val infoGridInset = (12f * density).toInt()
-        var infoTopOffset = 12 + infoGridInset
-        var appWidgetBottom = bounds.height() - 2 * (96f * density).toInt()
-        var appWidgetMaxHeight = (bounds.height() * 0.45f).toInt()
-        var contentLeft = 0
-        var contentTop = 0
-        var contentWidth = bounds.width()
-        var contentHeight = bounds.height()
-        var appWidgetCenterX = bounds.width() / 2f
-        var appWidgetContentOffset = 0
-        var appWidgetTrailingOffset = 0
-        (parent as? ViewGroup)?.let { root ->
+    }
+
+    fun setNotificationPresence(present: Boolean) {
+        dynamicClockController?.setNotificationPresence(present)
+    }
+
+    fun setClockSwitchingAllowed(allowed: Boolean) {
+        parallaxStateManaged = true
+        parallaxSwitchingAllowed = allowed
+        dynamicClockController?.setSwitchingAllowed(allowed)
+        updateClockParallax()
+    }
+
+    internal fun applyNativeClockConstraints(constraints: ConstraintSet, clock: ClockController?) {
+        dynamicClockController?.applyNativeClockConstraints(constraints, clock)
+    }
+
+    internal fun createLayoutClock(profile: ClockLayoutProfile): ClockStyle {
+        val clock = LayoutInflater.from(context).inflate(R.layout.keyguard_clock_style, this, false) as ClockStyle
+        clock.id = View.generateViewId()
+        clock.isDynamicFace = true
         clock.parallaxHost = this
-            val info = root.findViewById<View>(R.id.keyguard_info_widgets)?.takeIf {
-                it.parent === root && it.visibility == View.VISIBLE && it.height > 0
-            }
-            fun contentBottom(ids: List<Int>): Int = ids.mapNotNull { root.findViewById<View>(it) }
-                .filter { it.parent === root && it.visibility == View.VISIBLE }
-                .maxOfOrNull { it.bottom }?.coerceAtLeast(bottom) ?: bottom
-            val weatherIds = listOf(R.id.keyguard_weather, R.id.default_weather_image,
-                R.id.default_weather_text)
-            val infoGrid = (info as? ViewGroup)?.let { container ->
-                (0 until container.childCount).map { container.getChildAt(it) }
-                    .firstOrNull { it is ExtraInfoGridView && it.visibility == View.VISIBLE }
-            }
-            infoTopOffset = (info?.top ?: (contentBottom(weatherIds) + 12)) - bottom +
-                (infoGrid?.top ?: infoGridInset)
-            val auxiliaryBottom = contentBottom(weatherIds + listOf(R.id.keyguard_slice_view,
-                SharedR.id.bc_smartspace_view, SharedR.id.date_smartspace_view,
-                SharedR.id.date_smartspace_view_large))
-            appWidgetContentOffset = auxiliaryBottom - bottom
-            root.findViewById<View>(R.id.keyguard_app_widget_anchor)?.let {
-                appWidgetTrailingOffset = (it.bottom - maxOf(auxiliaryBottom, info?.bottom ?: bottom))
-                    .coerceAtLeast(0)
-            }
-            val rootOrigin = floatArrayOf(0f, 0f)
-            if (ClockViewTransform.toGlobal(root, matrix, excludeTransformOf = root)) {
-                matrix.mapPoints(rootOrigin)
-                contentLeft = rootOrigin[0].roundToInt()
-                contentTop = rootOrigin[1].roundToInt()
-                contentWidth = root.width.coerceAtLeast(1)
-                contentHeight = root.height.coerceAtLeast(1)
-                val viewport = root.findViewById<View>(R.id.keyguard_app_widgets)
-                    ?.takeIf { it.width > 0 }
-                appWidgetCenterX = rootOrigin[0] + if (viewport != null)
-                    viewport.left + viewport.width / 2f else root.width / 2f
-                val reserved = (96f * density).toInt()
-                val limit = listOf(R.id.device_entry_icon_view, R.id.keyguard_indication_area,
-                    R.id.start_button, R.id.end_button, R.id.ambient_indication_container)
-                    .mapNotNull { root.findViewById<View>(it) }
-                    .filter { it.visibility != View.GONE && it.top > 0 }
-                    .minOfOrNull { it.top } ?: (root.height - reserved)
-                appWidgetBottom = rootOrigin[1].roundToInt() + limit - reserved
-                appWidgetMaxHeight = (root.height * 0.45f).toInt()
-            }
-        }
-        val key = displayId to user
-        previewGeometryKey = key
-        previewGeometries[key] = ClockPreviewGeometry(
-            displayId, user, bounds.width(), bounds.height(), origin[0].roundToInt(),
-            origin[1].roundToInt(), view.width,
-            resources.getDimensionPixelSize(R.dimen.status_bar_height) * 1.25f,
-            density, infoTopOffset, appWidgetBottom, appWidgetMaxHeight,
-            contentLeft, contentTop, contentWidth, contentHeight, appWidgetCenterX,
-            appWidgetContentOffset, appWidgetTrailingOffset,
+        clock.layoutProfile = profile
+        clock.visibility = View.INVISIBLE
+        clock.clipChildren = false
+        clock.clipToPadding = false
+        clock.textGlass.wallpaperFlags = WallpaperManager.FLAG_LOCK
+        clock.configureLayout(profile)
+        clock.setGlassTransitionAmount(glassTransitionAmount)
+        addView(clock, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return clock
+    }
+
     internal fun canMorphLayoutWith(other: ClockStyle): Boolean {
         if (currentClockView !is ClockDesignView || other.currentClockView !is ClockDesignView) return false
         val own = layoutProfile ?: return false
@@ -515,7 +530,6 @@ class ClockStyle @JvmOverloads constructor(
             target.values.filterKeys { it != ClockDesign.SETTING && it != CLOCK_SIZE_KEY } &&
             ClockDesignTransition.canMorphLayouts(clockDesign, other.clockDesign)
     }
-        clock.setGlassTransitionAmount(glassTransitionAmount)
 
     internal fun setLayoutClockTransition(target: ClockStyle?, fraction: Float): Boolean {
         val view = currentClockView as? ClockDesignView ?: return false
@@ -671,6 +685,175 @@ class ClockStyle @JvmOverloads constructor(
         )
     }
 
+    private fun configureLayout(profile: ClockLayoutProfile) {
+        layoutProfile = profile
+        profileGeneration++
+        applyingLayoutProfile = true
+        try {
+            CLOCK_TUNING_KEYS.filter { it != CLOCK_STYLE_KEY }.forEach {
+                onTuningChanged(it, profile.values[it])
+            }
+            onTuningChanged(CLOCK_STYLE_KEY, profile.style.toString())
+        } finally {
+            applyingLayoutProfile = false
+        }
+    }
+
+    internal fun setBaselineClockAlpha(value: Float) {
+        clockContainer?.apply {
+            alpha = value
+            visibility = if (value > 0f) View.VISIBLE else View.INVISIBLE
+            importantForAccessibility = if (value > 0f) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        (currentClockView as? ClockDesignView)?.animationsEnabled =
+            value > 0f && !isDozing && clockAodProgress() == 0f && clockOpacity > 0
+    }
+
+    internal fun setLayoutClockInteractive(interactive: Boolean) {
+        if (layoutClockInteractive == interactive) return
+        layoutClockInteractive = interactive
+        importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        isEnabled = interactive
+        (currentClockView as? ClockDesignView)?.animationsEnabled = interactive && clockOpacity > 0
+        if (!interactive && (wobbleAnimator != null || wobbleGlowAnimator != null)) cancelWobbleAnimation()
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+        if (isDynamicFace && !layoutClockInteractive) true else super.onInterceptTouchEvent(event)
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        dynamicClockController?.onHostVisibilityChanged()
+        updateClockParallax()
+        if (visibility == View.VISIBLE && parallaxEnabled) applyClockTransform()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        dynamicClockController?.onHostVisibilityChanged()
+        updateClockParallax()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (isDynamicFace || isHomeScreenClock) {
+            profileGeneration++
+            layoutAodGeometry = null
+            layoutClockGeometry = null
+            updateClockView()
+        } else if (dynamicClockController?.enabled == true) {
+            dynamicClockController?.onHostVisibilityChanged()
+            onDynamicClockLayoutChanged?.invoke()
+        }
+    }
+
+    internal fun updateClockVisibility() {
+        visibility = if (clockStyle != 0 || isDynamicFace || isHomeScreenClock && layoutProfile != null ||
+            isDynamicClockLayoutActive)
+            View.VISIBLE else View.GONE
+    }
+
+    private fun warmUpGlass(design: ClockDesign? = null) {
+        val radii = design?.elements
+            ?.filter { it.visible && it.glass }
+            ?.map { it.glassStyle.normalized().blurRadius }
+            ?.distinct()?.toIntArray()
+            ?.takeIf { it.isNotEmpty() }
+            ?: intArrayOf(ClockGlassStyle().blurRadius)
+        ClockGlassPreload.warmUp(context, ActivityManager.getCurrentUser(), radii)
+    }
+
+    private fun updatePreviewGeometry() {
+        if (!canUpdatePreview()) return
+        val renderer = dynamicClockController?.activeClock ?: this
+        val view = renderer.currentClockView ?: return
+        val frame = renderer.clockContainer ?: return
+        val params = frame.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        if (view.width <= 0 || height <= 0) return
+        val matrix = Matrix()
+        if (!ClockViewTransform.toGlobal(this, matrix, excludeAnimationOf = this,
+                excludeTransformOf = parent as? View)) return
+        val origin = floatArrayOf((frame.left + view.left).toFloat(),
+            (frame.top - params.topMargin + view.top).toFloat())
+        if (renderer !== this) {
+            val faceMatrix = Matrix()
+            if (!ClockViewTransform.toAncestor(renderer, this, faceMatrix,
+                    excludeTransformOf = renderer)) return
+            faceMatrix.mapPoints(origin)
+        }
+        matrix.mapPoints(origin)
+        val bounds = context.getSystemService(WindowManager::class.java)?.currentWindowMetrics?.bounds
+            ?: return
+        if (bounds.width() <= 0 || bounds.height() <= 0 || view.width > bounds.width()) return
+        val displayId = display?.displayId ?: return
+        val user = ActivityManager.getCurrentUser()
+        val density = resources.displayMetrics.density
+        val infoGridInset = (12f * density).toInt()
+        var infoTopOffset = 12 + infoGridInset
+        var appWidgetBottom = bounds.height() - 2 * (96f * density).toInt()
+        var appWidgetMaxHeight = (bounds.height() * 0.45f).toInt()
+        var contentLeft = 0
+        var contentTop = 0
+        var contentWidth = bounds.width()
+        var contentHeight = bounds.height()
+        var appWidgetCenterX = bounds.width() / 2f
+        var appWidgetContentOffset = 0
+        var appWidgetTrailingOffset = 0
+        (parent as? ViewGroup)?.let { root ->
+            val info = root.findViewById<View>(R.id.keyguard_info_widgets)?.takeIf {
+                it.parent === root && it.visibility == View.VISIBLE && it.height > 0
+            }
+            fun contentBottom(ids: List<Int>): Int = ids.mapNotNull { root.findViewById<View>(it) }
+                .filter { it.parent === root && it.visibility == View.VISIBLE }
+                .maxOfOrNull { it.bottom }?.coerceAtLeast(bottom) ?: bottom
+            val weatherIds = listOf(R.id.keyguard_weather, R.id.default_weather_image,
+                R.id.default_weather_text)
+            val infoGrid = (info as? ViewGroup)?.let { container ->
+                (0 until container.childCount).map { container.getChildAt(it) }
+                    .firstOrNull { it is ExtraInfoGridView && it.visibility == View.VISIBLE }
+            }
+            infoTopOffset = (info?.top ?: (contentBottom(weatherIds) + 12)) - bottom +
+                (infoGrid?.top ?: infoGridInset)
+            val auxiliaryBottom = contentBottom(weatherIds + listOf(R.id.keyguard_slice_view,
+                SharedR.id.bc_smartspace_view, SharedR.id.date_smartspace_view,
+                SharedR.id.date_smartspace_view_large))
+            appWidgetContentOffset = auxiliaryBottom - bottom
+            root.findViewById<View>(R.id.keyguard_app_widget_anchor)?.let {
+                appWidgetTrailingOffset = (it.bottom - maxOf(auxiliaryBottom, info?.bottom ?: bottom))
+                    .coerceAtLeast(0)
+            }
+            val rootOrigin = floatArrayOf(0f, 0f)
+            if (ClockViewTransform.toGlobal(root, matrix, excludeTransformOf = root)) {
+                matrix.mapPoints(rootOrigin)
+                contentLeft = rootOrigin[0].roundToInt()
+                contentTop = rootOrigin[1].roundToInt()
+                contentWidth = root.width.coerceAtLeast(1)
+                contentHeight = root.height.coerceAtLeast(1)
+                val viewport = root.findViewById<View>(R.id.keyguard_app_widgets)
+                    ?.takeIf { it.width > 0 }
+                appWidgetCenterX = rootOrigin[0] + if (viewport != null)
+                    viewport.left + viewport.width / 2f else root.width / 2f
+                val reserved = (96f * density).toInt()
+                val limit = listOf(R.id.device_entry_icon_view, R.id.keyguard_indication_area,
+                    R.id.start_button, R.id.end_button, R.id.ambient_indication_container)
+                    .mapNotNull { root.findViewById<View>(it) }
+                    .filter { it.visibility != View.GONE && it.top > 0 }
+                    .minOfOrNull { it.top } ?: (root.height - reserved)
+                appWidgetBottom = rootOrigin[1].roundToInt() + limit - reserved
+                appWidgetMaxHeight = (root.height * 0.45f).toInt()
+            }
+        }
+        val key = displayId to user
+        previewGeometryKey = key
+        previewGeometries[key] = ClockPreviewGeometry(
+            displayId, user, bounds.width(), bounds.height(), origin[0].roundToInt(),
+            origin[1].roundToInt(), view.width,
+            resources.getDimensionPixelSize(R.dimen.status_bar_height) * 1.25f,
+            density, infoTopOffset, appWidgetBottom, appWidgetMaxHeight,
+            contentLeft, contentTop, contentWidth, contentHeight, appWidgetCenterX,
+            appWidgetContentOffset, appWidgetTrailingOffset,
             previewWallpaperScale,
             if (previewHasWallpaperZoom) previewWallpaperPivotX else bounds.exactCenterX(),
             if (previewHasWallpaperZoom) previewWallpaperPivotY else bounds.exactCenterY(),
@@ -721,8 +904,6 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun observePreviewWallpaperZoom() {
         if (previewWallpaperZoomListener != null) return
-            layoutAodGeometry = null
-            layoutClockGeometry = null
         val displayId = display?.displayId ?: return
         val windowManager = runCatching {
             WindowManagerGlobal.getWindowManagerService()
@@ -751,56 +932,50 @@ class ClockStyle @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (callbacksRegistered) return
-        if (!isHomeScreenClock) {
+        if (!isHomeScreenClock && !isDynamicFace) {
             lockscreenClocks.add(this)
             viewTreeObserver.addOnGlobalLayoutListener(previewGeometryListener)
             viewTreeObserver.addOnPreDrawListener(previewAppearanceListener)
             observePreviewWallpaperZoom()
             HomeClockProvider.observeKeyguard()
         }
-        isDozing = !isHomeScreenClock && statusBarStateController.isDozing
+        isDozing = !isHomeScreenClock && !isDynamicFace && statusBarStateController.isDozing
+        screenInteractive = powerManager?.isInteractive == true
+        parallaxDozeAmount = if (isHomeScreenClock || isDynamicFace) 0f
+            else maxOf(statusBarStateController.dozeAmount, statusBarStateController.interpolatedDozeAmount)
+                .coerceIn(0f, 1f)
+        if (!isHomeScreenClock && !isDynamicFace) {
+            parallaxController = ClockParallaxController(this)
+        }
+        aodProgress = if (isHomeScreenClock || isDynamicFace) 0f
+            else AodContentMotion.progress(statusBarStateController.dozeAmount)
         textGlass.wallpaperFlags = if (isHomeScreenClock) WallpaperManager.FLAG_SYSTEM
             else WallpaperManager.FLAG_LOCK
-        aodProgress = AodContentMotion.progress(statusBarStateController.dozeAmount)
 
-        tunerService.addTunable(
-            this,
-            CLOCK_STYLE_KEY,
-            CLOCK_DESIGN_KEY,
-            CLOCK_MAKER_WEATHER_KEY,
-            CLOCK_COLOR_MODE_KEY,
-            CLOCK_CUSTOM_COLOR_KEY,
-            CLOCK_TEXT_OPACITY_KEY,
-            CLOCK_SHADOW_ENABLED_KEY,
-            CLOCK_SHADOW_COLOR_KEY,
-            CLOCK_SHADOW_SOFTNESS_KEY,
-            CLOCK_SHADOW_OPACITY_KEY,
-            CLOCK_FRAME_MARGIN_TOP_KEY,
-            CLOCK_SIZE_KEY,
-            CLOCK_AOD_ANIM_KEY,
-            CLOCK_ALBUM_ART_COLOR_KEY,
-            CLOCK_WOBBLE_ON_CHARGE_KEY,
-            CLOCK_FRAME_MARGIN_START_KEY,
-            HOME_CLOCK_SIZE_KEY,
-            HOME_CLOCK_MARGIN_TOP_KEY,
-            HOME_CLOCK_MARGIN_START_KEY,
-            CLOCK_GRADIENT_ENABLED_KEY,
-            CLOCK_GRADIENT_COLOR_START_KEY,
-            CLOCK_GRADIENT_COLOR_END_KEY,
-            CLOCK_GRADIENT_ANCHOR_Y_KEY,
-            CLOCK_GRADIENT_RADIUS_KEY,
-            CLOCK_TILT_X_KEY,
-            CLOCK_TILT_Y_KEY,
-            CLOCK_ROTATION_KEY,
-            CLOCK_HYPER_BLUR_KEY,
-            ClockGlass.ENABLED_SETTING,
-            ClockGlass.INTENSITY_SETTING,
-            ClockGlass.LIFT_SETTING,
-            ClockGlassStyle.SETTING,
-            ClockGlassStyle.DATE_SETTING,
-            ClockGlassStyle.SEPARATE_DATE_SETTING,
-        )
-        statusBarStateController.addCallback(statusBarStateListener)
+        if (!isDynamicFace) {
+            if (!isHomeScreenClock) {
+                val controller = dynamicClockController ?: DynamicClockController(this).also {
+                    dynamicClockController = it
+                }
+                controller.attach(statusBarStateController.interpolatedDozeAmount)
+            }
+            val keys = CLOCK_TUNING_KEYS + arrayOf(DynamicClockSettings.ENABLED, DynamicClockSettings.LAYOUTS) +
+                if (isHomeScreenClock) arrayOf(DynamicClockSettings.HOME_SMALL,
+                    Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE, Settings.Secure.LOCKSCREEN_USE_DOUBLE_LINE_CLOCK)
+                else emptyArray()
+            tunerService.addTunable(this, *keys)
+            handler.removeCallbacks(updateDynamicLayout)
+            updateDynamicLayout.run()
+            statusBarStateController.addCallback(statusBarStateListener)
+            if (!isHomeScreenClock) {
+                keyguardStateController.addCallback(parallaxKeyguardCallback)
+                wakefulnessLifecycle.addObserver(parallaxWakefulnessObserver)
+            }
+        }
+        if (isDynamicFace || isHomeScreenClock) {
+            context.contentResolver.registerContentObserver(ClockFonts.uri, true, layoutFontObserver, UserHandle.USER_ALL)
+            applyLayoutFont()
+        }
         if (albumArtColorEnabled) {
             MediaSessionManager.get().addListener(mediaDataListener)
         }
@@ -815,6 +990,7 @@ class ClockStyle @JvmOverloads constructor(
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -825,12 +1001,16 @@ class ClockStyle @JvmOverloads constructor(
         }
         context.registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         callbacksRegistered = true
+        updateClockParallax()
     }
 
     override fun onDetachedFromWindow() {
         resetHomeClockTransition()
         setGlassTransitionAmount(1f)
         super.onDetachedFromWindow()
+        parallaxController?.destroy()
+        parallaxController = null
+        setParallaxRotation(0f, 0f)
         lockscreenClocks.remove(this)
         viewTreeObserver.removeOnGlobalLayoutListener(previewGeometryListener)
         viewTreeObserver.removeOnPreDrawListener(previewAppearanceListener)
@@ -854,6 +1034,10 @@ class ClockStyle @JvmOverloads constructor(
         }
 
         statusBarStateController.removeCallback(statusBarStateListener)
+        if (!isHomeScreenClock && !isDynamicFace) {
+            keyguardStateController.removeCallback(parallaxKeyguardCallback)
+            wakefulnessLifecycle.removeObserver(parallaxWakefulnessObserver)
+        }
         tunerService.removeTunable(this)
         runCatching { MediaSessionManager.get().removeListener(mediaDataListener) }
         handler.removeCallbacks(burnInProtectionRunnable)
@@ -871,13 +1055,6 @@ class ClockStyle @JvmOverloads constructor(
             handler.removeCallbacks(updateDynamicLayout)
             handler.post(updateDynamicLayout)
             return
-        }
-        screenInteractive = powerManager?.isInteractive == true
-        parallaxDozeAmount = if (isHomeScreenClock || isDynamicFace) 0f
-            else maxOf(statusBarStateController.dozeAmount, statusBarStateController.interpolatedDozeAmount)
-                .coerceIn(0f, 1f)
-        if (!isHomeScreenClock && !isDynamicFace) {
-            parallaxController = ClockParallaxController(this)
         }
         when (key) {
             CLOCK_DESIGN_KEY -> {
@@ -903,10 +1080,6 @@ class ClockStyle @JvmOverloads constructor(
                 clockStyle = TunerService.parseInteger(newValue, DEFAULT_STYLE)
                 if (clockStyle != 0 && !isDynamicFace && !isHomeScreenClock) {
                     Settings.Secure.putIntForUser(
-            if (!isHomeScreenClock) {
-                keyguardStateController.addCallback(parallaxKeyguardCallback)
-                wakefulnessLifecycle.addObserver(parallaxWakefulnessObserver)
-            }
                         context.contentResolver,
                         Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_FACE,
                         0,
@@ -925,9 +1098,9 @@ class ClockStyle @JvmOverloads constructor(
             }
             CLOCK_TEXT_OPACITY_KEY -> {
                 clockOpacity = TunerService.parseInteger(newValue, DEFAULT_OPACITY)
-            addAction(Intent.ACTION_SCREEN_OFF)
                     .coerceIn(0, 100)
                 applyClockAlpha()
+                updateClockParallax()
             }
             CLOCK_SHADOW_ENABLED_KEY -> {
                 shadowEnabled = TunerService.parseInteger(newValue, 0) != 0
@@ -963,10 +1136,6 @@ class ClockStyle @JvmOverloads constructor(
                 if (currentClockView is ClockDesignView) updateClockAppearance()
             }
             CLOCK_ALBUM_ART_COLOR_KEY -> {
-        if (!isHomeScreenClock && !isDynamicFace) {
-            keyguardStateController.removeCallback(parallaxKeyguardCallback)
-            wakefulnessLifecycle.removeObserver(parallaxWakefulnessObserver)
-        }
                 val wasEnabled = albumArtColorEnabled
                 albumArtColorEnabled = TunerService.parseInteger(newValue, 0) != 0
                 when {
@@ -1017,7 +1186,6 @@ class ClockStyle @JvmOverloads constructor(
                 legacyGlassLift = newValue != null
                 textGlassLift = TunerService.parseInteger(newValue, ClockGlass.DEFAULT_LIFT).coerceIn(0, 100)
                 applyClockColors()
-                updateClockParallax()
             }
             ClockGlassStyle.SETTING -> {
                 textGlassStyleValue = newValue
@@ -1089,10 +1257,11 @@ class ClockStyle @JvmOverloads constructor(
         isDozing = dozing
         updateClockParallax()
         dynamicClockController?.onDozingChanged()
-        if (dozing) cancelWobbleAnimation()
+        if (dozing || currentClockView is ClockDesignView) cancelWobbleAnimation()
         applyAodFrame()
         applyClockColors()
         applyClockShadow()
+        if (currentClockView is ClockDesignView) applyClockScale()
         if (dozing) {
             startBurnInProtection()
             startAodTick()
@@ -1128,22 +1297,21 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyAodFrame() {
         val view = currentClockView ?: return
+        if (view is ClockDesignView) {
+            applyClockScale()
+            applyClockAlpha()
+            applyClockShadow()
+            return
+        }
+        val progress = if (isHomeScreenClock || isDynamicFace) 0f else aodProgress
         val scale = getScaleFactor() * if (aodAnimEnabled) {
-            AodContentMotion.clockScale(aodProgress)
+            AodContentMotion.clockScale(progress)
         } else 1f
         view.scaleX = scale
         view.scaleY = scale
-        view.translationX = currentShiftX * aodProgress
-        view.translationY = currentShiftY * aodProgress
-        (view as? ClockDesignView)?.setAodProgress(aodProgress)
+        view.translationX = currentShiftX * progress
+        view.translationY = currentShiftY * progress
         applyClockAlpha()
-    }
-
-    fun onTimeChanged() {
-        val now = System.currentTimeMillis()
-        if (now - lastUpdateTimeMillis >= UPDATE_INTERVAL_MILLIS) {
-            forceTimeUpdate()
-        }
     }
 
     internal fun clockBounds(rootTransform: Matrix? = null, bounds: RectF = RectF()): RectF? {
@@ -1274,6 +1442,13 @@ class ClockStyle @JvmOverloads constructor(
         (currentClockView as? ClockDesignView)?.glassBlurAmount = (1f - doze) * glassTransitionAmount
     }
 
+    fun onTimeChanged() {
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateTimeMillis >= UPDATE_INTERVAL_MILLIS) {
+            forceTimeUpdate()
+        }
+    }
+
     private fun forceTimeUpdate() {
         if (currentClockView == null) return
         stockClockController?.let {
@@ -1325,7 +1500,6 @@ class ClockStyle @JvmOverloads constructor(
             }
             val seedColor = if (profile.inheritStockSettings) baseSettings.seedColor else profile.color
             val controller = DefaultClockProvider(LayoutInflater.from(context), resources,
-                com.android.systemui.shared.Flags.clockReactiveVariants(),
                 context.getSystemService(Vibrator::class.java))
                 .createClock(context, ClockSettings(DEFAULT_CLOCK_ID, seedColor, axes))
             stockClockController = controller
@@ -1487,15 +1661,25 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyClockShadow() {
         val view = currentClockView ?: return
-        view.setRenderEffect(if (shadowEnabled && !isDozing) ClockEffects.shadow(shadowColor,
-            shadowOpacity, shadowSoftness, resources.displayMetrics.density) else null)
+        val progress = if (view is ClockDesignView) clockAodProgress() else if (isDozing) 1f else 0f
+        view.setRenderEffect(if (shadowEnabled && progress < 1f) ClockEffects.shadow(shadowColor,
+            (shadowOpacity * (1f - progress)).roundToInt(), shadowSoftness, resources.displayMetrics.density) else null)
     }
 
     private fun applyClockAlpha() {
         val view = currentClockView ?: return
-        view.alpha = AodContentMotion.clockAlpha(
-            aodProgress, clockOpacity / 100f, AOD_OPACITY_CAP / 100f)
-        if (view is ClockDesignView) view.animationsEnabled = clockOpacity > 0
+        if (view is ClockDesignView) {
+            val progress = clockAodProgress()
+            view.alpha = layoutAodSource?.let { source ->
+                ClockElementAnimation.lerp(ClockViewTransform.alpha(clockOpacity),
+                    ClockViewTransform.alpha(source.clockOpacity, true), progress)
+            } ?: ClockViewTransform.alpha(clockOpacity, progress)
+            view.animationsEnabled = view.alpha > 0f && !isDozing && progress == 0f &&
+                clockContainer?.visibility != View.INVISIBLE && (!isDynamicFace || layoutClockInteractive)
+        } else {
+            view.alpha = AodContentMotion.clockAlpha(
+                aodProgress, clockOpacity / 100f, ClockViewTransform.AOD_OPACITY_CAP / 100f)
+        }
     }
 
     private fun resolveClockColor(): Int {
@@ -1610,12 +1794,12 @@ class ClockStyle @JvmOverloads constructor(
 
     private fun applyClockColorsToViews() {
         (currentClockView as? ClockDesignView)?.let {
-            it.setAodProgress(aodProgress)
             it.setAppearance(ClockDesignAppearance(resolveClockColor(), gradientEnabled,
                 gradientColorStart, gradientColorEnd, gradientAnchorY, gradientRadius,
                 makerWeather || layoutAodSource != null, isDozing,
                 aodAnimation = layoutAodSource?.aodAnimEnabled ?: aodAnimEnabled,
                 digitAlignment = digitAlignment))
+            it.setAodProgress(clockAodProgress())
             return
         }
         if (isNoColorClock(clockStyle)) return
@@ -1769,7 +1953,11 @@ class ClockStyle @JvmOverloads constructor(
                 val aodScale = geometry.scale * geometry.layout.width / view.width
                 ClockElementAnimation.lerp(getScaleFactor(), aodScale, progress)
             } ?: ClockViewTransform.renderScale(layoutScale, progress, aodAnimEnabled)
-        } else getScaleFactor()
+        } else {
+            getScaleFactor() * if (aodAnimEnabled && !isHomeScreenClock && !isDynamicFace) {
+                AodContentMotion.clockScale(aodProgress)
+            } else 1f
+        }
         view.animate().cancel()
         view.scaleX = scale
         view.scaleY = scale
@@ -1777,6 +1965,7 @@ class ClockStyle @JvmOverloads constructor(
         view.pivotY = (view as? ClockDesignView)?.transformPivotY ?: (view.height / 2f)
         clockContainer?.clockScale = scale
         disableClippingOnParents(view)
+        applyClockTransform()
         layoutAodGeometry?.let { geometry ->
             val target = currentLayoutGeometry() ?: return@let
             val progress = clockAodProgress()
@@ -1784,8 +1973,6 @@ class ClockStyle @JvmOverloads constructor(
             view.translationY = (geometry.layout.y - target.y) * progress
             layoutClockGeometry = target
         }
-        applyClockTransform()
-        applyAodFrame()
     }
 
     private fun applyClockTransform() {

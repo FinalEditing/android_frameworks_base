@@ -34,19 +34,19 @@ import android.graphics.Point;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.RemoteCallbackList;
 import android.os.RemoteException;
 import android.os.Trace;
 import android.util.MathUtils;
 import android.util.Slog;
-import android.os.RemoteCallbackList;
 import android.util.SparseArray;
+import android.view.IWallpaperZoomListener;
 import android.view.SurfaceControl;
 import android.view.WindowManager;
 import android.window.ScreenCaptureInternal;
 
 import com.android.internal.R;
 import com.android.internal.annotations.VisibleForTesting;
-import android.view.IWallpaperZoomListener;
 import com.android.internal.protolog.ProtoLog;
 import com.android.internal.util.ToBooleanFunction;
 import com.android.server.wallpaper.WallpaperCropper;
@@ -499,7 +499,7 @@ class WallpaperController {
         try {
             listener.onWallpaperZoomChanged(mLockWallpaperZoomScale,
                     bounds.exactCenterX(), bounds.exactCenterY());
-        } catch (RemoteException e) {
+        } catch (RemoteException ignored) {
         }
     }
 

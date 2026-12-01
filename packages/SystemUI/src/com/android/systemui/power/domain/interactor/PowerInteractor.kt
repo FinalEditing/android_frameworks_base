@@ -87,16 +87,6 @@ constructor(
      */
     val detailedWakefulnessEvents: SharedFlow<WakefulnessModel> = repository.wakefulnessEvents
 
-    @Volatile private var screenOffBeforeWake: Boolean? = null
-
-    val isScreenOffBeforeWake: Boolean
-        get() =
-            screenOffBeforeWake
-                ?: (dozeScreenState.value == DozeScreenStateModel.OFF &&
-                    (detailedWakefulness.value.internalWakefulnessState ==
-                        WakefulnessState.ASLEEP ||
-                        screenPowerState.value == ScreenPowerState.SCREEN_OFF))
-
     /**
      * Whether we're awake (screen is on and responding to user touch) or asleep (screen is off, or
      * on AOD).
@@ -130,6 +120,16 @@ constructor(
 
     /** The screen state, related to power and controlled by [DozeScreenState] */
     val dozeScreenState: StateFlow<DozeScreenStateModel> = repository.dozeScreenState.asStateFlow()
+
+    @Volatile private var screenOffBeforeWake: Boolean? = null
+
+    val isScreenOffBeforeWake: Boolean
+        get() =
+            screenOffBeforeWake
+                ?: (dozeScreenState.value == DozeScreenStateModel.OFF &&
+                    (detailedWakefulness.value.internalWakefulnessState ==
+                        WakefulnessState.ASLEEP ||
+                        screenPowerState.value == ScreenPowerState.SCREEN_OFF))
 
     /**
      * Emits when a double-tap power button launch gesture is detected, with additional information

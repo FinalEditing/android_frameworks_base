@@ -171,9 +171,16 @@ class ClockGlassController(private val host: View) :
                 !maskPaint.equalsForTextMeasurement(view.paint) ||
                 viewport.left != left || viewport.top != top ||
                 viewport.width() != width || viewport.height() != height
-            val changed = maskChanged || this.background !== background || tint != view.currentTextColor ||
-                (exactNow && !exactBlur)
-            if (!changed && (failed || shader != null)) return !failed && shader != null
+            val changed = maskChanged || this.background !== background || (exactNow && !exactBlur)
+            if (!changed && (failed || shader != null)) {
+                if (!failed && tint != view.currentTextColor) {
+                    tint = view.currentTextColor
+                    shader?.setColorUniform("tint", tint or 0xFF000000.toInt())
+                    outlineShader?.setColorUniform("tint", tint or 0xFF000000.toInt())
+                    dirty = true
+                }
+                return !failed && shader != null
+            }
             if (applied) restore()
             paint.shader = null
             shader = null
@@ -349,7 +356,6 @@ class ClockGlassController(private val host: View) :
             field = value
             update()
         }
-
     var wallpaperFlags = WallpaperManager.FLAG_LOCK
         set(value) {
             if (field == value) return
@@ -453,7 +459,7 @@ class ClockGlassController(private val host: View) :
             ClockGlassWallpaper.get(host.context, userId, blurRadii, wallpaperFlags)
         }
         if (background == null) {
-            val loading = enabled && !preview && ClockGlassWallpaper.isPending(host.context, userId)
+            val loading = enabled && !preview && ClockGlassWallpaper.isPending(host.context, userId, wallpaperFlags)
             entries.forEach { if (loading) it.hide() else it.restore() }
             return
         }

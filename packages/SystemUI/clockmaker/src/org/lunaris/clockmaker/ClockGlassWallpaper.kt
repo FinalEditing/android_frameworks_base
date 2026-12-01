@@ -6,8 +6,11 @@
 package org.lunaris.clockmaker
 
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
 import android.graphics.Bitmap
@@ -38,6 +41,17 @@ internal object ClockGlassWallpaper {
     private val listeners = mutableSetOf<Runnable>()
     private var generation = 0
     private var manager: WallpaperManager? = null
+    private var unlockReceiverRegistered = false
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (Intent.ACTION_USER_UNLOCKED == intent.action) {
+                main.post {
+                    reset()
+                    listeners.toList().forEach { it.run() }
+                }
+            }
+        }
+    }
     private val galleryUri = Uri.parse("content://org.lunaris.lockstyles.clockglass/wallpaper")
     private var galleryResolver: ContentResolver? = null
     private val galleryChanged = object : ContentObserver(main) {
@@ -71,6 +85,13 @@ internal object ClockGlassWallpaper {
                 galleryResolver = app.contentResolver
             }.onFailure { Log.w("ClockGlass", "Cannot watch gallery wallpaper", it) }
         }
+        if (!unlockReceiverRegistered) {
+            runCatching {
+                app.registerReceiverAsUser(unlockReceiver, UserHandle.ALL,
+                    IntentFilter(Intent.ACTION_USER_UNLOCKED), null, main)
+                unlockReceiverRegistered = true
+            }.onFailure { Log.w("ClockGlass", "Cannot watch user unlock", it) }
+        }
         listeners.add(listener)
     }
 
@@ -78,19 +99,20 @@ internal object ClockGlassWallpaper {
         listeners.remove(listener)
     }
 
-    private fun keyFor(context: Context, user: Int): Key {
+    private fun keyFor(context: Context, user: Int, which: Int): Key {
         val metrics = context.resources.displayMetrics
         return Key(user, metrics.widthPixels.coerceAtLeast(1), metrics.heightPixels.coerceAtLeast(1),
-            runCatching { context.display?.displayId ?: 0 }.getOrDefault(0))
+            runCatching { context.display?.displayId ?: 0 }.getOrDefault(0), which)
     }
 
-    fun isPending(context: Context, user: Int): Boolean {
-        val key = keyFor(context, user)
+    fun isPending(context: Context, user: Int, which: Int = WallpaperManager.FLAG_LOCK): Boolean {
+        val key = keyFor(context, user, which)
         return key in loading || (cache.get(key) == null && key !in attempted)
     }
 
-    fun get(context: Context, user: Int, requestedBlurRadii: IntArray): ClockGlass? {
-        val key = keyFor(context, user)
+    fun get(context: Context, user: Int, requestedBlurRadii: IntArray,
+        which: Int = WallpaperManager.FLAG_LOCK): ClockGlass? {
+        val key = keyFor(context, user, which)
         val cached = cache.get(key)
         if (cached?.generation == generation) return cached.material
         if (key in loading || !attempted.add(key)) return cached?.material

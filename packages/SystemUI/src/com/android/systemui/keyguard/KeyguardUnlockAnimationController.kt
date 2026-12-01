@@ -38,8 +38,8 @@ import androidx.core.math.MathUtils
 import com.android.app.animation.Interpolators
 import com.android.internal.R
 import com.android.keyguard.KeyguardViewController
-import com.android.systemui.keyguard.ui.animation.AodContentMotion
 import com.android.systemui.clocks.HomeClockProvider
+import com.android.systemui.keyguard.ui.animation.AodContentMotion
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.flags.FeatureFlags
@@ -748,6 +748,7 @@ constructor(
         setSurfaceBehindAppearAmount(1f, wallpapers = false)
 
         try {
+            HomeClockProvider.playUnlockAnimation(true, LAUNCHER_ICONS_ANIMATION_DURATION_MS, 0)
             // Begin the animation, waiting for the shade to animate out.
             launcherUnlockController?.playUnlockAnimation(
                 true, /* unlocked */
@@ -760,7 +761,7 @@ constructor(
             // would mean prepareToUnlock was called (blanking Launcher in preparation for
             // the beginning of the unlock animation), but then somehow we were unable to
             // call playUnlockAnimation to animate the icons back in.
-            HomeClockProvider.playUnlockAnimation(true, LAUNCHER_ICONS_ANIMATION_DURATION_MS, 0)
+            HomeClockProvider.finishUnlock(true)
             Log.e(
                 TAG,
                 "launcherUnlockAnimationController was dead, but non-null. " +
@@ -783,7 +784,6 @@ constructor(
         // As soon as the shade starts animating out of the way, start the canned unlock animation,
         // which will finish keyguard exit when it completes. The in-window animations in the
         // Launcher window will end on their own.
-            HomeClockProvider.finishUnlock(true)
         if (openingWallpapers?.isNotEmpty() == true) {
             fadeOutWallpaper()
         }

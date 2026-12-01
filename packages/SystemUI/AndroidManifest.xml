@@ -1279,6 +1279,12 @@
                 android:resource="@xml/fileprovider" />
         </provider>
 
+        <provider android:name=".keyguard.KeyguardSliceProvider"
+                  android:authorities="com.android.systemui.keyguard"
+                  android:grantUriPermissions="true"
+                  android:exported="true">
+        </provider>
+
         <provider
             android:name=".clocks.HomeClockProvider"
             android:authorities="com.android.systemui.homeclock"
@@ -1294,12 +1300,6 @@
             android:singleUser="true"
             android:exported="true"
             android:permission="android.permission.STATUS_BAR_SERVICE" />
-
-        <provider android:name=".keyguard.KeyguardSliceProvider"
-                  android:authorities="com.android.systemui.keyguard"
-                  android:grantUriPermissions="true"
-                  android:exported="true">
-        </provider>
 
         <receiver android:name=".media.dialog.MediaOutputDialogReceiver"
                   android:exported="true">

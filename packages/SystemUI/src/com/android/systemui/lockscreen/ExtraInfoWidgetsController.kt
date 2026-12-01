@@ -112,11 +112,8 @@ constructor(
                 }
 
                 override fun onDozeAmountChanged(linear: Float, eased: Float) {
-                    applyAodFrame(linear)
-                }
-
-                override fun onDozeAmountChanged(linear: Float, eased: Float) {
                     updateGlassBlur(eased)
+                    applyAodFrame(linear)
                 }
 
                 override fun onStateChanged(newState: Int) {
@@ -303,18 +300,18 @@ constructor(
             render()
         }
 
-        private fun updateGlassBlur(dozeAmount: Float) {
-            val amount = 1f - dozeAmount.coerceIn(0f, 1f)
-            extra.glassBlurAmount = amount
-            freeform.glassBlurAmount = amount
-        }
-
         private fun updateAwake() {
             source?.setAwake(
                 (if (independent) freeform.isShown else isShown) &&
                     status.state == StatusBarState.KEYGUARD &&
                     !status.isDozing
             )
+        }
+
+        private fun updateGlassBlur(dozeAmount: Float) {
+            val amount = 1f - dozeAmount.coerceIn(0f, 1f)
+            extra.glassBlurAmount = amount
+            freeform.glassBlurAmount = amount
         }
 
         private fun applyAodFrame(linear: Float) {
