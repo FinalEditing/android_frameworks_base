@@ -26,6 +26,7 @@ import com.android.systemui.kairos.combine
 import com.android.systemui.kairos.flatMap
 import com.android.systemui.kairos.map
 import com.android.systemui.kairos.stateOf
+import com.android.systemui.kairos.util.nameTag
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
@@ -52,6 +53,13 @@ constructor(
 
     private val signalIconLoader = SignalIconLoader.getInstance(context)
 
+    private val reloadVersionState: KairosState<Int> =
+        builder.buildState {
+            signalIconLoader.reloadVersion.toState(
+                nameTag("StackedMobileIconViewModelKairos.reloadVersion")
+            )
+        }
+
     private val isStackable: Boolean by
         builder.hydratedComposeStateOf(
             "StackedMobileIconViewModelKairos.isStackable",
@@ -60,15 +68,42 @@ constructor(
         )
 
     private val iconList: KairosState<List<MobileIconViewModelKairos>> =
-        combine(mobileIcons.icons, mobileIcons.activeSubscriptionId) { iconsBySubId, activeSubId ->
+        combine(
+            mobileIcons.icons,
+            mobileIcons.activeSubscriptionId,
+            mobileIcons.defaultSubscriptionId,
+        ) { iconsBySubId, activeSubId, defaultSubId ->
+            val primarySubId = when {
+                activeSubId != null && activeSubId in iconsBySubId -> activeSubId
+                defaultSubId != null && defaultSubId in iconsBySubId -> defaultSubId
+                else -> null
+            }
             buildList {
-                activeSubId?.let { iconsBySubId[activeSubId]?.let { add(it) } }
-                addAll(iconsBySubId.values.asSequence().filter { it.subscriptionId != activeSubId })
+                primarySubId?.let { iconsBySubId[it]?.let { add(it) } }
+                addAll(iconsBySubId.values.asSequence().filter { it.subscriptionId != primarySubId })
             }
         }
 
-    override val useCustomOverlays: Boolean
-        get() = signalIconLoader.hasOverlayIcons()
+    override val overlayVersion: Int by
+        builder.hydratedComposeStateOf(
+            "StackedMobileIconViewModelKairos.overlayVersion",
+            reloadVersionState,
+            initialValue = signalIconLoader.reloadVersion.value,
+        )
+
+    override val useCustomOverlays: Boolean by
+        builder.hydratedComposeStateOf(
+            "StackedMobileIconViewModelKairos.useCustomOverlays",
+            reloadVersionState.map { signalIconLoader.hasOverlayIcons() },
+            initialValue = signalIconLoader.hasOverlayIcons(),
+        )
+
+    override val dotShapeStyle: SignalIconLoader.DotShapeStyle by
+        builder.hydratedComposeStateOf(
+            "StackedMobileIconViewModelKairos.dotShapeStyle",
+            reloadVersionState.map { signalIconLoader.dotShapeStyle },
+            initialValue = signalIconLoader.dotShapeStyle,
+        )
 
     override val dualSim: DualSim? by
         builder.hydratedComposeStateOf(

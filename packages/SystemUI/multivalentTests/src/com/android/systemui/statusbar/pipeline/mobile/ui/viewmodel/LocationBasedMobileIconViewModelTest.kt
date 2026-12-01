@@ -22,8 +22,11 @@ import com.android.systemui.SysuiTestCase
 import com.android.systemui.flags.FakeFeatureFlagsClassic
 import com.android.systemui.flags.Flags
 import com.android.systemui.log.table.logcatTableLogBuffer
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.connectivity.MobileIconCarrierIdOverridesFake
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.airplaneModeInteractor
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.ResolvedNetworkType
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.FakeMobileConnectionRepository
@@ -39,7 +42,9 @@ import com.android.systemui.statusbar.policy.data.repository.FakeUserSetupReposi
 import com.android.systemui.testKosmos
 import com.android.systemui.util.CarrierConfigTracker
 import com.android.systemui.util.mockito.mock
+import com.android.systemui.util.mockito.whenever
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.TestScope
@@ -99,6 +104,10 @@ class LocationBasedMobileIconViewModelTest : SysuiTestCase() {
 
         connectivityRepository.apply { setMobileConnected() }
 
+        val commonImsRepo =
+            mock<CommonImsRepository>().also {
+                whenever(it.imsIconState).thenReturn(MutableStateFlow(ImsIconModel()))
+            }
         iconsInteractor =
             MobileIconsInteractorImpl(
                 connectionsRepository,
@@ -107,8 +116,10 @@ class LocationBasedMobileIconViewModelTest : SysuiTestCase() {
                 connectivityRepository,
                 FakeUserSetupRepository(),
                 testScope.backgroundScope,
+                commonImsRepo,
                 context,
                 flags,
+                kosmos.systemSettingsRepository,
             )
 
         interactor =

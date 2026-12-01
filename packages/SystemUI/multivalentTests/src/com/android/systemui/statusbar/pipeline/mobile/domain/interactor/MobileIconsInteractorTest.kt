@@ -34,13 +34,18 @@ import com.android.systemui.kosmos.collectLastValue
 import com.android.systemui.kosmos.runCurrent
 import com.android.systemui.kosmos.runTest
 import com.android.systemui.kosmos.testScope
+import com.android.systemui.shared.settings.data.repository.fakeSystemSettingsRepository
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.core.NewStatusBarIcons
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.model.SubscriptionModel
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.FakeMobileConnectionRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.fake
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.fakeMobileConnectionsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.mobileConnectionsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.mobileConnectionsRepositoryLogbufferName
+import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractorImpl.Companion.KEY_COMBINE_SIGNAL_ICONS
 import com.android.systemui.statusbar.pipeline.shared.data.model.ConnectivitySlot
 import com.android.systemui.statusbar.pipeline.shared.data.repository.connectivityRepository
 import com.android.systemui.statusbar.pipeline.shared.data.repository.fake
@@ -49,6 +54,7 @@ import com.android.systemui.testKosmos
 import com.android.systemui.util.CarrierConfigTracker
 import com.google.common.truth.Truth.assertThat
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,17 +64,24 @@ import org.mockito.kotlin.whenever
 @SmallTest
 @RunWith(AndroidJUnit4::class)
 class MobileIconsInteractorTest : MobileIconsInteractorTestBase() {
-    override fun Kosmos.createInteractor() =
-        MobileIconsInteractorImpl(
+    override fun Kosmos.createInteractor(): MobileIconsInteractor {
+        val commonImsRepo =
+            mock<CommonImsRepository>().also {
+                whenever(it.imsIconState).thenReturn(MutableStateFlow(ImsIconModel()))
+            }
+        return MobileIconsInteractorImpl(
             mobileConnectionsRepository,
             carrierConfigTracker,
             tableLogger = mock(),
             connectivityRepository,
             FakeUserSetupRepository(),
             testScope.backgroundScope,
+            commonImsRepo,
             context,
             featureFlagsClassic,
+            systemSettingsRepository,
         )
+    }
 
     @Test
     fun iconInteractor_cachedPerSubId() =
@@ -963,9 +976,26 @@ abstract class MobileIconsInteractorTestBase : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
+    fun isStackable_followsCombineSignalIconsSetting() =
+        kosmos.runTest {
+            val latest by collectLastValue(underTest.isStackable)
+
+            connectionsRepository.setSubscriptions(listOf(SUB_1, SUB_2))
+            assertThat(latest).isFalse()
+
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
+            assertThat(latest).isTrue()
+
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 0)
+            assertThat(latest).isFalse()
+        }
+
+    @Test
+    @EnableFlags(NewStatusBarIcons.FLAG_NAME)
     fun isStackable_tracksNumberOfSubscriptions() =
         kosmos.runTest {
             val latest by collectLastValue(underTest.isStackable)
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
             connectionsRepository.setSubscriptions(listOf(SUB_1))
             assertThat(latest).isFalse()
@@ -983,6 +1013,7 @@ abstract class MobileIconsInteractorTestBase : SysuiTestCase() {
     fun isStackable_removeAllSubscriptions() =
         kosmos.runTest {
             val latest by collectLastValue(underTest.isStackable)
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
             connectionsRepository.setSubscriptions(listOf(SUB_1, SUB_2))
             assertThat(latest).isTrue()
@@ -996,6 +1027,7 @@ abstract class MobileIconsInteractorTestBase : SysuiTestCase() {
     fun isStackable_checksForTerrestrialConnections() =
         kosmos.runTest {
             val latest by collectLastValue(underTest.isStackable)
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
             connectionsRepository.setSubscriptions(listOf(SUB_1, SUB_2))
             setNumberOfLevelsForSubId(SUB_1_ID, 5)
@@ -1012,21 +1044,21 @@ abstract class MobileIconsInteractorTestBase : SysuiTestCase() {
 
     @Test
     @EnableFlags(NewStatusBarIcons.FLAG_NAME)
-    fun isStackable_checksForNumberOfBars() =
+    fun isStackable_allowsDifferentNumberOfBars() =
         kosmos.runTest {
             val latest by collectLastValue(underTest.isStackable)
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
 
-            // Number of levels is the same for both
             connectionsRepository.setSubscriptions(listOf(SUB_1, SUB_2))
             setNumberOfLevelsForSubId(SUB_1_ID, 5)
             setNumberOfLevelsForSubId(SUB_2_ID, 5)
 
             assertThat(latest).isTrue()
 
-            // Change the number of levels to be different than SUB_2
+            // Mixed 4-bar (5 levels) and 5-bar (6 levels) SIMs can still combine cleanly
             setNumberOfLevelsForSubId(SUB_1_ID, 6)
 
-            assertThat(latest).isFalse()
+            assertThat(latest).isTrue()
         }
 
     private fun setNumberOfLevelsForSubId(subId: Int, numberOfLevels: Int) {

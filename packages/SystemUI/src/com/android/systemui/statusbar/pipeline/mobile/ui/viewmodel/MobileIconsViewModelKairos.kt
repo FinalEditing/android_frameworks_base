@@ -87,6 +87,9 @@ constructor(
     val activeSubscriptionId: State<Int?> =
         interactor.activeDataIconInteractor.map { it?.subscriptionId }
 
+    val defaultSubscriptionId: State<Int?> =
+        interactor.defaultDataIconInteractor.map { it?.subscriptionId }
+
     val subscriptionIds: State<List<Int>> =
         interactor.filteredSubscriptions.map { subscriptions ->
             subscriptions.map { it.subscriptionId }

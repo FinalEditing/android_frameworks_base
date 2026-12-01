@@ -70,4 +70,6 @@
     <string name="quick_settings_bypass_charging_active">نشط</string>
     <string name="quick_settings_bypass_charging_waiting">وصّل الشاحن</string>
     <string name="quick_settings_bypass_charging_off">متوقف</string>
+    <string name="status_bar_combine_signal_icons_title">دمج أيقونات الشبكة</string>
+    <string name="status_bar_combine_signal_icons_summary">دمج شريحتي الشبكة في أيقونة واحدة بنقاط سفلية</string>
 </resources>

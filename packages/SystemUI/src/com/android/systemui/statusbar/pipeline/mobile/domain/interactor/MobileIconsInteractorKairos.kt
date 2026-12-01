@@ -41,6 +41,7 @@ import com.android.systemui.kairos.stateOf
 import com.android.systemui.kairos.util.nameTag
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.dagger.MobileSummaryLog
 import com.android.systemui.statusbar.pipeline.mobile.StatusBarMobileIconKairos
@@ -157,6 +158,7 @@ constructor(
     private val context: Context,
     commonImsRepo: CommonImsRepository,
     private val featureFlagsClassic: FeatureFlagsClassic,
+    private val systemSettingsRepository: SystemSettingsRepository,
 ) : MobileIconsInteractorKairos, KairosBuilder by kairosBuilder() {
 
     override val mobileIsDefault: State<Boolean> =
@@ -307,20 +309,31 @@ constructor(
             .applyLatestSpecForKey(name = nameTag("MobileIconsInteractorKairosImpl.icons"))
     }
 
+    private val combineSignalIconsEnabled: State<Boolean> = buildState {
+        systemSettingsRepository
+            .boolSetting(
+                MobileIconsInteractorImpl.KEY_COMBINE_SIGNAL_ICONS,
+                defaultValue = false,
+            )
+            .toState(initialValue = false)
+    }
+
     override val isStackable: State<Boolean> =
         if (NewStatusBarIcons.isEnabled) {
-            icons.flatMap { iconsBySubId: Map<Int, MobileIconInteractorKairos> ->
-                iconsBySubId.values
-                    .map { it.signalLevelIcon }
-                    .combine { signalLevelIcons ->
-                        // These are only stackable if:
-                        // - They are cellular
-                        // - There's exactly two
-                        // - They have the same number of levels
-                        signalLevelIcons
-                            .filterIsInstance<SignalIconModel.CellularTypeIconModel.Cellular>()
-                            .let { it.size == 2 && it[0].numberOfLevels == it[1].numberOfLevels }
-                    }
+            combine(
+                icons.flatMap { iconsBySubId: Map<Int, MobileIconInteractorKairos> ->
+                    iconsBySubId.values
+                        .map { it.signalLevelIcon }
+                        .combine { signalLevelIcons ->
+                            // Stackable when there are exactly two terrestrial cellular connections
+                            signalLevelIcons
+                                .filterIsInstance<SignalIconModel.CellularTypeIconModel.Cellular>()
+                                .size == 2
+                        }
+                },
+                combineSignalIconsEnabled,
+            ) { canStack, combineEnabled ->
+                canStack && combineEnabled
             }
         } else {
             stateOf(false)

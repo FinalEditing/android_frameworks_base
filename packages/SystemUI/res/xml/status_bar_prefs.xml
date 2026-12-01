@@ -97,6 +97,13 @@
         android:key="mobile"
         android:title="@string/quick_settings_cellular_detail_title" />
 
+    <com.android.systemui.tuner.TunerSwitch
+        android:icon="@drawable/ic_statusbar_combined_signal"
+        android:key="system:status_bar_combine_signal_icons"
+        android:title="@string/status_bar_combine_signal_icons_title"
+        android:summary="@string/status_bar_combine_signal_icons_summary"
+        sysui:defValue="false" />
+
     <com.android.systemui.tuner.StatusBarSwitch
         android:icon="@drawable/ic_statusbar_data_saver"
         android:key="data_saver"

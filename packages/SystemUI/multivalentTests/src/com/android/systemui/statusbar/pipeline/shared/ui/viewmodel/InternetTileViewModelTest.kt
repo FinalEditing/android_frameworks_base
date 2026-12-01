@@ -32,12 +32,15 @@ import com.android.systemui.flags.Flags
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.qs.tileimpl.QSTileImpl.ResourceIcon
 import com.android.systemui.res.R
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.connectivity.WifiIcons
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.fake
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.airplaneModeInteractor
 import com.android.systemui.statusbar.pipeline.ethernet.domain.EthernetInteractor
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
@@ -61,6 +64,7 @@ import com.android.systemui.statusbar.policy.data.repository.FakeUserSetupReposi
 import com.android.systemui.testKosmos
 import com.android.systemui.util.CarrierConfigTracker
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -123,6 +127,10 @@ class InternetTileViewModelTest : SysuiTestCase() {
             setMobileConnectionRepositoryMap(mapOf(SUB_1_ID to mobileConnectionRepository))
         }
 
+        val commonImsRepo =
+            mock<CommonImsRepository>().also {
+                whenever(it.imsIconState).thenReturn(MutableStateFlow(ImsIconModel()))
+            }
         mobileIconsInteractor =
             MobileIconsInteractorImpl(
                 mobileConnectionsRepository,
@@ -131,8 +139,10 @@ class InternetTileViewModelTest : SysuiTestCase() {
                 connectivityRepository,
                 userSetupRepo,
                 testScope.backgroundScope,
+                commonImsRepo,
                 context,
                 flags,
+                kosmos.systemSettingsRepository,
             )
 
         underTest =

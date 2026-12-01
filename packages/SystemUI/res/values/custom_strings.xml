@@ -37,6 +37,10 @@
     <!-- 4G icon -->
     <string name="show_fourg_icon_title">4G icon</string>
 
+    <!-- Combined dual-SIM signal icon -->
+    <string name="status_bar_combine_signal_icons_title">Combine signal icons</string>
+    <string name="status_bar_combine_signal_icons_summary">Stack dual SIM signal bars into one icon</string>
+
     <!-- WiFi Standard icon -->
     <string name="wifi_standard_icon_title">WiFi standard</string>
 

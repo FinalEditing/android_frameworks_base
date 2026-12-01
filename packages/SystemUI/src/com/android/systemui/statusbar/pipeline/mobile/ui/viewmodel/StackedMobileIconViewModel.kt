@@ -55,6 +55,8 @@ interface StackedMobileIconViewModel : Activatable {
     val isIconVisible: Boolean
 
     val useCustomOverlays: Boolean
+    val overlayVersion: Int
+    val dotShapeStyle: SignalIconLoader.DotShapeStyle
     val primaryIcon: SignalIconModel.CellularTypeIconModel.Cellular?
     val secondaryIcon: SignalIconModel.CellularTypeIconModel.Cellular?
     val primarySubId: Int?
@@ -85,13 +87,26 @@ constructor(
 
     private val signalIconLoader = SignalIconLoader.getInstance(context)
 
+    private val effectivePrimarySubIdFlow: Flow<Int?> =
+        combine(
+            mobileIconsViewModel.mobileSubViewModels.map { vms -> vms.map { it.subscriptionId } },
+            mobileIconsViewModel.activeMobileDataSubscriptionId,
+            mobileIconsViewModel.defaultDataSubId,
+        ) { subIds, activeSubId, defaultSubId ->
+            when {
+                activeSubId != null && activeSubId in subIds -> activeSubId
+                defaultSubId != null && defaultSubId in subIds -> defaultSubId
+                else -> null
+            }
+        }
+
     private val iconViewModelFlow: Flow<List<MobileIconViewModelCommon>> =
         combine(
             mobileIconsViewModel.mobileSubViewModels,
-            mobileIconsViewModel.activeMobileDataSubscriptionId,
-        ) { viewModels, activeSubId ->
-            // Sort to get the active subscription first, if it's set
-            viewModels.sortedByDescending { it.subscriptionId == activeSubId }
+            effectivePrimarySubIdFlow,
+        ) { viewModels, primarySubId ->
+            // Sort to get the active (or default data) subscription first
+            viewModels.sortedByDescending { it.subscriptionId == primarySubId }
         }
 
     private val _dualSim: Flow<DualSim?> =
@@ -107,8 +122,20 @@ constructor(
             dualSim != null && isStackable
         }
 
-    override val useCustomOverlays: Boolean
-        get() = signalIconLoader.hasOverlayIcons()
+    override val overlayVersion: Int by
+        signalIconLoader.reloadVersion.hydratedStateOf(
+            initialValue = signalIconLoader.reloadVersion.value
+        )
+
+    override val useCustomOverlays: Boolean by
+        signalIconLoader.reloadVersion
+            .map { signalIconLoader.hasOverlayIcons() }
+            .hydratedStateOf(initialValue = signalIconLoader.hasOverlayIcons())
+
+    override val dotShapeStyle: SignalIconLoader.DotShapeStyle by
+        signalIconLoader.reloadVersion
+            .map { signalIconLoader.dotShapeStyle }
+            .hydratedStateOf(initialValue = signalIconLoader.dotShapeStyle)
 
     override val dualSim: DualSim? by
         _dualSim

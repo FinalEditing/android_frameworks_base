@@ -33,12 +33,15 @@ import com.android.systemui.flags.FakeFeatureFlagsClassic
 import com.android.systemui.flags.Flags
 import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.res.R
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.connectivity.MobileIconCarrierIdOverridesFake
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.AirplaneModeRepository
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.airplaneModeRepository
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.AirplaneModeInteractor
 import com.android.systemui.statusbar.pipeline.airplane.domain.interactor.airplaneModeInteractor
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
 import com.android.systemui.statusbar.pipeline.mobile.data.model.DataConnectionState
 import com.android.systemui.statusbar.pipeline.mobile.data.model.NetworkNameModel
@@ -61,9 +64,11 @@ import com.android.systemui.statusbar.systemstatusicons.flags.DisableSystemStatu
 import com.android.systemui.statusbar.systemstatusicons.flags.EnableSystemStatusIconsInCompose
 import com.android.systemui.testKosmos
 import com.android.systemui.util.CarrierConfigTracker
+import com.android.systemui.util.mockito.mock
 import com.android.systemui.util.mockito.whenever
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -125,6 +130,10 @@ class MobileIconViewModelTest : SysuiTestCase() {
         airplaneModeRepository = kosmos.airplaneModeRepository
         connectivityRepository = kosmos.connectivityRepository.fake
 
+        val commonImsRepo =
+            mock<CommonImsRepository>().also {
+                whenever(it.imsIconState).thenReturn(MutableStateFlow(ImsIconModel()))
+            }
         iconsInteractor =
             MobileIconsInteractorImpl(
                 connectionsRepository,
@@ -133,8 +142,10 @@ class MobileIconViewModelTest : SysuiTestCase() {
                 connectivityRepository,
                 FakeUserSetupRepository(),
                 testScope.backgroundScope,
+                commonImsRepo,
                 context,
                 flags,
+                kosmos.systemSettingsRepository,
             )
 
         interactor =

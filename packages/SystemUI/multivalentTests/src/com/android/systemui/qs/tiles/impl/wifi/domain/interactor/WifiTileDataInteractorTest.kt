@@ -34,9 +34,12 @@ import com.android.systemui.log.table.logcatTableLogBuffer
 import com.android.systemui.qs.flags.QsSplitInternetTile
 import com.android.systemui.qs.tiles.impl.wifi.domain.model.WifiTileModel
 import com.android.systemui.res.R
+import com.android.systemui.shared.settings.data.repository.systemSettingsRepository
 import com.android.systemui.statusbar.connectivity.WifiIcons
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
 import com.android.systemui.statusbar.pipeline.airplane.data.repository.FakeAirplaneModeRepository
+import com.android.systemui.statusbar.pipeline.ims.data.model.ImsIconModel
+import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.FakeMobileConnectionRepository
 import com.android.systemui.statusbar.pipeline.mobile.data.repository.FakeMobileConnectionsRepository
 import com.android.systemui.statusbar.pipeline.mobile.domain.interactor.MobileIconsInteractor
@@ -52,6 +55,7 @@ import com.android.systemui.statusbar.policy.data.repository.FakeUserSetupReposi
 import com.android.systemui.testKosmos
 import com.android.systemui.util.CarrierConfigTracker
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -97,6 +101,10 @@ class WifiTileDataInteractorTest(flags: FlagsParameterization) : SysuiTestCase()
         val wifiInteractor =
             WifiInteractorImpl(connectivityRepository, wifiRepository, testScope.backgroundScope)
 
+        val commonImsRepo =
+            mock<CommonImsRepository>().also {
+                whenever(it.imsIconState).thenReturn(MutableStateFlow(ImsIconModel()))
+            }
         mobileIconsInteractor =
             MobileIconsInteractorImpl(
                 mobileConnectionsRepository,
@@ -105,10 +113,12 @@ class WifiTileDataInteractorTest(flags: FlagsParameterization) : SysuiTestCase()
                 connectivityRepository,
                 FakeUserSetupRepository(),
                 testScope.backgroundScope,
+                commonImsRepo,
                 context,
                 FakeFeatureFlagsClassic().also {
                     it.set(Flags.FILTER_PROVISIONING_NETWORK_SUBSCRIPTIONS, true)
                 },
+                kosmos.systemSettingsRepository,
             )
 
         underTest = WifiTileDataInteractor(context, FakeAirplaneModeRepository(), wifiInteractor)
