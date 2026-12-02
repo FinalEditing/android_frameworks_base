@@ -34,14 +34,35 @@ constructor(context: Context, attrs: AttributeSet? = null) :
     /** Whether the notification shelf is aligned to end. */
     var alignToEnd = false
 
-    private var mAlignToCenterShelf = false
+    private var shelfAlignment = ALIGN_LEFT
+    private var shelfEdgeInsetPx = 0
 
     override fun setAlignToCenter(alignToCenter: Boolean) {
-        super.setAlignToCenter(alignToCenter)
-        mAlignToCenterShelf = alignToCenter
+        setShelfHorizontalAlignment(if (alignToCenter) ALIGN_CENTER else ALIGN_LEFT)
     }
 
-    override fun isAlignToCenter(): Boolean = mAlignToCenterShelf
+    fun setShelfHorizontalAlignment(alignment: Int) {
+        val clamped = alignment.coerceIn(ALIGN_LEFT, ALIGN_RIGHT)
+        shelfAlignment = clamped
+        super.setHorizontalAlignment(clamped)
+    }
+
+    fun setShelfEdgeInset(insetPx: Int) {
+        shelfEdgeInsetPx = insetPx.coerceAtLeast(0)
+        super.setHorizontalEdgeInset(shelfEdgeInsetPx)
+    }
+
+    override fun isAlignToCenter(): Boolean = shelfAlignment == ALIGN_CENTER
+
+    private fun alignedBlockLeft(): Float {
+        val contentWidth = actualWidth.toFloat()
+        val maxLeft = (width - contentWidth).coerceAtLeast(0f)
+        return when (shelfAlignment) {
+            ALIGN_CENTER -> maxLeft / 2f
+            ALIGN_RIGHT -> (maxLeft - shelfEdgeInsetPx).coerceAtLeast(0f)
+            else -> shelfEdgeInsetPx.toFloat().coerceAtMost(maxLeft)
+        }
+    }
 
     /**
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.
@@ -50,15 +71,7 @@ constructor(context: Context, attrs: AttributeSet? = null) :
         if (!NotificationMinimalism.isEnabled) {
             return super.getLeftBound()
         }
-
-        if (mAlignToCenterShelf) {
-            return centeredIconLeftBound()
-        }
-
-        if (isAlignedToRight) {
-            return (max(width - actualWidth, 0) + actualPaddingStart)
-        }
-        return actualPaddingStart
+        return (alignedBlockLeft() + actualPaddingStart).coerceAtLeast(0f)
     }
 
     /**
@@ -69,31 +82,8 @@ constructor(context: Context, attrs: AttributeSet? = null) :
         if (!NotificationMinimalism.isEnabled) {
             return super.getRightBound()
         }
-
-        if (mAlignToCenterShelf) {
-            val contentWidth = calculateCenteredContentWidth()
-            val blockLeft = centeredBlockLeft(contentWidth)
-            return (blockLeft + contentWidth - actualPaddingEnd).coerceAtMost(width.toFloat())
-        }
-
-        if (isAlignedToRight) {
-            return width - actualPaddingEnd
-        }
-        return actualWidth - actualPaddingEnd
-    }
-
-    private fun centeredIconLeftBound(): Float {
-        val contentWidth = calculateCenteredContentWidth()
-        val blockLeft = centeredBlockLeft(contentWidth)
-        return (blockLeft + actualPaddingStart).coerceAtLeast(0f)
-    }
-
-    private fun centeredBlockLeft(contentWidth: Float): Float {
-        return ((width - contentWidth) / 2f).coerceAtLeast(0f)
-    }
-
-    private fun calculateCenteredContentWidth(): Float {
-        return actualWidth.toFloat()
+        return (alignedBlockLeft() + actualWidth - actualPaddingEnd)
+            .coerceAtMost(width.toFloat())
     }
 
     /**
@@ -105,24 +95,14 @@ constructor(context: Context, attrs: AttributeSet? = null) :
         if (!NotificationMinimalism.isEnabled) {
             return super.getRtlIconTranslationX(iconState, iconView)
         }
-
-        if (mAlignToCenterShelf) {
-            val contentWidth = calculateCenteredContentWidth()
-            val blockLeft = centeredBlockLeft(contentWidth)
-            val iconLeft = (blockLeft + actualPaddingStart).coerceAtLeast(0f)
-            val iconRight = (blockLeft + contentWidth - actualPaddingEnd).coerceAtMost(width.toFloat())
-            return (iconRight - (iconState.xTranslation - iconLeft) - iconView.width)
-                .coerceAtLeast(0f)
-        }
-
         if (!isLayoutRtl) {
             return iconState.xTranslation
         }
-
-        if (isAlignedToRight) {
-            return width * 2 - actualWidth - iconState.xTranslation - iconView.width
-        }
-        return actualWidth - iconState.xTranslation - iconView.width
+        val blockLeft = alignedBlockLeft()
+        val iconLeft = (blockLeft + actualPaddingStart).coerceAtLeast(0f)
+        val iconRight = (blockLeft + actualWidth - actualPaddingEnd).coerceAtMost(width.toFloat())
+        return (iconRight - (iconState.xTranslation - iconLeft) - iconView.width)
+            .coerceAtLeast(0f)
     }
 
     @VisibleForTesting
@@ -131,6 +111,6 @@ constructor(context: Context, attrs: AttributeSet? = null) :
             if (!NotificationMinimalism.isEnabled) {
                 return isLayoutRtl
             }
-            return alignToEnd xor isLayoutRtl
+            return shelfAlignment == ALIGN_RIGHT
         }
 }

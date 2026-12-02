@@ -7857,7 +7857,42 @@ public final class Settings {
         /**
          * @hide
          */
+        @Readable
         public static final String NOTIFICATION_ICONS_CENTER_ALIGNED = "notification_icons_center_aligned";
+
+        /**
+         * Lockscreen notification icons horizontal alignment:
+         * 0 = left, 1 = center, 2 = right.
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_ALIGNMENT =
+                "lockscreen_notif_icons_alignment";
+
+        /**
+         * Lockscreen compact notification icons visual style:
+         * 0 = compact pill, 1 = individual circles, 2 = clean icons only (no background).
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_STYLE =
+                "lockscreen_notif_icons_style";
+
+        /**
+         * Lockscreen notification icons vertical offset in dp.
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_OFFSET_Y =
+                "lockscreen_notif_icons_offset_y";
+
+        /**
+         * Lockscreen notification icons horizontal edge margin in dp (used for left/right alignment).
+         * @hide
+         */
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_MARGIN_X =
+                "lockscreen_notif_icons_margin_x";
 
         /**
          * @hide

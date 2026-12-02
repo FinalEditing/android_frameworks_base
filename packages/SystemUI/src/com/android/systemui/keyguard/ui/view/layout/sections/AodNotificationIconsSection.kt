@@ -107,22 +107,20 @@ constructor(
         val height = context.resources.getDimensionPixelSize(R.dimen.notification_shelf_height)
         val isVisible = rootViewModel.isNotifIconContainerVisible.value
         val isFullWidthShade = shadeModeInteractor.isFullWidthShade.value
-        val isCentered = isCenterAlignmentEnabled()
+        val offsetYPx = getVerticalOffsetPx()
 
         constraintSet.apply {
-            connect(nicId, TOP, AodPromotedNotificationSection.viewId, BOTTOM, bottomMargin)
+            val topMargin = (bottomMargin + offsetYPx).coerceAtLeast(0)
+            connect(nicId, TOP, AodPromotedNotificationSection.viewId, BOTTOM, topMargin)
 
             setGoneMargin(nicId, BOTTOM, bottomMargin)
             setVisibility(nicId, if (isVisible.value) VISIBLE else GONE)
 
-            if (NotificationMinimalism.isEnabled && isCentered) {
+            if (NotificationMinimalism.isEnabled || isFullWidthShade) {
                 connect(nicId, START, PARENT_ID, START, horizontalMargin)
                 connect(nicId, END, PARENT_ID, END, horizontalMargin)
-            } else if (!isFullWidthShade) {
-                // Don't create a start constraint, so the icons can hopefully right-align.
             } else {
-                connect(nicId, START, PARENT_ID, START, horizontalMargin)
-                connect(nicId, END, PARENT_ID, END, horizontalMargin)
+                // Don't create a start constraint, so the icons can hopefully right-align.
             }
 
             constrainHeight(nicId, height)
@@ -136,19 +134,56 @@ constructor(
         nicBindingDisposable?.dispose()
     }
 
-    private fun isCenterAlignmentEnabled(): Boolean {
-        if (!NotificationMinimalism.isEnabled) return false
-        return Settings.System.getIntForUser(
+    private fun getHorizontalAlignment(): Int {
+        if (!NotificationMinimalism.isEnabled) return NotificationIconContainer.ALIGN_LEFT
+        val raw = Settings.System.getIntForUser(
             context.contentResolver,
-            Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
+            Settings.System.LOCKSCREEN_NOTIF_ICONS_ALIGNMENT,
+            -1,
+            UserHandle.USER_CURRENT,
+        )
+        if (raw < 0) {
+            val legacyCenter = Settings.System.getIntForUser(
+                context.contentResolver,
+                Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
+                0,
+                UserHandle.USER_CURRENT,
+            ) == 1
+            return if (legacyCenter) NotificationIconContainer.ALIGN_CENTER
+            else NotificationIconContainer.ALIGN_LEFT
+        }
+        return raw.coerceIn(
+            NotificationIconContainer.ALIGN_LEFT,
+            NotificationIconContainer.ALIGN_RIGHT,
+        )
+    }
+
+    private fun getHorizontalEdgeInsetPx(): Int {
+        if (!NotificationMinimalism.isEnabled) return 0
+        val marginDp = Settings.System.getIntForUser(
+            context.contentResolver,
+            Settings.System.LOCKSCREEN_NOTIF_ICONS_MARGIN_X,
             0,
             UserHandle.USER_CURRENT,
-        ) == 1
+        ).coerceIn(0, 64)
+        return (marginDp * context.resources.displayMetrics.density).toInt()
+    }
+
+    private fun getVerticalOffsetPx(): Int {
+        if (!NotificationMinimalism.isEnabled) return 0
+        val offsetDp = Settings.System.getIntForUser(
+            context.contentResolver,
+            Settings.System.LOCKSCREEN_NOTIF_ICONS_OFFSET_Y,
+            0,
+            UserHandle.USER_CURRENT,
+        ).coerceIn(-120, 180)
+        return (offsetDp * context.resources.displayMetrics.density).toInt()
     }
 
     private fun applyCenterAlignment() {
         if (!::nic.isInitialized) return
-        nic.setAlignToCenter(isCenterAlignmentEnabled())
+        nic.setHorizontalAlignment(getHorizontalAlignment())
+        nic.setHorizontalEdgeInset(getHorizontalEdgeInsetPx())
     }
 
     private fun registerCenterIconsObserver(constraintLayout: ConstraintLayout) {
@@ -162,12 +197,21 @@ constructor(
                 cs.applyTo(constraintLayout)
             }
         }
-        context.contentResolver.registerContentObserver(
-            Settings.System.getUriFor(Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED),
-            false,
-            centerIconsObserver!!,
-            UserHandle.USER_ALL,
+        val observer = centerIconsObserver!!
+        val keys = listOf(
+            Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
+            Settings.System.LOCKSCREEN_NOTIF_ICONS_ALIGNMENT,
+            Settings.System.LOCKSCREEN_NOTIF_ICONS_MARGIN_X,
+            Settings.System.LOCKSCREEN_NOTIF_ICONS_OFFSET_Y,
         )
+        for (key in keys) {
+            context.contentResolver.registerContentObserver(
+                Settings.System.getUriFor(key),
+                false,
+                observer,
+                UserHandle.USER_ALL,
+            )
+        }
     }
 
     private fun unregisterCenterIconsObserver() {

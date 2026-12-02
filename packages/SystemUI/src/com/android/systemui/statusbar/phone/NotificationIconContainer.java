@@ -57,6 +57,10 @@ public class NotificationIconContainer extends ViewGroup {
     private static final String TAG = "NotifIconContainer";
     private static final int NO_VALUE = Integer.MIN_VALUE;
     private static final boolean DEBUG = false;
+    public static final int ALIGN_LEFT = 0;
+    public static final int ALIGN_CENTER = 1;
+    public static final int ALIGN_RIGHT = 2;
+
     private static final boolean DEBUG_OVERFLOW = false;
     private static final int CANNED_ANIMATION_DURATION = 100;
     private static final AnimationProperties DOT_ANIMATION_PROPERTIES = new AnimationProperties() {
@@ -123,6 +127,9 @@ public class NotificationIconContainer extends ViewGroup {
     private boolean mAnimationsEnabled = true;
     private ArrayMap<String, StatusBarIcon> mReplacingIcons;
     private boolean mAlignToCenter = false;
+    private boolean mUseExplicitHorizontalAlignment = false;
+    private int mHorizontalAlignment = ALIGN_LEFT;
+    private int mHorizontalEdgeInsetPx = 0;
     // Keep track of the last visible icon so collapsed container can report on its location
     private IconState mLastVisibleIconState;
     private IconState mFirstVisibleIconState;
@@ -559,6 +566,12 @@ public class NotificationIconContainer extends ViewGroup {
 
     /** We need this to keep icons ordered from right to left when RTL. */
     protected float getRtlIconTranslationX(IconState iconState, View iconView) {
+        if (mUseExplicitHorizontalAlignment && NotificationMinimalism.isEnabled()) {
+            float iconLeft = getLeftBound();
+            float iconRight = getRightBound();
+            return Math.max(0f,
+                    iconRight - (iconState.getXTranslation() - iconLeft) - iconView.getWidth());
+        }
         return getWidth() - iconState.getXTranslation() - iconView.getWidth();
     }
 
@@ -576,17 +589,53 @@ public class NotificationIconContainer extends ViewGroup {
      * @return The right boundary (not the RTL compatible end) of the area that icons can be added.
      */
     protected float getRightBound() {
-        if (mAlignToCenter && NotificationMinimalism.isEnabled()) {
+        if ((mAlignToCenter || mUseExplicitHorizontalAlignment)
+                && NotificationMinimalism.isEnabled()) {
             float contentWidth = computeVisibleIconsWidth();
-            float blockLeft = centeredBlockLeft(contentWidth);
-            return blockLeft + contentWidth - getActualPaddingEnd();
+            float blockLeft = alignedBlockLeft(contentWidth);
+            return Math.min(getActualWidth(), blockLeft + contentWidth - getActualPaddingEnd());
         }
         return getActualWidth() - getActualPaddingEnd();
     }
 
     public void setAlignToCenter(boolean alignToCenter) {
-        if (mAlignToCenter == alignToCenter) return;
-        mAlignToCenter = alignToCenter;
+        setHorizontalAlignment(alignToCenter ? ALIGN_CENTER : ALIGN_LEFT, alignToCenter);
+    }
+
+    public void setHorizontalAlignment(int alignment) {
+        setHorizontalAlignment(alignment, true);
+    }
+
+    private void setHorizontalAlignment(int alignment, boolean explicit) {
+        int clamped = Math.max(ALIGN_LEFT, Math.min(ALIGN_RIGHT, alignment));
+        boolean center = clamped == ALIGN_CENTER;
+        if (mHorizontalAlignment == clamped
+                && mAlignToCenter == center
+                && mUseExplicitHorizontalAlignment == explicit) {
+            return;
+        }
+        mHorizontalAlignment = clamped;
+        mAlignToCenter = center;
+        mUseExplicitHorizontalAlignment = explicit;
+        refreshIconLayout();
+    }
+
+    public void setHorizontalEdgeInset(int insetPx) {
+        int clamped = Math.max(0, insetPx);
+        if (mHorizontalEdgeInsetPx == clamped) return;
+        mHorizontalEdgeInsetPx = clamped;
+        refreshIconLayout();
+    }
+
+    public int getHorizontalAlignment() {
+        return mHorizontalAlignment;
+    }
+
+    public int getHorizontalEdgeInset() {
+        return mHorizontalEdgeInsetPx;
+    }
+
+    private void refreshIconLayout() {
         if (mIsStaticLayout) {
             updateState();
         } else {
@@ -602,28 +651,39 @@ public class NotificationIconContainer extends ViewGroup {
     private float computeVisibleIconsWidth() {
         if (mIconSize == 0) return 0f;
         float weightedWidth = 0f;
+        int visibleCount = 0;
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             IconState state = mIconStates.get(child);
             if (state != null && !state.hidden && state.iconAppearAmount > 0f) {
                 weightedWidth += state.iconAppearAmount * mIconSize;
+                visibleCount++;
             }
         }
         if (weightedWidth == 0f) return 0f;
+        weightedWidth += Math.max(0, visibleCount - 1) * mIconSpacing;
         return getActualPaddingStart() + weightedWidth + getActualPaddingEnd();
     }
 
-    private float centeredBlockLeft(float contentWidth) {
-        return Math.max((getActualWidth() - contentWidth) / 2f, 0f);
+    private float alignedBlockLeft(float contentWidth) {
+        float maxLeft = Math.max(getActualWidth() - contentWidth, 0f);
+        if (mHorizontalAlignment == ALIGN_CENTER) {
+            return maxLeft / 2f;
+        } else if (mHorizontalAlignment == ALIGN_RIGHT) {
+            return Math.max(0f, maxLeft - mHorizontalEdgeInsetPx);
+        } else {
+            return Math.min(mHorizontalEdgeInsetPx, maxLeft);
+        }
     }
 
     /**
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.
      */
     protected float getLeftBound() {
-        if (mAlignToCenter && NotificationMinimalism.isEnabled()) {
+        if ((mAlignToCenter || mUseExplicitHorizontalAlignment)
+                && NotificationMinimalism.isEnabled()) {
             float contentWidth = computeVisibleIconsWidth();
-            float blockLeft = centeredBlockLeft(contentWidth);
+            float blockLeft = alignedBlockLeft(contentWidth);
             return blockLeft + getActualPaddingStart();
         }
         return getActualPaddingStart();
