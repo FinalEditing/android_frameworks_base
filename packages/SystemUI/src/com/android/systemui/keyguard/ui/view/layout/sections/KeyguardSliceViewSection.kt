@@ -20,6 +20,8 @@ package com.android.systemui.keyguard.ui.view.layout.sections
 import android.content.Context
 import android.os.Handler
 import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import androidx.constraintlayout.widget.Barrier
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
@@ -63,29 +65,35 @@ constructor(
     val aodBurnInViewModel: AodBurnInViewModel,
     val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
 ) : KeyguardSection() {
-    private lateinit var sliceView: KeyguardSliceView
+    private var sliceView: KeyguardSliceView? = null
     private var disposableHandle: DisposableHandle? = null
 
     // Custom clock styles draw their own date, so the slice would only overlap them.
-    // Snapshot taken in addViews() so that the other callbacks match what was inflated.
-    private var shouldShowSliceView: Boolean = false
+    private fun shouldHideSliceView(): Boolean =
+        smartspaceController.isEnabled || smartspaceController.isCustomClockEnabled
 
     override fun addViews(constraintLayout: ConstraintLayout) {
-        shouldShowSliceView =
-            !smartspaceController.isEnabled && !smartspaceController.isCustomClockEnabled
-        if (!shouldShowSliceView) return
-        sliceView =
+        constraintLayout.findViewById<View>(R.id.keyguard_slice_view)?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+        }
+        sliceView = null
+        if (shouldHideSliceView()) return
+        val inflated =
             layoutInflater.inflate(R.layout.keyguard_slice_view, null, false) as KeyguardSliceView
-        constraintLayout.addView(sliceView)
+        sliceView = inflated
+        constraintLayout.addView(inflated)
     }
 
     override fun bindData(constraintLayout: ConstraintLayout) {
-        if (!shouldShowSliceView) return
+        disposableHandle?.dispose()
+        disposableHandle = null
+        if (shouldHideSliceView()) return
+        val view = sliceView ?: return
         val controller =
             KeyguardSliceViewController(
                 handler,
                 bgHandler,
-                sliceView,
+                view,
                 activityStarter,
                 configurationController,
                 dumpManager,
@@ -96,10 +104,9 @@ constructor(
         controller.setupUri(null)
         controller.init()
 
-        disposableHandle?.dispose()
         disposableHandle =
             KeyguardSliceViewBinder.bind(
-                sliceView,
+                view,
                 keyguardInteractor,
                 controller,
                 aodBurnInViewModel,
@@ -107,7 +114,13 @@ constructor(
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
-        if (!shouldShowSliceView) return
+        if (shouldHideSliceView()) {
+            if (R.id.keyguard_slice_view in constraintSet.knownIds) {
+                constraintSet.setVisibility(R.id.keyguard_slice_view, ConstraintSet.GONE)
+                constraintSet.setAlpha(R.id.keyguard_slice_view, 0f)
+            }
+            return
+        }
         val dateWeatherPaddingStart = KeyguardSmartspaceViewModel.getDateWeatherStartMargin(context)
         constraintSet.apply {
             connect(
@@ -155,10 +168,16 @@ constructor(
     }
 
     override fun removeViews(constraintLayout: ConstraintLayout) {
-        if (!shouldShowSliceView) return
         disposableHandle?.dispose()
         disposableHandle = null
-        constraintLayout.removeView(R.id.keyguard_slice_view)
-        shouldShowSliceView = false
+        sliceView?.let {
+            if (it.parent == constraintLayout) {
+                constraintLayout.removeView(it)
+            }
+        }
+        constraintLayout.findViewById<View>(R.id.keyguard_slice_view)?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+        }
+        sliceView = null
     }
 }

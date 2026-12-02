@@ -328,10 +328,20 @@ constructor(
 
     val isCustomClockEnabled: Boolean
         get() {
+            val userId = userTracker.userId
             val customClock =
-                secureSettings.getIntForUser(Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE, 0, userTracker.userId) !=
-                    0
-            return customClock
+                secureSettings.getIntForUser(
+                    Settings.Secure.LOCK_SCREEN_CUSTOM_CLOCK_STYLE,
+                    0,
+                    userId,
+                ) != 0
+            val dynamicClock =
+                secureSettings.getIntForUser(
+                    Settings.Secure.LOCK_SCREEN_DYNAMIC_CLOCK_ENABLED,
+                    0,
+                    userId,
+                ) != 0
+            return customClock || dynamicClock
         }
 
     val isWeatherEnabled: Boolean

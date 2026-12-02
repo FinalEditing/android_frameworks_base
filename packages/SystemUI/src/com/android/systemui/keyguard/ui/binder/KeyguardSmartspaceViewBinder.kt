@@ -208,7 +208,7 @@ object KeyguardSmartspaceViewBinder {
         // Visibility is controlled by updateTargetVisibility in CardPagerAdapter
         keyguardRootView.findViewById<Layer>(R.id.burn_in_layer)?.apply {
             val smartspaceView =
-                keyguardRootView.requireViewById<View>(sharedR.id.bc_smartspace_view)
+                keyguardRootView.findViewById<View>(sharedR.id.bc_smartspace_view) ?: return
             if (smartspaceView.visibility == View.VISIBLE) {
                 addView(smartspaceView)
             } else {
@@ -238,7 +238,7 @@ object KeyguardSmartspaceViewBinder {
         constraintLayout.findViewById<Layer>(R.id.burn_in_layer)?.apply {
             if (smartspaceViewModel.isSmartspaceEnabled) {
                 val dateView =
-                    constraintLayout.requireViewById<View>(sharedR.id.date_smartspace_view)
+                    constraintLayout.findViewById<View>(sharedR.id.date_smartspace_view) ?: return
                 addView(dateView)
             }
         }
@@ -249,11 +249,9 @@ object KeyguardSmartspaceViewBinder {
         smartspaceViewModel: KeyguardSmartspaceViewModel,
     ) {
         constraintLayout.findViewById<Layer>(R.id.burn_in_layer)?.apply {
-            if (smartspaceViewModel.isSmartspaceEnabled) {
-                val dateView =
-                    constraintLayout.requireViewById<View>(sharedR.id.date_smartspace_view)
-                removeView(dateView)
-            }
+            val dateView =
+                constraintLayout.findViewById<View>(sharedR.id.date_smartspace_view) ?: return
+            removeView(dateView)
         }
     }
 
