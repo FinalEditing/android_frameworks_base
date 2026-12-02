@@ -981,13 +981,13 @@ abstract class MobileIconsInteractorTestBase : SysuiTestCase() {
             val latest by collectLastValue(underTest.isStackable)
 
             connectionsRepository.setSubscriptions(listOf(SUB_1, SUB_2))
-            assertThat(latest).isFalse()
-
-            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
             assertThat(latest).isTrue()
 
             fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 0)
             assertThat(latest).isFalse()
+
+            fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
+            assertThat(latest).isTrue()
         }
 
     @Test

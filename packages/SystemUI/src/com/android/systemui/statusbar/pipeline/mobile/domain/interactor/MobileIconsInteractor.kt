@@ -337,7 +337,7 @@ constructor(
             .stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
 
     private val combineSignalIconsEnabled: Flow<Boolean> =
-        systemSettingsRepository.boolSetting(KEY_COMBINE_SIGNAL_ICONS, defaultValue = false)
+        systemSettingsRepository.boolSetting(KEY_COMBINE_SIGNAL_ICONS, defaultValue = true)
 
     override val isStackable =
         if (NewStatusBarIcons.isEnabled) {

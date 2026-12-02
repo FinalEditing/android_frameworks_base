@@ -26,7 +26,7 @@ import android.content.res.Resources
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -41,6 +41,8 @@ import com.android.systemui.dagger.SysUISingleton
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,12 +66,17 @@ class SignalIconLoader @Inject constructor(
     @Volatile private var userPreferenceEnabled: Boolean = false
     @Volatile var activeOverlayPackage: String? = null
         private set
+    @Volatile private var overlayResources: Resources? = null
     @Volatile var dotShapeStyle: DotShapeStyle = DotShapeStyle.PILL
+        private set
+    @Volatile var useStackedThemedOverlays: Boolean = false
         private set
 
     private val contentResolver: ContentResolver = context.contentResolver
     private val reloadCallbacks = CopyOnWriteArrayList<() -> Unit>()
     private val contentBoundsCache = ConcurrentHashMap<Int, RectF>()
+    private val trimmedBitmapCache = ConcurrentHashMap<Long, Bitmap>()
+    private val cropBoundsCache = ConcurrentHashMap<Long, Rect>()
 
     private val _reloadVersion = MutableStateFlow(0)
     val reloadVersion: StateFlow<Int> = _reloadVersion.asStateFlow()
@@ -109,6 +116,7 @@ class SignalIconLoader @Inject constructor(
             val overlayFilter = IntentFilter(Intent.ACTION_OVERLAY_CHANGED).apply {
                 addDataScheme("package")
                 addDataSchemeSpecificPart("android", PatternMatcher.PATTERN_LITERAL)
+                addDataSchemeSpecificPart(SYSTEMUI_PACKAGE, PatternMatcher.PATTERN_LITERAL)
             }
             context.registerReceiver(broadcastReceiver, overlayFilter, Context.RECEIVER_EXPORTED)
         } catch (e: Exception) {
@@ -118,6 +126,11 @@ class SignalIconLoader @Inject constructor(
         try {
             contentResolver.registerContentObserver(
                 Settings.System.getUriFor(SETTING_KEY),
+                false,
+                settingsObserver
+            )
+            contentResolver.registerContentObserver(
+                Settings.System.getUriFor(KEY_COMBINE_THEMED_STACKED),
                 false,
                 settingsObserver
             )
@@ -148,7 +161,7 @@ class SignalIconLoader @Inject constructor(
                 iconSize = resources.getDimensionPixelSize(id)
                 return
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
 
         iconSize = (24 * resources.displayMetrics.density).toInt()
@@ -159,24 +172,42 @@ class SignalIconLoader @Inject constructor(
             val overlayManager = IOverlayManager.Stub.asInterface(
                 ServiceManager.getService(Context.OVERLAY_SERVICE)
             ) ?: return null
-            val infos = overlayManager.getOverlayInfosForTarget("android", UserHandle.USER_SYSTEM)
-                ?: return null
 
-            val signalOverlay = infos.firstOrNull {
-                it.isEnabled && CATEGORY_SIGNAL_ICON == it.category
-            }?.packageName
-            if (signalOverlay != null) {
-                return signalOverlay
+            val androidInfos =
+                overlayManager.getOverlayInfosForTarget("android", UserHandle.USER_SYSTEM)
+            if (androidInfos != null) {
+                val signalOverlay = androidInfos.firstOrNull {
+                    it.isEnabled && CATEGORY_SIGNAL_ICON == it.category
+                }?.packageName
+                if (signalOverlay != null) {
+                    return signalOverlay
+                }
+
+                val iconPackAndroidOverlay = androidInfos.firstOrNull {
+                    it.isEnabled && CATEGORY_ICON_PACK_ANDROID == it.category
+                }?.packageName
+                if (
+                    iconPackAndroidOverlay != null &&
+                    packageProvidesSignalDrawables(iconPackAndroidOverlay)
+                ) {
+                    return iconPackAndroidOverlay
+                }
             }
 
-            val iconPackOverlay = infos.firstOrNull {
-                it.isEnabled && CATEGORY_ICON_PACK_ANDROID == it.category
+            val sysuiInfos =
+                overlayManager.getOverlayInfosForTarget(SYSTEMUI_PACKAGE, UserHandle.USER_SYSTEM)
+            val iconPackSysuiOverlay = sysuiInfos?.firstOrNull {
+                it.isEnabled && CATEGORY_ICON_PACK_SYSTEMUI == it.category
             }?.packageName
-            if (iconPackOverlay != null && packageProvidesSignalDrawables(iconPackOverlay)) {
-                return iconPackOverlay
+            if (
+                iconPackSysuiOverlay != null &&
+                packageProvidesSignalDrawables(iconPackSysuiOverlay)
+            ) {
+                return iconPackSysuiOverlay
             }
+
             null
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -185,13 +216,18 @@ class SignalIconLoader @Inject constructor(
         return try {
             val res = context.packageManager.getResourcesForApplication(pkg)
             res.getIdentifier("ic_signal_cellular_0_4_bar", "drawable", pkg) != 0 ||
-                res.getIdentifier("ic_signal_cellular_0_5_bar", "drawable", pkg) != 0
-        } catch (e: Exception) {
+                res.getIdentifier("ic_signal_cellular_0_5_bar", "drawable", pkg) != 0 ||
+                res.getIdentifier("ic_mobile_level_list", "drawable", pkg) != 0
+        } catch (_: Exception) {
             false
         }
     }
 
     private fun loadUserPreference(detectedOverlayPkg: String?) {
+        if (detectedOverlayPkg == null) {
+            userPreferenceEnabled = false
+            return
+        }
         userPreferenceEnabled = try {
             val setting = Settings.System.getIntForUser(
                 contentResolver,
@@ -202,10 +238,23 @@ class SignalIconLoader @Inject constructor(
             when (setting) {
                 0 -> false
                 1 -> true
-                else -> detectedOverlayPkg != null || DEFAULT_USE_OVERLAYS
+                else -> true
             }
-        } catch (e: Exception) {
-            detectedOverlayPkg != null || DEFAULT_USE_OVERLAYS
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun loadStackedThemedPreference(): Boolean {
+        return try {
+            Settings.System.getIntForUser(
+                contentResolver,
+                KEY_COMBINE_THEMED_STACKED,
+                0,
+                UserHandle.USER_CURRENT
+            ) == 1
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -232,52 +281,53 @@ class SignalIconLoader @Inject constructor(
         }
     }
 
-    private fun detectOverlayIcons() {
+    private fun detectOverlayIcons(overlayPkg: String) {
         try {
-            val resources = context.resources
-
-            val levelListId = resources.getIdentifier(
-                "ic_mobile_level_list",
-                "drawable",
-                "android"
-            )
-
-            if (levelListId != 0) {
-                useOverlayIcons = true
-                useLevelList = true
-                return
-            }
-
-            val ids5 = tryLoadIndividualIcons(5)
-            val ids4 = tryLoadIndividualIcons(4)
+            val res = context.packageManager.getResourcesForApplication(overlayPkg)
+            val ids5 = tryLoadIndividualIcons(res, overlayPkg, 5)
+            val ids4 = tryLoadIndividualIcons(res, overlayPkg, 4)
             overlayResourceIds5Bar = ids5
             overlayResourceIds4Bar = ids4
 
             if (ids5 != null || ids4 != null) {
+                overlayResources = res
                 useOverlayIcons = true
                 useLevelList = false
                 numberOfLevels = if (ids5 != null) 5 else 4
                 return
             }
 
+            val levelListId = res.getIdentifier(
+                "ic_mobile_level_list",
+                "drawable",
+                overlayPkg
+            )
+            if (levelListId != 0) {
+                overlayResources = res
+                useOverlayIcons = true
+                useLevelList = true
+                numberOfLevels = 4
+                return
+            }
+
             useOverlayIcons = false
-        } catch (e: Exception) {
+            overlayResources = null
+        } catch (_: Exception) {
             useOverlayIcons = false
+            overlayResources = null
         }
     }
 
-    private fun tryLoadIndividualIcons(barCount: Int): IntArray? {
-        val resources = context.resources
+    private fun tryLoadIndividualIcons(res: Resources, pkg: String, barCount: Int): IntArray? {
         val iconIds = IntArray(barCount + 1) { level ->
             val name = "ic_signal_cellular_${level}_${barCount}_bar"
-            resources.getIdentifier(name, "drawable", "android")
+            res.getIdentifier(name, "drawable", pkg)
         }
-
         return if (iconIds.all { it != 0 }) iconIds else null
     }
 
     fun hasOverlayIcons(): Boolean {
-        return userPreferenceEnabled && useOverlayIcons
+        return activeOverlayPackage != null && userPreferenceEnabled && useOverlayIcons
     }
 
     fun usesLevelList(): Boolean {
@@ -298,51 +348,148 @@ class SignalIconLoader @Inject constructor(
     }
 
     private fun computeContentBoundsFraction(numLevels: Int): RectF {
-        val maxLevel = (numLevels - 1).coerceAtLeast(1)
         val probeSize = BOUNDS_PROBE_SIZE_PX
-        val drawable = loadSignalIcon(maxLevel, numLevels, probeSize) ?: return FULL_BOUNDS
-        val bitmap = Bitmap.createBitmap(probeSize, probeSize, Bitmap.Config.ARGB_8888)
-        return try {
-            val canvas = Canvas(bitmap)
-            drawable.setTint(Color.WHITE)
-            drawable.setBounds(0, 0, probeSize, probeSize)
-            drawable.draw(canvas)
+        val bounds = resolveUnionCropBounds(numLevels, probeSize) ?: return FULL_BOUNDS
+        return RectF(
+            bounds.left.toFloat() / probeSize,
+            bounds.top.toFloat() / probeSize,
+            bounds.right.toFloat() / probeSize,
+            bounds.bottom.toFloat() / probeSize,
+        )
+    }
 
-            val pixels = IntArray(probeSize * probeSize)
-            bitmap.getPixels(pixels, 0, probeSize, 0, 0, probeSize, probeSize)
-
-            var minX = probeSize
-            var minY = probeSize
-            var maxX = -1
-            var maxY = -1
-            for (y in 0 until probeSize) {
-                val rowOffset = y * probeSize
-                for (x in 0 until probeSize) {
-                    val alpha = (pixels[rowOffset + x] ushr 24) and 0xFF
-                    if (alpha > 8) {
-                        if (x < minX) minX = x
-                        if (y < minY) minY = y
-                        if (x > maxX) maxX = x
-                        if (y > maxY) maxY = y
-                    }
-                }
-            }
-
-            if (maxX < minX || maxY < minY) {
-                FULL_BOUNDS
-            } else {
-                RectF(
-                    minX.toFloat() / probeSize,
-                    minY.toFloat() / probeSize,
-                    (maxX + 1).toFloat() / probeSize,
-                    (maxY + 1).toFloat() / probeSize,
-                )
-            }
-        } catch (e: Exception) {
-            FULL_BOUNDS
-        } finally {
-            bitmap.recycle()
+    fun loadThemedSignalBitmap(
+        level: Int,
+        numberOfLevels: Int,
+        targetHeightPx: Int,
+    ): Bitmap? {
+        if (!hasOverlayIcons()) {
+            return null
         }
+
+        val renderSize = maxOf(targetHeightPx * RENDER_SUPERSAMPLE_FACTOR, MIN_RENDER_SIZE_PX)
+        val coercedLevels = numberOfLevels.coerceIn(2, 16)
+        val coercedLevel = level.coerceIn(0, coercedLevels - 1)
+        val cacheKey =
+            (renderSize.toLong() shl 16) or
+                ((coercedLevel and 0xFF).toLong() shl 8) or
+                (coercedLevels and 0xFF).toLong()
+
+        trimmedBitmapCache[cacheKey]?.let { cached ->
+            if (!cached.isRecycled) {
+                return cached
+            }
+        }
+
+        val drawable = loadSignalIcon(coercedLevel, coercedLevels, renderSize) ?: return null
+        val cropBounds = resolveUnionCropBounds(coercedLevels, renderSize)
+        val bmp = renderDrawableToBitmap(drawable, renderSize, renderSize, cropBounds) ?: return null
+        trimmedBitmapCache[cacheKey] = bmp
+        return bmp
+    }
+
+    private fun resolveUnionCropBounds(numLevels: Int, renderSize: Int): Rect? {
+        val coercedLevels = numLevels.coerceIn(2, 16)
+        val cacheKey = (renderSize.toLong() shl 8) or (coercedLevels and 0xFF).toLong()
+        cropBoundsCache[cacheKey]?.let { return it }
+
+        val maxLevel = (coercedLevels - 1).coerceAtLeast(1)
+        val maxBounds = measureOpaqueBounds(maxLevel, coercedLevels, renderSize)
+        val zeroBounds = measureOpaqueBounds(0, coercedLevels, renderSize)
+
+        val unionBounds = when {
+            maxBounds != null && zeroBounds != null -> {
+                Rect(maxBounds).apply { union(zeroBounds) }
+            }
+            maxBounds != null -> maxBounds
+            else -> zeroBounds
+        }
+
+        if (unionBounds != null) {
+            cropBoundsCache[cacheKey] = unionBounds
+        }
+        return unionBounds
+    }
+
+    private fun measureOpaqueBounds(level: Int, numberOfLevels: Int, renderSize: Int): Rect? {
+        val drawable = loadSignalIcon(level, numberOfLevels, renderSize) ?: return null
+        val bitmap = renderRawDrawableBitmap(drawable, renderSize, renderSize) ?: return null
+        return try {
+            bitmap.findOpaqueBounds()
+        } finally {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun renderDrawableToBitmap(
+        drawable: Drawable,
+        width: Int,
+        height: Int,
+        cropBounds: Rect?,
+    ): Bitmap? {
+        val raw = renderRawDrawableBitmap(drawable, width, height) ?: return null
+        val effectiveBounds = cropBounds ?: raw.findOpaqueBounds() ?: return raw
+        val left = effectiveBounds.left.coerceIn(0, raw.width - 1)
+        val top = effectiveBounds.top.coerceIn(0, raw.height - 1)
+        val right = effectiveBounds.right.coerceIn(left + 1, raw.width)
+        val bottom = effectiveBounds.bottom.coerceIn(top + 1, raw.height)
+        if (left == 0 && top == 0 && right == raw.width && bottom == raw.height) {
+            return raw
+        }
+        val cropped = Bitmap.createBitmap(raw, left, top, right - left, bottom - top)
+        if (cropped !== raw && !raw.isRecycled) {
+            raw.recycle()
+        }
+        return cropped
+    }
+
+    private fun renderRawDrawableBitmap(drawable: Drawable, width: Int, height: Int): Bitmap? {
+        return try {
+            val w = width.coerceAtLeast(1)
+            val h = height.coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val intrinsicWidth = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else w
+            val intrinsicHeight = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else h
+            val scale = min(w.toFloat() / intrinsicWidth, h.toFloat() / intrinsicHeight)
+            val scaledWidth = (intrinsicWidth * scale).roundToInt().coerceIn(1, w)
+            val scaledHeight = (intrinsicHeight * scale).roundToInt().coerceIn(1, h)
+            val left = (w - scaledWidth) / 2
+            val top = (h - scaledHeight) / 2
+            val oldBounds = Rect(drawable.bounds)
+            drawable.setBounds(left, top, left + scaledWidth, top + scaledHeight)
+            drawable.draw(canvas)
+            drawable.setBounds(oldBounds)
+            bitmap
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun Bitmap.findOpaqueBounds(): Rect? {
+        var left = width
+        var top = height
+        var right = -1
+        var bottom = -1
+        val pixels = IntArray(width)
+        for (y in 0 until height) {
+            getPixels(pixels, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                if ((pixels[x] ushr 24) == 0) {
+                    continue
+                }
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+        }
+        if (right < left || bottom < top) {
+            return null
+        }
+        return Rect(left, top, right + 1, bottom + 1)
     }
 
     fun loadSignalIcon(level: Int, numberOfLevels: Int, targetSize: Int? = null): Drawable? {
@@ -350,21 +497,21 @@ class SignalIconLoader @Inject constructor(
             return null
         }
 
+        val res = overlayResources ?: return null
+        val pkg = activeOverlayPackage ?: return null
         val boundsSize = targetSize ?: iconSize
 
         try {
-            val resources = context.resources
-
             if (useLevelList) {
-                val levelListId = resources.getIdentifier(
+                val levelListId = res.getIdentifier(
                     "ic_mobile_level_list",
                     "drawable",
-                    "android"
+                    pkg
                 )
 
                 if (levelListId != 0) {
-                    val drawable = resources.getDrawable(levelListId, context.theme)
-                        ?.constantState?.newDrawable(resources)?.mutate()
+                    val drawable = res.getDrawable(levelListId, context.theme)
+                        ?.constantState?.newDrawable(res)?.mutate()
 
                     if (drawable != null) {
                         val mappedLevel = mapToLevelListValue(level, numberOfLevels)
@@ -405,14 +552,14 @@ class SignalIconLoader @Inject constructor(
 
                 val resourceId = targetIds[mappedLevel]
                 if (resourceId != 0) {
-                    val drawable = resources.getDrawable(resourceId, context.theme)
-                        ?.constantState?.newDrawable(resources)?.mutate()
+                    val drawable = res.getDrawable(resourceId, context.theme)
+                        ?.constantState?.newDrawable(res)?.mutate()
                     drawable?.setBounds(0, 0, boundsSize, boundsSize)
                     return drawable
                 }
             }
-        } catch (e: Resources.NotFoundException) {
-        } catch (e: Exception) {
+        } catch (_: Resources.NotFoundException) {
+        } catch (_: Exception) {
         }
 
         return null
@@ -422,7 +569,6 @@ class SignalIconLoader @Inject constructor(
         return when (numberOfLevels) {
             5 -> level
             6 -> level + 10
-            4 -> level
             else -> level
         }
     }
@@ -434,7 +580,7 @@ class SignalIconLoader @Inject constructor(
 
         return try {
             loadSignalIcon(level, numberOfLevels) != null
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             false
         }
     }
@@ -444,15 +590,19 @@ class SignalIconLoader @Inject constructor(
         useLevelList = false
         overlayResourceIds4Bar = null
         overlayResourceIds5Bar = null
+        overlayResources = null
         numberOfLevels = 0
         contentBoundsCache.clear()
+        trimmedBitmapCache.clear()
+        cropBoundsCache.clear()
         determineIconSize()
         val overlayPkg = resolveActiveOverlayPackage()
         activeOverlayPackage = overlayPkg
         dotShapeStyle = classifyDotShapeStyle(overlayPkg)
+        useStackedThemedOverlays = loadStackedThemedPreference()
         loadUserPreference(overlayPkg)
-        if (userPreferenceEnabled) {
-            detectOverlayIcons()
+        if (overlayPkg != null && userPreferenceEnabled) {
+            detectOverlayIcons(overlayPkg)
         }
         _hasOverlaysFlow.value = hasOverlayIcons()
         _reloadVersion.value += 1
@@ -483,19 +633,27 @@ class SignalIconLoader @Inject constructor(
             Log.e(TAG, "Failed to unregister broadcast receiver", e)
         }
 
+        trimmedBitmapCache.clear()
+        cropBoundsCache.clear()
+        contentBoundsCache.clear()
         reloadCallbacks.clear()
     }
 
     companion object {
         private const val TAG = "SignalIconLoader"
+        private const val SYSTEMUI_PACKAGE = "com.android.systemui"
         private const val CATEGORY_SIGNAL_ICON = "android.theme.customization.signal_icon"
         private const val CATEGORY_ICON_PACK_ANDROID = "android.theme.customization.icon_pack.android"
+        private const val CATEGORY_ICON_PACK_SYSTEMUI = "android.theme.customization.icon_pack.systemui"
         private const val SETTING_UNSET = -1
         private const val BOUNDS_PROBE_SIZE_PX = 48
+        private const val RENDER_SUPERSAMPLE_FACTOR = 3
+        private const val MIN_RENDER_SIZE_PX = 72
         private val FULL_BOUNDS = RectF(0f, 0f, 1f, 1f)
 
         const val ACTION_RELOAD_MOBILE_ICONS = "com.android.systemui.RELOAD_MOBILE_ICONS"
         const val SETTING_KEY = "signal_icon_use_overlays"
+        const val KEY_COMBINE_THEMED_STACKED = "status_bar_combine_themed_stacked"
         const val DEFAULT_USE_OVERLAYS = false
 
         @Volatile private var shared: SignalIconLoader? = null
@@ -511,7 +669,7 @@ class SignalIconLoader @Inject constructor(
 
         fun sendReloadBroadcast(context: Context) {
             val intent = Intent(ACTION_RELOAD_MOBILE_ICONS).apply {
-                setPackage("com.android.systemui")
+                setPackage(SYSTEMUI_PACKAGE)
             }
             context.sendBroadcast(intent)
         }

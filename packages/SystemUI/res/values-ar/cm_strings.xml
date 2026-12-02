@@ -72,4 +72,10 @@
     <string name="quick_settings_bypass_charging_off">متوقف</string>
     <string name="status_bar_combine_signal_icons_title">دمج أيقونات الشبكة</string>
     <string name="status_bar_combine_signal_icons_summary">دمج شريحتي الشبكة في أيقونة واحدة بنقاط سفلية</string>
+    <string name="status_bar_combine_themed_stacked_title">دمج أيقونات الثيم عمودياً</string>
+    <string name="status_bar_combine_themed_stacked_summary">وضع أيقونة الثيم فوق النقاط بدلاً من عرضهما بجانب بعضهما</string>
+    <string name="status_bar_classic_icons_title">أيقونات شريط الحالة الكلاسيكية</string>
+    <string name="status_bar_classic_icons_summary">عرض أيقونات Wi-Fi والشبكة والبطارية بالشكل الكلاسيكي المملوء</string>
+    <string name="tuner_restart_systemui_dialog_title">إعادة تشغيل واجهة النظام؟</string>
+    <string name="tuner_restart_systemui_dialog_message">يلزم إعادة تشغيل واجهة النظام (SystemUI) لتطبيق هذا التغيير. هل تريد المتابعة؟</string>
 </resources>

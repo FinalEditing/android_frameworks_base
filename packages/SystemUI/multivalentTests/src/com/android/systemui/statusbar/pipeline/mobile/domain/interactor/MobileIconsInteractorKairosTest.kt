@@ -855,13 +855,13 @@ class MobileIconsInteractorKairosTest : SysuiTestCase() {
         val latest by underTest.isStackable.collectLastValue()
 
         mobileConnectionsRepositoryKairos.fake.subscriptions.setValue(listOf(SUB_1, SUB_2))
-        assertThat(latest).isFalse()
-
-        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
         assertThat(latest).isTrue()
 
         fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 0)
         assertThat(latest).isFalse()
+
+        fakeSystemSettingsRepository.setInt(KEY_COMBINE_SIGNAL_ICONS, 1)
+        assertThat(latest).isTrue()
     }
 
     @Test

@@ -40,6 +40,14 @@
     <!-- Combined dual-SIM signal icon -->
     <string name="status_bar_combine_signal_icons_title">Combine signal icons</string>
     <string name="status_bar_combine_signal_icons_summary">Stack dual SIM signal bars into one icon</string>
+    <string name="status_bar_combine_themed_stacked_title">Stack themed signal icons</string>
+    <string name="status_bar_combine_themed_stacked_summary">Stack active theme icon above dots instead of side-by-side icons</string>
+
+    <!-- Classic filled status bar icons -->
+    <string name="status_bar_classic_icons_title">Switch to classic status bar icons</string>
+    <string name="status_bar_classic_icons_summary">Show filled Wi-Fi, signal, and battery icons</string>
+    <string name="tuner_restart_systemui_dialog_title">Restart SystemUI?</string>
+    <string name="tuner_restart_systemui_dialog_message">SystemUI needs to restart to apply this change. Would you like to continue?</string>
 
     <!-- WiFi Standard icon -->
     <string name="wifi_standard_icon_title">WiFi standard</string>
@@ -176,7 +184,7 @@
 
     <!-- Clock Weather -->
     <string name="clock_ide_weather_data_unavailable">null</string>
-    
+
     <!-- AxDynamicBar strings [CHAR LIMIT=NONE] -->
     <string name="ax_dynamic_bar_timer">Timer</string>
     <string name="ax_dynamic_bar_stopwatch">Stopwatch</string>

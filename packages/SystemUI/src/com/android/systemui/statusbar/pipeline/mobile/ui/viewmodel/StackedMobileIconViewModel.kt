@@ -55,6 +55,8 @@ interface StackedMobileIconViewModel : Activatable {
     val isIconVisible: Boolean
 
     val useCustomOverlays: Boolean
+    val useStackedThemedOverlays: Boolean
+        get() = false
     val overlayVersion: Int
     val dotShapeStyle: SignalIconLoader.DotShapeStyle
     val primaryIcon: SignalIconModel.CellularTypeIconModel.Cellular?
@@ -131,6 +133,11 @@ constructor(
         signalIconLoader.reloadVersion
             .map { signalIconLoader.hasOverlayIcons() }
             .hydratedStateOf(initialValue = signalIconLoader.hasOverlayIcons())
+
+    override val useStackedThemedOverlays: Boolean by
+        signalIconLoader.reloadVersion
+            .map { signalIconLoader.useStackedThemedOverlays }
+            .hydratedStateOf(initialValue = signalIconLoader.useStackedThemedOverlays)
 
     override val dotShapeStyle: SignalIconLoader.DotShapeStyle by
         signalIconLoader.reloadVersion
