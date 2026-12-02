@@ -25,21 +25,15 @@ import android.appwidget.AppWidgetProviderInfo
 object CommunalWidgetCategories {
     /**
      * Categories that are allowed on communal hub.
-     * - Use "or" operator for including multiple categories.
+     * 0 disables category inclusion filtering so any installed app widget can be added.
      */
     val includedCategories: Int
-        get() {
-            return AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or
-                AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
-        }
+        get() = 0
 
     /**
-     * Categories to further filter included widgets by excluding certain opt-out categories.
-     * - WIDGET_CATEGORY_NOT_KEYGUARD: widgets opted out of displaying on keyguard like surfaces.
-     * - Use "and" operator for excluding multiple opt-out categories.
+     * Categories to exclude on communal hub.
+     * 0 disables category exclusion filtering so widgets opted out of keyguard can also be added.
      */
     val excludedCategories: Int
-        get() {
-            return AppWidgetProviderInfo.WIDGET_CATEGORY_NOT_KEYGUARD.inv()
-        }
+        get() = 0
 }
