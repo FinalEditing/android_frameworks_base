@@ -65,6 +65,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -121,6 +122,7 @@ public class InstallationFragment extends DialogFragment {
 
     private TextView mInstallWithoutVerifyingTextView = null;
     private TextView mMoreDetailsExpandedTextView = null;
+    private CheckBox mDeleteApkCheckBox = null;
 
     private boolean mIsRegisteredAppStoreUI = false;
 
@@ -249,6 +251,7 @@ public class InstallationFragment extends DialogFragment {
             mThreeButtonUnknownSourceTitle =
                     dialogView.findViewById(R.id.three_button_unknown_source_title);
         }
+        mDeleteApkCheckBox = dialogView.requireViewById(R.id.delete_apk_checkbox);
 
         String title = getString(R.string.title_install_staging);
         mDialog = UiUtil.getInstallationDialog(requireContext(), title, dialogView,
@@ -351,9 +354,10 @@ public class InstallationFragment extends DialogFragment {
             mButtonPanel.setVisibility(View.VISIBLE);
         }
 
-        // hide the more details layout by default
+        // hide the more details layout and delete apk checkbox by default
         mMoreDetailsClickableLayout.setVisibility(View.GONE);
         mMoreDetailsExpandedLayout.setVisibility(View.GONE);
+        mDeleteApkCheckBox.setVisibility(View.GONE);
 
         // Reset the paddings of the custom view panel
         final int paddingHorizontal = mCustomViewPanel.getPaddingStart();
@@ -1000,6 +1004,19 @@ public class InstallationFragment extends DialogFragment {
             positiveBtnTextRes = R.string.button_install;
         }
         dialog.setTitle(title);
+
+        if (installStage.getCanDeleteApk()) {
+            InstallViewModel viewModel =
+                    new ViewModelProvider(requireActivity()).get(InstallViewModel.class);
+            mDeleteApkCheckBox.setOnCheckedChangeListener(null);
+            mDeleteApkCheckBox.setChecked(
+                    Boolean.TRUE.equals(viewModel.getDeleteApkAfterInstall().getValue()));
+            mDeleteApkCheckBox.setOnCheckedChangeListener(
+                    (buttonView, isChecked) -> viewModel.setDeleteApkAfterInstall(isChecked));
+            mDeleteApkCheckBox.setVisibility(View.VISIBLE);
+        } else {
+            mDeleteApkCheckBox.setVisibility(View.GONE);
+        }
 
         // Set the button and the listener
         Button positiveButton = UiUtil.getAlertDialogPositiveButton(dialog);
