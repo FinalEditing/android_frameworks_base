@@ -178,10 +178,8 @@ constructor(context: Context, attrs: AttributeSet? = null) :
         if (!NotificationMinimalism.isEnabled) {
             return super.isAlignedToRight()
         }
-        if (alignToCenter) {
-            return false
-        }
-        return alignToEnd xor isLayoutRtl
+        // Shelf positions mBackgroundNormal explicitly via translationX for Left/Center/Right.
+        return false
     }
 
     override fun toDumpString(): String {
