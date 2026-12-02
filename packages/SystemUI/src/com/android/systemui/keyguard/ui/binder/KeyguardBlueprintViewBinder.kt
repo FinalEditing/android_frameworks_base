@@ -35,6 +35,7 @@ import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.Logger
 import com.android.systemui.log.dagger.KeyguardBlueprintLog
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
+import com.android.systemui.res.R
 import com.android.systemui.shared.R as sharedR
 import com.android.systemui.util.kotlin.pairwise
 
@@ -128,11 +129,19 @@ object KeyguardBlueprintViewBinder {
         cs: ConstraintSet,
         constraintLayout: ConstraintLayout,
     ) {
-        val ids = listOf(sharedR.id.date_smartspace_view, sharedR.id.date_smartspace_view_large)
+        val ids = listOf(
+            sharedR.id.date_smartspace_view,
+            sharedR.id.date_smartspace_view_large,
+            sharedR.id.bc_smartspace_view,
+            R.id.keyguard_slice_view,
+        )
 
+        val existing = cs.knownIds
         for (i in ids) {
-            constraintLayout.getViewById(i)?.visibility = cs.getVisibility(i)
-            constraintLayout.getViewById(i)?.alpha = cs.getConstraint(i).propertySet.alpha
+            if (i !in existing) continue
+            val view = constraintLayout.getViewById(i) ?: continue
+            view.visibility = cs.getVisibility(i)
+            view.alpha = cs.getConstraint(i).propertySet.alpha
         }
     }
 

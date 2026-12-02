@@ -48,6 +48,8 @@ constructor(
     private val keyguardTransitionInteractor: KeyguardTransitionInteractor,
     private val tunerService: TunerService,
     private val blueprintInteractor: Lazy<KeyguardBlueprintInteractor>,
+    private val smartspaceSection: SmartspaceSection,
+    private val keyguardSliceViewSection: KeyguardSliceViewSection,
 ) : KeyguardSection() {
     private var clockStyleView: ClockStyle? = null
     private var disposableHandle: DisposableHandle? = null
@@ -55,7 +57,8 @@ constructor(
     private val positioningTunable = TunerService.Tunable { _, _ ->
         if (installedClockId != clockViewId()) {
             blueprintInteractor.get().refreshBlueprint(Config(Type.NoTransition,
-                checkPriority = false, rebuildSections = listOf(this)))
+                checkPriority = false,
+                rebuildSections = listOf(this, smartspaceSection, keyguardSliceViewSection)))
         }
     }
 
