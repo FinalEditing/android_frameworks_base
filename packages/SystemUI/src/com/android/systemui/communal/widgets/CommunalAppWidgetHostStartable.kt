@@ -104,7 +104,6 @@ constructor(
                 .onEach { (isActive, widgets) ->
                     // The validation is performed once the hub becomes active.
                     if (isActive) {
-                        removeNotLockscreenWidgets(widgets)
                         validateWidgetsAndDeleteOrphaned(widgets)
                     }
                 }
