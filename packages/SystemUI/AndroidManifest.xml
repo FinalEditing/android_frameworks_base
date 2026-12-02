@@ -278,6 +278,8 @@
 
     <!-- Permission to start Launcher's widget picker activity. -->
     <uses-permission android:name="android.permission.START_WIDGET_PICKER_ACTIVITY" />
+    <uses-permission android:name="com.android.launcher3.permission.START_WIDGET_PICKER_ACTIVITY" />
+    <uses-permission android:name="com.google.android.apps.nexuslauncher.permission.START_WIDGET_PICKER_ACTIVITY" />
 
     <uses-permission android:name="android.permission.MODIFY_THEME_OVERLAY" />
 

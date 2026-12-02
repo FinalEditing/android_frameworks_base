@@ -107,5 +107,7 @@
         <permission name="android.permission.SET_UNRESTRICTED_GESTURE_EXCLUSION" />
         <permission name="android.permission.WRITE_APN_SETTINGS" />
         <permission name="android.permission.ACCESS_NOTIFICATIONS"/>
+        <permission name="com.android.launcher3.permission.START_WIDGET_PICKER_ACTIVITY" />
+        <permission name="com.google.android.apps.nexuslauncher.permission.START_WIDGET_PICKER_ACTIVITY" />
     </privapp-permissions>
 </permissions>

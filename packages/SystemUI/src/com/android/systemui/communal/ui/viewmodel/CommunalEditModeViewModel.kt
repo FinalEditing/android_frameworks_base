@@ -231,12 +231,43 @@ constructor(
                 ) {
                     it.providerInfo
                 }
-            getWidgetPickerActivityIntent(resources, excludeList)?.let {
+            val candidatePackages = buildList {
+                if (launcherPackage.isNotBlank()) {
+                    add(launcherPackage)
+                }
+                if (launcherPackage != FALLBACK_LAUNCHER_PACKAGE) {
+                    add(FALLBACK_LAUNCHER_PACKAGE)
+                }
+            }
+            for (pkg in candidatePackages) {
+                val intent = getWidgetPickerActivityIntent(resources, excludeList, pkg) ?: continue
+                if (
+                    packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) ==
+                        null
+                ) {
+                    continue
+                }
                 try {
-                    startActivity(it)
+                    startActivity(intent)
                     return@withContext true
                 } catch (e: Exception) {
-                    Log.e(TAG, "Failed to launch widget picker activity", e)
+                    Log.e(TAG, "Failed to launch widget picker activity for $pkg", e)
+                }
+            }
+            // Final fallback: let PackageManager resolve any available widget picker activity.
+            getWidgetPickerActivityIntent(resources, excludeList, null)?.let { fallbackIntent ->
+                if (
+                    packageManager.resolveActivity(
+                        fallbackIntent,
+                        PackageManager.MATCH_DEFAULT_ONLY,
+                    ) != null
+                ) {
+                    try {
+                        startActivity(fallbackIntent)
+                        return@withContext true
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to launch fallback widget picker activity", e)
+                    }
                 }
             }
             false
@@ -251,9 +282,12 @@ constructor(
     private fun getWidgetPickerActivityIntent(
         resources: Resources,
         excludeList: ArrayList<AppWidgetProviderInfo>,
+        targetPackage: String? = launcherPackage,
     ): Intent? {
         return Intent(Intent.ACTION_PICK).apply {
-            setPackage(launcherPackage)
+            if (!targetPackage.isNullOrBlank()) {
+                setPackage(targetPackage)
+            }
             putExtra(
                 EXTRA_DESIRED_WIDGET_WIDTH,
                 resources.getDimensionPixelSize(R.dimen.communal_widget_picker_desired_width),
@@ -302,6 +336,7 @@ constructor(
 
     companion object {
         private const val TAG = "CommunalEditModeViewModel"
+        private const val FALLBACK_LAUNCHER_PACKAGE = "com.android.launcher3"
 
         private const val EXTRA_DESIRED_WIDGET_WIDTH = "desired_widget_width"
         private const val EXTRA_DESIRED_WIDGET_HEIGHT = "desired_widget_height"
