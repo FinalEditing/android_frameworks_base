@@ -18,6 +18,13 @@
     android:key="status_bar"
     android:title="@string/status_bar">
 
+    <com.android.systemui.tuner.RestartingTunerSwitch
+        android:icon="@drawable/ic_wifi_icon"
+        android:key="status_bar_classic_icons"
+        android:summary="@string/status_bar_classic_icons_summary"
+        android:title="@string/status_bar_classic_icons_title"
+        sysui:defValue="false" />
+
     <com.android.systemui.tuner.StatusBarSwitch
         android:icon="@drawable/ic_statusbar_auto_rotate"
         android:key="rotate"
@@ -102,6 +109,14 @@
         android:key="system:status_bar_combine_signal_icons"
         android:title="@string/status_bar_combine_signal_icons_title"
         android:summary="@string/status_bar_combine_signal_icons_summary"
+        sysui:defValue="true" />
+
+    <com.android.systemui.tuner.TunerSwitch
+        android:icon="@drawable/ic_statusbar_combined_signal"
+        android:key="system:status_bar_combine_themed_stacked"
+        android:dependency="system:status_bar_combine_signal_icons"
+        android:title="@string/status_bar_combine_themed_stacked_title"
+        android:summary="@string/status_bar_combine_themed_stacked_summary"
         sysui:defValue="false" />
 
     <com.android.systemui.tuner.StatusBarSwitch

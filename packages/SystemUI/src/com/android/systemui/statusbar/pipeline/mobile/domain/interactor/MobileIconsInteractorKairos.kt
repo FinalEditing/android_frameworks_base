@@ -313,9 +313,9 @@ constructor(
         systemSettingsRepository
             .boolSetting(
                 MobileIconsInteractorImpl.KEY_COMBINE_SIGNAL_ICONS,
-                defaultValue = false,
+                defaultValue = true,
             )
-            .toState(initialValue = false)
+            .toState(initialValue = true)
     }
 
     override val isStackable: State<Boolean> =

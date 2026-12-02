@@ -98,6 +98,13 @@ constructor(
             initialValue = signalIconLoader.hasOverlayIcons(),
         )
 
+    override val useStackedThemedOverlays: Boolean by
+        builder.hydratedComposeStateOf(
+            "StackedMobileIconViewModelKairos.useStackedThemedOverlays",
+            reloadVersionState.map { signalIconLoader.useStackedThemedOverlays },
+            initialValue = signalIconLoader.useStackedThemedOverlays,
+        )
+
     override val dotShapeStyle: SignalIconLoader.DotShapeStyle by
         builder.hydratedComposeStateOf(
             "StackedMobileIconViewModelKairos.dotShapeStyle",
