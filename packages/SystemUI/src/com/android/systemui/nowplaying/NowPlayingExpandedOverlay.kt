@@ -20,8 +20,6 @@ import android.content.Intent
 import android.graphics.drawable.LayerDrawable
 import android.graphics.PixelFormat
 import android.media.AudioManager
-import android.media.session.MediaController
-import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
@@ -36,16 +34,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -81,6 +74,7 @@ import androidx.compose.material.icons.filled.VolumeMute
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -102,7 +96,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -181,7 +174,6 @@ private const val ANIM_DURATION = 280
 class NowPlayingExpandedOverlay(
     private val context: Context,
     private val windowManager: WindowManager,
-    private val mediaSessionManager: MediaSessionManager,
 ) {
     private var overlayView: ComposeView? = null
     private var lifecycleOwner: OverlayLifecycleOwner? = null
@@ -217,11 +209,7 @@ class NowPlayingExpandedOverlay(
                         anchor = anchor,
                         onClosed = { if (!NowPlayingOverlayState.isOverlayOpen.value) hideInternal() },
                         onDismiss = { hide() },
-                        onTogglePlayPause = { togglePlayPause() },
-                        onSkipNext = { skipNext() },
-                        onSkipPrev = { skipPrev() },
-                        onSeekTo = { pos -> seekTo(pos) },
-                        onOpenApp = { openMediaApp() },
+                        onOpenApp = ::openMediaApp,
                     )
                 }
             }
@@ -260,24 +248,7 @@ class NowPlayingExpandedOverlay(
         lifecycleOwner = null
     }
 
-    private fun getController(): MediaController? =
-        try { mediaSessionManager.getActiveSessions(null).firstOrNull() }
-        catch (_: Exception) { null }
-
-    private fun togglePlayPause() {
-        val c = getController() ?: return
-        when (c.playbackState?.state) {
-            PlaybackState.STATE_PLAYING -> c.transportControls.pause()
-            else -> c.transportControls.play()
-        }
-    }
-
-    private fun skipNext() { getController()?.transportControls?.skipToNext() }
-    private fun skipPrev() { getController()?.transportControls?.skipToPrevious() }
-    private fun seekTo(pos: Long) { getController()?.transportControls?.seekTo(pos) }
-
-    private fun openMediaApp() {
-        val pkg = getController()?.packageName ?: return
+    private fun openMediaApp(pkg: String) {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         } ?: return
@@ -291,11 +262,7 @@ private fun NowPlayingExpandedPanel(
     anchor: PointF,
     onClosed: () -> Unit,
     onDismiss: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-    onSkipPrev: () -> Unit,
-    onSeekTo: (Long) -> Unit,
-    onOpenApp: () -> Unit,
+    onOpenApp: (String) -> Unit,
 ) {
     val isOpen by NowPlayingOverlayState.isOverlayOpen.collectAsState()
 
@@ -338,10 +305,6 @@ private fun NowPlayingExpandedPanel(
                 ),
         ) {
             NowPlayingMediaCard(
-                onTogglePlayPause = onTogglePlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrev = onSkipPrev,
-                onSeekTo = onSeekTo,
                 onOpenApp = onOpenApp,
                 onDismiss = onDismiss,
             )
@@ -351,11 +314,7 @@ private fun NowPlayingExpandedPanel(
 
 @Composable
 private fun NowPlayingMediaCard(
-    onTogglePlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-    onSkipPrev: () -> Unit,
-    onSeekTo: (Long) -> Unit,
-    onOpenApp: () -> Unit,
+    onOpenApp: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val state by NowPlayingOverlayState.state.collectAsState()
@@ -386,7 +345,7 @@ private fun NowPlayingMediaCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onOpenApp() }
+                    .clickable { onOpenApp(state.packageName) }
                     .padding(SpaceXxl),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(SpaceXxl),
@@ -488,7 +447,7 @@ private fun NowPlayingMediaCard(
                         state = state,
                         accent = accent,
                         onTonal = onTonal,
-                        onSeekTo = onSeekTo,
+                        onSeekTo = { state.controller?.transportControls?.seekTo(it) },
                     )
                 }
 
@@ -536,7 +495,7 @@ private fun NowPlayingMediaCard(
                         onClick = { showVolumeSlider = !showVolumeSlider },
                         shape = CircleShape,
                         color = if (showVolumeSlider) accent else tonalBg,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -544,7 +503,7 @@ private fun NowPlayingMediaCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.VolumeUp,
-                                contentDescription = null,
+                                contentDescription = stringResource(if (showVolumeSlider) R.string.now_playing_hide_volume else R.string.now_playing_show_volume),
                                 tint = if (showVolumeSlider) onAccent else onTonal,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -552,10 +511,11 @@ private fun NowPlayingMediaCard(
                     }
 
                     Surface(
-                        onClick = onSkipPrev,
+                        onClick = { state.controller?.transportControls?.skipToPrevious() },
+                        enabled = state.actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L,
                         shape = CircleShape,
                         color = tonalBg,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -563,7 +523,7 @@ private fun NowPlayingMediaCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SkipPrevious,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.now_playing_previous),
                                 tint = onTonal,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -571,7 +531,12 @@ private fun NowPlayingMediaCard(
                     }
 
                     Surface(
-                        onClick = onTogglePlayPause,
+                        onClick = {
+                            val transport = state.controller?.transportControls
+                            if (state.isPlaying) transport?.pause() else transport?.play()
+                        },
+                        enabled = state.actions and (PlaybackState.ACTION_PLAY_PAUSE or
+                            (if (state.isPlaying) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY)) != 0L,
                         shape = CircleShape,
                         color = accent,
                         modifier = Modifier.size(64.dp),
@@ -583,7 +548,7 @@ private fun NowPlayingMediaCard(
                             Icon(
                                 imageVector = if (state.isPlaying) Icons.Filled.Pause
                                               else Icons.Filled.PlayArrow,
-                                contentDescription = null,
+                                contentDescription = stringResource(if (state.isPlaying) R.string.now_playing_pause else R.string.now_playing_play),
                                 tint = onAccent,
                                 modifier = Modifier.size(30.dp),
                             )
@@ -591,10 +556,11 @@ private fun NowPlayingMediaCard(
                     }
 
                     Surface(
-                        onClick = onSkipNext,
+                        onClick = { state.controller?.transportControls?.skipToNext() },
+                        enabled = state.actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L,
                         shape = CircleShape,
                         color = tonalBg,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -602,7 +568,7 @@ private fun NowPlayingMediaCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.SkipNext,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.now_playing_next),
                                 tint = onTonal,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -613,7 +579,7 @@ private fun NowPlayingMediaCard(
                         onClick = onDismiss,
                         shape = CircleShape,
                         color = tonalBg,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -621,7 +587,7 @@ private fun NowPlayingMediaCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.accessibility_desc_close),
                                 tint = onTonal,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -724,14 +690,14 @@ private fun NowPlayingSeekBar(
     val onSeekRef = rememberUpdatedState(onSeekTo)
 
     LaunchedEffect(
-        state.positionUpdateTime, durationMs, state.isPlaying
+        state.position, state.positionUpdateTime, state.playbackSpeed, durationMs, state.isPlaying
     ) {
         if (isScrubbing) return@LaunchedEffect
         val correctedStartMs: Long = if (state.isPlaying && durationMs > 0L
                 && state.positionUpdateTime > 0L) {
             val elapsedSinceUpdate =
                 SystemClock.elapsedRealtime() - state.positionUpdateTime
-            (state.position + elapsedSinceUpdate).coerceIn(0L, durationMs)
+            (state.position + (elapsedSinceUpdate * state.playbackSpeed).toLong()).coerceIn(0L, durationMs)
         } else {
             state.position.coerceIn(0L, durationMs)
         }
@@ -740,17 +706,17 @@ private fun NowPlayingSeekBar(
             (correctedStartMs.toFloat() / durationMs).coerceIn(0f, 1f)
         else 0f
 
-        if (!state.isPlaying || durationMs <= 0L) return@LaunchedEffect
+        if (!state.isPlaying || state.playbackSpeed == 0f || durationMs <= 0L) return@LaunchedEffect
 
         val tickerBase = SystemClock.elapsedRealtime()
         val posStart = correctedStartMs
         while (true) {
-            delay(16L)
+            delay(50L)
             if (isScrubbing) break
             val elapsed = SystemClock.elapsedRealtime() - tickerBase
-            val interp = ((posStart + elapsed).toFloat() / durationMs).coerceIn(0f, 1f)
+            val interp = ((posStart + (elapsed * state.playbackSpeed).toLong()).toFloat() / durationMs).coerceIn(0f, 1f)
             displayFraction = interp
-            if (interp >= 1f) break
+            if (interp >= 1f && state.playbackSpeed > 0f || interp <= 0f && state.playbackSpeed < 0f) break
         }
     }
 
@@ -762,10 +728,10 @@ private fun NowPlayingSeekBar(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(formatElapsedTime(progressMs), color = onTonal, style = timeStyle)
+            Text(remember(progressMs / 1000) { formatElapsedTime(progressMs) }, color = onTonal, style = timeStyle)
             if (durationMs > 0L) {
                 Text(
-                    "-${formatElapsedTime(durationMs - progressMs)}",
+                    remember((durationMs - progressMs) / 1000) { "-${formatElapsedTime(durationMs - progressMs)}" },
                     color = onTonal,
                     style = timeStyle,
                 )
