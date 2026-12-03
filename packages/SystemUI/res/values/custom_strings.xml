@@ -640,4 +640,8 @@
     <string name="smartspace_extras_low_battery">Low battery</string>
     <string name="smartspace_extras_event_now">Happening now</string>
     <string name="smartspace_extras_event_untitled">Calendar event</string>
+
+    <!-- Now Playing -->
+    <string name="now_playing_lyrics">Lyrics</string>
+    <string name="now_playing_hide_lyrics">Hide lyrics</string>
 </resources>
