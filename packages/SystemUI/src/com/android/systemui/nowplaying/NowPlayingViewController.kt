@@ -73,11 +73,13 @@ constructor(
 
     private val lyricsCallback = object : LyricsFetcher.Callback {
         override fun onLyricPosition(lines: List<LyricsFetcher.LyricLine>, index: Int, advance: Boolean) {
+            if (!lyricsCallbackRegistered || !lyricsFetcher.matchesTrack(activeController, currentTrackTitle, currentArtist)) return
             NowPlayingOverlayState.update { copy(syncedLyrics = lines, lyricIndex = index, plainLyrics = "") }
             nowPlayingView.setLyricPosition(lines, index, advance)
         }
 
         override fun onPlainLyricsAvailable(plainLyrics: String) {
+            if (!lyricsCallbackRegistered || !lyricsFetcher.matchesTrack(activeController, currentTrackTitle, currentArtist)) return
             NowPlayingOverlayState.update { copy(syncedLyrics = emptyList(), lyricIndex = -1, plainLyrics = plainLyrics) }
             nowPlayingView.setLyricPosition(emptyList(), -1, false)
         }
@@ -198,11 +200,11 @@ constructor(
     private fun updateViewWithSettings(settings: NowPlayingSettings) {
         val textColor = resolveTextColor(settings.colorMode)
         
-        if (!settings.tapToExpand && NowPlayingOverlayState.isOverlayOpen.value) {
+        if ((!settings.isEnabled || !settings.tapToExpand) && NowPlayingOverlayState.isOverlayOpen.value) {
             expandedOverlay.hide()
         }
 
-        setLyricsFetcherEnabled(settings.useLyricsMode)
+        setLyricsFetcherEnabled(settings.isEnabled && settings.useLyricsMode)
 
         if (settings.isEnabled) {
             startControllerResync()
@@ -282,6 +284,7 @@ constructor(
             ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: ""
         
+        if (lyricsCallbackRegistered) lyricsFetcher.syncSession(activeController, lyricsCallback)
         nowPlayingView.trackTitle = currentTrackTitle
         nowPlayingView.artistName = currentArtist
 
@@ -393,8 +396,7 @@ constructor(
         if (shouldShow) {
             hideDelayJob?.cancel()
             hideDelayJob = null
-            if (nowPlayingView.visible) return
-            showDelayJob?.cancel()
+            if (nowPlayingView.showing || showDelayJob?.isActive == true) return
             showDelayJob = scope.launch {
                 delay(SHOW_DELAY_MS)
                 val stillCollapsed = try {
@@ -414,8 +416,7 @@ constructor(
         } else {
             showDelayJob?.cancel()
             showDelayJob = null
-            if (!nowPlayingView.visible) return
-            hideDelayJob?.cancel()
+            if (!nowPlayingView.showing || hideDelayJob?.isActive == true) return
             hideDelayJob = scope.launch {
                 delay(HIDE_DELAY_MS)
                 val stillCollapsed = try {
