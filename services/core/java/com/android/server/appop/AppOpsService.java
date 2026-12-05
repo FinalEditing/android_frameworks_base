@@ -387,6 +387,19 @@ public class AppOpsService extends IAppOpsService.Stub {
     private final ArrayMap<IBinder, ClientGlobalRestrictionState> mOpGlobalRestrictions =
             new ArrayMap<>();
 
+    @GuardedBy("this")
+    private final ArrayMap<IBinder, UidOpsRestriction> mUidOpsRestrictions = new ArrayMap<>();
+
+    private static final class UidOpsRestriction {
+        final int uid;
+        final boolean[] ops;
+
+        UidOpsRestriction(int uid, boolean[] ops) {
+            this.uid = uid;
+            this.ops = ops;
+        }
+    }
+
     SparseIntArray mProfileOwners;
 
     private volatile CheckOpsDelegateDispatcher mCheckOpsDelegateDispatcher =
@@ -5351,6 +5364,12 @@ public class AppOpsService extends IAppOpsService.Stub {
             // Global restrictions only apply to the default device.
             return false;
         }
+        for (int i = mUidOpsRestrictions.size() - 1; i >= 0; i--) {
+            final UidOpsRestriction uidRestriction = mUidOpsRestrictions.valueAt(i);
+            if (uidRestriction.uid == uid && uidRestriction.ops[code]) {
+                return true;
+            }
+        }
         int restrictionSetCount = mOpGlobalRestrictions.size();
 
         for (int i = 0; i < restrictionSetCount; i++) {
@@ -7809,6 +7828,39 @@ public class AppOpsService extends IAppOpsService.Stub {
                 mHandler.sendMessage(PooledLambda.obtainMessage(
                         AppOpsService::notifyOpChangedForAllPkgsInUid, AppOpsService.this,
                         code, uid, false, PERSISTENT_DEVICE_ID_DEFAULT));
+            }
+        }
+
+        @Override
+        public void setUidOpsRestriction(int uid, @Nullable int[] ops, @NonNull IBinder token) {
+            Objects.requireNonNull(token);
+            final boolean[] changed = new boolean[_NUM_OP];
+            synchronized (AppOpsService.this) {
+                final UidOpsRestriction previous;
+                if (ops == null) {
+                    previous = mUidOpsRestrictions.remove(token);
+                } else {
+                    final boolean[] mask = new boolean[_NUM_OP];
+                    for (int op : ops) {
+                        if (op >= 0 && op < _NUM_OP) {
+                            mask[op] = true;
+                            changed[op] = true;
+                        }
+                    }
+                    previous = mUidOpsRestrictions.put(token, new UidOpsRestriction(uid, mask));
+                }
+                if (previous != null) {
+                    for (int op = 0; op < _NUM_OP; op++) {
+                        changed[op] |= previous.ops[op];
+                    }
+                }
+            }
+            for (int op = 0; op < _NUM_OP; op++) {
+                if (changed[op]) {
+                    mHandler.sendMessage(PooledLambda.obtainMessage(
+                            AppOpsService::notifyWatchersOnDefaultDevice, AppOpsService.this,
+                            op, uid));
+                }
             }
         }
 

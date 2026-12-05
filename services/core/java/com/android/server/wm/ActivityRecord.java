@@ -5126,7 +5126,8 @@ final class ActivityRecord extends WindowToken {
     /** @see #canShowWhenLocked(ActivityRecord) */
     private static boolean canShowWhenLockedInner(@NonNull ActivityRecord r) {
         return !r.inPinnedWindowingMode() &&
-                (r.mShowWhenLocked || r.containsShowWhenLockedWindow() || r.mIsUserAlwaysVisible);
+                (r.mShowWhenLocked || r.containsShowWhenLockedWindow() || r.mIsUserAlwaysVisible
+                        || r.mAtmService.mLockscreenAppSession.canShowWhenLocked(r, r.createTime));
     }
 
     /**

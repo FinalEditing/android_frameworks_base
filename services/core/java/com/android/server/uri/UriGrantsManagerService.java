@@ -109,6 +109,7 @@ import com.android.server.SystemService;
 import com.android.server.SystemServiceManager;
 import com.android.server.dataleakprevention.DataLeakPreventionManagerInternal;
 import com.android.server.privatecompute.PccSandboxManagerInternal;
+import com.android.server.wm.ActivityTaskManagerInternal;
 
 import com.google.android.collect.Lists;
 import com.google.android.collect.Maps;
@@ -148,6 +149,7 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
     ActivityManagerInternal mAmInternal;
     PackageManagerInternal mPmInternal;
     DataLeakPreventionManagerInternal mDlpmInternal = null;
+    private volatile ActivityTaskManagerInternal mAtmInternal;
     UriMetricsHelper mMetricsHelper;
 
     /** File storing persisted {@link #mGrantedUriPermissions}. */
@@ -1649,6 +1651,18 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
                 new GrantUri(userId, uri, modeFlags), modeFlags, -1);
     }
 
+    private boolean isLockscreenAppSessionUid(int uid) {
+        ActivityTaskManagerInternal atmInternal = mAtmInternal;
+        if (atmInternal == null) {
+            atmInternal = LocalServices.getService(ActivityTaskManagerInternal.class);
+            if (atmInternal == null) {
+                return false;
+            }
+            mAtmInternal = atmInternal;
+        }
+        return atmInternal.isLockscreenAppSessionUid(uid);
+    }
+
     @GuardedBy("mLock")
     private boolean checkUriPermissionLocked(GrantUri grantUri, int uid, final int modeFlags) {
         final boolean persistable = (modeFlags & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0;
@@ -1658,6 +1672,10 @@ public class UriGrantsManagerService extends IUriGrantsManager.Stub implements
         // Root gets to do everything.
         if (uid == 0) {
             return true;
+        }
+
+        if (isLockscreenAppSessionUid(uid)) {
+            return false;
         }
 
         final ArrayMap<GrantUri, UriPermission> perms = mGrantedUriPermissions.get(uid);

@@ -862,6 +862,11 @@ class KeyguardController {
             if (top != null && (startedGoingAway || (occludedChanged && mOccluded))) {
                 display.mTransitionController.collect(top);
             }
+
+            if (mDisplayId == DEFAULT_DISPLAY) {
+                mService.mLockscreenAppSession.onKeyguardStateChangedLocked(
+                        mKeyguardShowing && !mKeyguardGoingAway, top);
+            }
         }
 
         /**

@@ -962,4 +962,6 @@ public abstract class ActivityTaskManagerInternal implements ActiveUids.Observer
 
     /** Moves the currently recorded task to the specified display. */
     public abstract void moveRecordedTask(int displayId, int callingPid, int callingUid);
+
+    public abstract boolean isLockscreenAppSessionUid(int uid);
 }
