@@ -120,4 +120,7 @@
     <java-symbol type="string" name="keybox_alert_expired_title" />
     <java-symbol type="string" name="keybox_alert_expired_text_official" />
     <java-symbol type="string" name="keybox_alert_expired_text_user" />
+
+    <!-- LockScreen Shortcuts -->
+    <java-symbol type="string" name="lockscreen_app_unlock_to_open" />
 </resources>

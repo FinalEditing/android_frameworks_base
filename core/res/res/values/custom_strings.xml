@@ -58,4 +58,7 @@
     <string name="keybox_alert_expired_title">Keybox expired</string>
     <string name="keybox_alert_expired_text_official">The official keybox has expired, so strong integrity fails. A replacement is usually published soon and installs automatically. To fix it now, import your own keybox.</string>
     <string name="keybox_alert_expired_text_user">Your keybox has expired, so strong integrity fails until you import a new one.</string>
+
+    <!-- LockScreen Shortcuts -->
+    <string name="lockscreen_app_unlock_to_open">Unlock to open <xliff:g id="app_name" example="Files">%1$s</xliff:g></string>
 </resources>
