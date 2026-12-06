@@ -51,6 +51,7 @@ import com.android.systemui.statusbar.notification.interruption.VisualInterrupti
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProvider
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProviderImpl.DecisionImpl
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionType
+import com.android.systemui.statusbar.notification.liquidisland.LiquidIslandController
 import com.android.systemui.statusbar.notification.logKey
 import com.android.systemui.statusbar.notification.row.NotificationActionClickManager
 import com.android.systemui.statusbar.notification.shared.GroupHunAnimationFix
@@ -97,6 +98,7 @@ constructor(
     private val statusBarChipsUiEventLogger: StatusBarChipsUiEventLogger,
     @IncomingHeader private val mIncomingHeaderController: NodeController,
     @Main private val mExecutor: DelayableExecutor,
+    private val liquidIslandController: LiquidIslandController,
 ) : Coordinator {
     private val mEntriesBindingUntil = ArrayMap<String, Long>()
     private val mEntriesUpdateTimes = ArrayMap<String, Long>()
@@ -185,6 +187,12 @@ constructor(
     }
 
     private fun onHeadsUpViewBound(entry: NotificationEntry, isFromUserOpenAction: Boolean) {
+        if (liquidIslandController.tryShow(entry, isFromUserOpenAction)) {
+            mEntriesBindingUntil.remove(entry.key)
+            mHeadsUpViewBinder.unbindHeadsUpView(entry)
+            mNotifPromoter.invalidateList("shown in liquid island")
+            return
+        }
         mHeadsUpManager.showNotification(entry, isFromUserOpenAction)
         mEntriesBindingUntil.remove(entry.key)
     }

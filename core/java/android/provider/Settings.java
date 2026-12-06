@@ -7997,6 +7997,27 @@ public final class Settings {
         public static final String LOCK_GLYMPS_WALLPAPER_TARGET = "lock_glymps_wallpaper_target";
 
         /**
+         * @hide
+         */
+        public static final String HEADS_UP_LIQUID_ISLAND = "heads_up_liquid_island";
+
+        /**
+         * @hide
+         */
+        public static final String HEADS_UP_LIQUID_ISLAND_STYLE = "heads_up_liquid_island_style";
+
+        /**
+         * @hide
+         */
+        public static final String HEADS_UP_LIQUID_ISLAND_TIMEOUT = "heads_up_liquid_island_timeout";
+
+        /**
+         * @hide
+         */
+        public static final String HEADS_UP_LIQUID_ISLAND_HIDE_GAMING =
+                "heads_up_liquid_island_hide_gaming";
+
+        /**
          * Use dynamic color based on battery level
          * @hide
          */
