@@ -26,6 +26,7 @@ import android.content.Context;
 import android.net.NetworkPolicy;
 import android.net.NetworkPolicyManager;
 import android.net.NetworkTemplate;
+import android.net.wifi.WifiManager;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.text.format.DateUtils;
@@ -37,8 +38,13 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.ArrayUtils;
 
 import java.time.ZonedDateTime;
+import java.time.DayOfWeek;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.time.temporal.WeekFields;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.Set;
 
 public class DataUsageController {
 
@@ -52,6 +58,7 @@ public class DataUsageController {
     private final Context mContext;
     private final NetworkPolicyManager mPolicyManager;
     private final NetworkStatsManager mNetworkStatsManager;
+    private final WifiManager mWifiManager;
 
     private Callback mCallback;
     private NetworkNameProvider mNetworkController;
@@ -61,6 +68,7 @@ public class DataUsageController {
         mContext = context;
         mPolicyManager = NetworkPolicyManager.from(mContext);
         mNetworkStatsManager = context.getSystemService(NetworkStatsManager.class);
+        mWifiManager = context.getSystemService(WifiManager.class);
         mSubscriptionId = SubscriptionManager.INVALID_SUBSCRIPTION_ID;
     }
 
@@ -119,6 +127,98 @@ public class DataUsageController {
         usage.cycleStart = start;
         usage.cycleEnd = end;
 
+        if (policy != null) {
+            usage.limitLevel = policy.limitBytes > 0 ? policy.limitBytes : 0;
+            usage.warningLevel = policy.warningBytes > 0 ? policy.warningBytes : 0;
+        } else {
+            usage.warningLevel = getDefaultWarningLevel();
+        }
+        if (mNetworkController != null) {
+            usage.carrier = mNetworkController.getMobileDataNetworkName();
+        }
+        return usage;
+    }
+
+    /** Returns data usage since the start of the current day for the selected mobile subscription. */
+    public DataUsageInfo getDailyDataUsageInfo() {
+        return getDailyDataUsageInfo(DataUsageUtils.getMobileTemplate(mContext, mSubscriptionId));
+    }
+
+    /** Returns Wi-Fi data usage since the start of the current day. */
+    public DataUsageInfo getWifiDailyDataUsageInfo(boolean currentNetwork) {
+        return getDailyDataUsageInfo(getWifiNetworkTemplate(currentNetwork));
+    }
+
+    /** Returns mobile data usage from the start of the current locale week. */
+    public DataUsageInfo getWeeklyDataUsageInfo() {
+        return getWeeklyDataUsageInfo(DataUsageUtils.getMobileTemplate(mContext, mSubscriptionId));
+    }
+
+    /** Returns Wi-Fi data usage from the start of the current locale week. */
+    public DataUsageInfo getWifiWeeklyDataUsageInfo(boolean currentNetwork) {
+        return getWeeklyDataUsageInfo(getWifiNetworkTemplate(currentNetwork));
+    }
+
+    public NetworkTemplate getWifiNetworkTemplate(boolean currentNetwork) {
+        NetworkTemplate.Builder builder = new NetworkTemplate.Builder(NetworkTemplate.MATCH_WIFI);
+        if (currentNetwork && mWifiManager != null) {
+            android.net.wifi.WifiInfo info = mWifiManager.getConnectionInfo();
+            if (info != null && info.getNetworkKey() != null && !info.getNetworkKey().isEmpty()) {
+                builder.setWifiNetworkKeys(Set.of(info.getNetworkKey()));
+            }
+        }
+        return builder.build();
+    }
+
+    private DataUsageInfo getDailyDataUsageInfo(NetworkTemplate template) {
+        final ZonedDateTime now = ZonedDateTime.now();
+        final long end = now.toInstant().toEpochMilli();
+        final long start = now.toLocalDate().atStartOfDay(now.getZone()).toInstant().toEpochMilli();
+        final long totalBytes = getUsageLevel(template, start, end);
+        if (totalBytes < 0L) {
+            return warn("no entry data");
+        }
+        final DataUsageInfo usage = new DataUsageInfo();
+        usage.startDate = start;
+        usage.usageLevel = totalBytes;
+        usage.period = formatDateRange(start, end);
+        usage.cycleStart = start;
+        usage.cycleEnd = end;
+        final NetworkPolicy policy = findNetworkPolicy(template);
+        if (policy != null) {
+            usage.limitLevel = policy.limitBytes > 0 ? policy.limitBytes : 0;
+            usage.warningLevel = policy.warningBytes > 0 ? policy.warningBytes : 0;
+        } else {
+            usage.warningLevel = getDefaultWarningLevel();
+        }
+        if (mNetworkController != null) {
+            usage.carrier = mNetworkController.getMobileDataNetworkName();
+        }
+        return usage;
+    }
+
+    private DataUsageInfo getWeeklyDataUsageInfo(NetworkTemplate template) {
+        final ZoneId zone = ZoneId.systemDefault();
+        final DayOfWeek firstDay = WeekFields.of(Locale.getDefault()).getFirstDayOfWeek();
+        final ZonedDateTime now = ZonedDateTime.now(zone);
+        final long start =
+                now.with(TemporalAdjusters.previousOrSame(firstDay))
+                        .toLocalDate()
+                        .atStartOfDay(zone)
+                        .toInstant()
+                        .toEpochMilli();
+        final long end = now.toInstant().toEpochMilli();
+        final long totalBytes = getUsageLevel(template, start, end);
+        if (totalBytes < 0L) {
+            return warn("no entry data");
+        }
+        final DataUsageInfo usage = new DataUsageInfo();
+        usage.startDate = start;
+        usage.usageLevel = totalBytes;
+        usage.period = formatDateRange(start, end);
+        usage.cycleStart = start;
+        usage.cycleEnd = end;
+        final NetworkPolicy policy = findNetworkPolicy(template);
         if (policy != null) {
             usage.limitLevel = policy.limitBytes > 0 ? policy.limitBytes : 0;
             usage.warningLevel = policy.warningBytes > 0 ? policy.warningBytes : 0;

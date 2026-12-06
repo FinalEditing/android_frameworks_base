@@ -52,6 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -78,12 +79,19 @@ constructor(
     private val gridLayoutTypeInteractor: GridLayoutTypeInteractor,
     private val gridLayoutMap: Map<GridLayoutType, @JvmSuppressWildcards GridLayout>,
 ) : ExclusiveActivatable() {
+    private val _isPanelSettingsOpen = MutableStateFlow(false)
+
     private val _explicitTiles = MutableStateFlow<Set<TileSpec>?>(null)
     /**
      * Whether we should be editing right now. Use [startEditing] and [stopEditing] to change this.
      */
     var isEditing: Boolean by mutableStateOf(false)
         private set
+    val isPanelSettingsOpen = _isPanelSettingsOpen.asStateFlow()
+
+    fun setPanelSettingsOpen(open: Boolean) {
+        _isPanelSettingsOpen.value = open
+    }
 
     val isEditingFlow = snapshotFlowBuilder.snapshotFlow { isEditing }
 
@@ -199,10 +207,11 @@ constructor(
             }
 
     /** @see isEditing */
-    fun startEditing() {
+    fun startEditing(openPanelSettings: Boolean = false) {
         if (!isEditing) {
             uiEventLogger.log(QSEditEvent.QS_EDIT_OPEN)
         }
+        _isPanelSettingsOpen.value = openPanelSettings
         isEditing = true
     }
 
@@ -211,6 +220,7 @@ constructor(
         if (isEditing) {
             uiEventLogger.log(QSEditEvent.QS_EDIT_CLOSED)
         }
+        _isPanelSettingsOpen.value = false
         isEditing = false
     }
 
@@ -247,6 +257,10 @@ constructor(
 
         _explicitTiles.value = specs.toSet()
         currentTilesInteractor.setTiles(specs)
+    }
+
+    fun addTiles(tileSpecs: List<TileSpec>) {
+        tileSpecs.forEach { addTile(it) }
     }
 
     /** Immediately removes [tileSpec] from the current tiles. */

@@ -16,14 +16,25 @@
 
 package com.android.systemui.qs
 
+import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.dagger.qualifiers.Main
+import com.android.systemui.flags.SystemExitRestarter
 import com.android.systemui.fragments.FragmentService
 import com.android.systemui.qs.composefragment.QSFragmentCompose
+import com.android.systemui.qs.composefragment.mist.MistQSFragmentCompose
+import com.android.systemui.qs.flags.MistQsMode
+import com.android.systemui.settings.UserTracker
 import dagger.Binds
 import dagger.Module
 import dagger.multibindings.ClassKey
 import dagger.multibindings.IntoMap
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -32,13 +43,52 @@ class QSFragmentStartable
 @Inject
 constructor(
     private val fragmentService: FragmentService,
+    private val userTracker: UserTracker,
+    private val restarter: SystemExitRestarter,
+    @Main private val mainExecutor: Executor,
     private val qsFragmentComposeProvider: Provider<QSFragmentCompose>,
+    private val mistQsFragmentComposeProvider: Provider<MistQSFragmentCompose>,
 ) : CoreStartable {
+    private val settingObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            restartIfModeChanged(userTracker.userId)
+        }
+    }
+
+    private val userChangedCallback = object : UserTracker.Callback {
+        override fun onUserChanged(newUser: Int, userContext: Context) {
+            registerSettingObserver(userContext, newUser)
+            restartIfModeChanged(newUser)
+        }
+    }
+
     override fun start() {
+        userTracker.addCallback(userChangedCallback, mainExecutor)
+        registerSettingObserver(userTracker.userContext, userTracker.userId)
+        fragmentService.addFragmentInstantiationProvider(
+            MistQSFragmentCompose::class.java,
+            mistQsFragmentComposeProvider,
+        )
         fragmentService.addFragmentInstantiationProvider(
             QSFragmentCompose::class.java,
             qsFragmentComposeProvider,
         )
+    }
+
+    private fun registerSettingObserver(context: Context, userId: Int) {
+        context.contentResolver.unregisterContentObserver(settingObserver)
+        context.contentResolver.registerContentObserver(
+            Settings.System.getUriFor(MistQsMode.SETTING),
+            false,
+            settingObserver,
+            userId,
+        )
+    }
+
+    private fun restartIfModeChanged(userId: Int) {
+        if (MistQsMode.isEnabled != MistQsMode.readEnabled(userTracker.userContext, userId)) {
+            restarter.restartSystemUI("Quick Settings design setting changed")
+        }
     }
 }
 

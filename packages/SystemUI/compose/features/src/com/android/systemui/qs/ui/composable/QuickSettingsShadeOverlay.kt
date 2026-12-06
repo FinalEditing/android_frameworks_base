@@ -841,6 +841,11 @@ object QuickSettingsShade {
     }
 
     object Dimensions {
+        val Padding: Dp
+            @Composable
+            @ReadOnlyComposable
+            get() = VerticalPadding
+
         val brightnessSliderDimensions: BrightnessSliderDimensions
             @Composable
             @ReadOnlyComposable

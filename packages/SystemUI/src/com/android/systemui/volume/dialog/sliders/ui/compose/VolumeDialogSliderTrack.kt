@@ -85,6 +85,8 @@ fun SliderTrack(
     inactiveTrackStartIcon: (@Composable BoxScope.(iconsState: SliderIconsState) -> Unit)? = null,
     inactiveTrackEndIcon: (@Composable BoxScope.(iconsState: SliderIconsState) -> Unit)? = null,
     ignoreGradient: Boolean = true,
+    activeTrackBrush: Brush? = null,
+    activeTrackAlpha: Float = 1f,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val measurePolicy =
@@ -105,8 +107,8 @@ fun SliderTrack(
             )
         }
     val gradientEnabled = rememberVolumeGradientEnabled()
-    val gradientBrush = remember(ignoreGradient, gradient, gradientEnabled) {
-        if (!ignoreGradient && gradientEnabled) createGradientBrush(gradient) else null
+    val gradientBrush = remember(ignoreGradient, gradient, gradientEnabled, activeTrackBrush) {
+        activeTrackBrush ?: if (!ignoreGradient && gradientEnabled) createGradientBrush(gradient) else null
     }
     Layout(
         measurePolicy = measurePolicy,
@@ -157,7 +159,8 @@ fun SliderTrack(
                                     drawRect(
                                         brush = gradientBrush!!,
                                         topLeft = activeOffset,
-                                        size = activeSize
+                                        size = activeSize,
+                                        alpha = activeTrackAlpha,
                                     )
                                 }
                             }

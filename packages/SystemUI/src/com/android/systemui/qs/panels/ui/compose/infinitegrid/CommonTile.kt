@@ -232,6 +232,7 @@ fun LargeTileLabels(
     modifier: Modifier = Modifier,
     isVisible: () -> Boolean = { true },
     accessibilityUiState: AccessibilityUiState? = null,
+    fillHeight: Boolean = true,
 ) {
     val animatedLabelColor by animateColorAsState(colors.label, label = "QSTileLabelColor")
     val animatedSecondaryLabelColor by
@@ -337,7 +338,7 @@ fun SmallTileContent(
 }
 
 @Composable
-private fun TileLabel(
+internal fun TileLabel(
     text: String,
     color: Color,
     style: TextStyle,

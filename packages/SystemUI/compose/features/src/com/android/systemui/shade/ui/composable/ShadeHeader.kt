@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -172,6 +173,10 @@ object ShadeHeader {
     }
 
     object Dimensions {
+        val StatusBarHeight: Dp
+            @Composable
+            @ReadOnlyComposable
+            get() = dimensionResource(R.dimen.status_bar_height)
         @Deprecated(
             "Approximation of the collapsed shade header height, used in legacy shade transitions.",
             replaceWith = ReplaceWith("ShadeHeaderViewModel.statusBarHeightPx"),

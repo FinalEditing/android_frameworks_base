@@ -70,6 +70,18 @@ data class TileUiState(
     val sideDrawable: Drawable?,
     val accessibilityUiState: AccessibilityUiState,
 ) {
+    val state: Int
+        get() = visualState
+
+    val handlesLongClick: Boolean
+        get() = handlesSettingsClick
+
+    val handlesSecondaryClick: Boolean
+        get() = handlesToggleClick
+
+    val showDialogIndicator: Boolean
+        get() = handlesToggleClick
+
     val isToggleable: Boolean
         get() = accessibilityUiState.toggleableState != null
 }

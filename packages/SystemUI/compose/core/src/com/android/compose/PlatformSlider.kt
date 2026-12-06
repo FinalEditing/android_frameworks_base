@@ -27,6 +27,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -48,7 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -69,6 +72,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirst
 import androidx.compose.ui.util.fastFirstOrNull
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Platform slider implementation that displays a slider with an [icon] and a [label] at the start.
@@ -96,11 +101,14 @@ fun PlatformSlider(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     colors: PlatformSliderColors = PlatformSliderDefaults.defaultPlatformSliderColors(),
     draggingCornersRadius: Dp = PlatformSliderDefaults.DefaultPlatformSliderDraggingCornerRadius,
+    sliderHeight: Dp = 64.dp,
+    trackCornerRadius: Dp? = null,
+    indicatorInset: Dp = 0.dp,
     icon: (@Composable (isDragging: Boolean) -> Unit)? = null,
     label: (@Composable (isDragging: Boolean) -> Unit)? = null,
     indicatorBackground: (@Composable (Modifier, Dp) -> Unit)? = null,
+    showEndIndicator: Boolean = true,
 ) {
-    val sliderHeight: Dp = 64.dp
     val thumbSize: Dp = sliderHeight
     var isDragging by remember { mutableStateOf(false) }
     LaunchedEffect(interactionSource) {
@@ -132,19 +140,21 @@ fun PlatformSlider(
                     enabled = enabled,
                     colors = colors,
                     draggingCornersRadius = draggingCornersRadius,
+                    trackCornerRadius = trackCornerRadius,
                     sliderHeight = sliderHeight,
                     thumbSize = thumbSize,
                     isDragging = isDragging,
                     label = label,
                     icon = icon,
                     indicatorBackground = indicatorBackground,
+                    indicatorInset = indicatorInset,
                     modifier = Modifier.fillMaxSize(),
                 )
             },
             thumb = { Spacer(Modifier.size(thumbSize)) },
         )
 
-        if (enabled) {
+        if (enabled && showEndIndicator) {
             Spacer(
                 Modifier.padding(8.dp)
                     .size(4.dp)
@@ -167,12 +177,14 @@ private fun Track(
     enabled: Boolean,
     colors: PlatformSliderColors,
     draggingCornersRadius: Dp,
+    trackCornerRadius: Dp?,
     sliderHeight: Dp,
     thumbSize: Dp,
     isDragging: Boolean,
     icon: (@Composable (isDragging: Boolean) -> Unit)?,
     label: (@Composable (isDragging: Boolean) -> Unit)?,
     indicatorBackground: (@Composable (Modifier, Dp) -> Unit)?,
+    indicatorInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -186,9 +198,11 @@ private fun Track(
                 enabled = enabled,
                 colors = colors,
                 draggingCornersRadiusActive = draggingCornersRadius,
-                draggingCornersRadiusIdle = sliderHeight / 2,
+                draggingCornersRadiusIdle = trackCornerRadius ?: sliderHeight / 2,
+                trackCornerRadius = trackCornerRadius,
                 isDragging = isDragging,
                 indicatorBackground = indicatorBackground,
+                indicatorInset = indicatorInset,
             )
             if (icon != null) {
                 Box(
@@ -259,8 +273,10 @@ private fun TrackBackground(
     colors: PlatformSliderColors,
     draggingCornersRadiusActive: Dp,
     draggingCornersRadiusIdle: Dp,
+    trackCornerRadius: Dp?,
     isDragging: Boolean,
     indicatorBackground: (@Composable (Modifier, Dp) -> Unit)?,
+    indicatorInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val indicatorRadiusDp: Dp by
@@ -283,7 +299,9 @@ private fun TrackBackground(
         )
     Box(modifier = modifier) {
         Canvas(Modifier.fillMaxSize()) {
-            val trackCornerRadius = CornerRadius(size.height / 2, size.height / 2)
+            val cornerRadius =
+                (trackCornerRadius?.toPx() ?: size.height / 2f).coerceIn(0f, size.height / 2f)
+            val trackCorners = CornerRadius(cornerRadius, cornerRadius)
             val trackPath = Path()
             trackPath.addRoundRect(
                 RoundRect(
@@ -291,26 +309,48 @@ private fun TrackBackground(
                     top = 0f,
                     right = drawingState.totalWidth,
                     bottom = drawingState.totalHeight,
-                    cornerRadius = trackCornerRadius,
+                    cornerRadius = trackCorners,
                 )
             )
             drawPath(path = trackPath, color = trackColor)
 
+            val inset = indicatorInset.toPx().coerceIn(0f, size.minDimension / 2f)
+            val indicatorClipPath =
+                if (inset > 0f) {
+                    Path().apply {
+                        addRoundRect(
+                            RoundRect(
+                                left = inset,
+                                top = inset,
+                                right = size.width - inset,
+                                bottom = size.height - inset,
+                                cornerRadius =
+                                    CornerRadius((cornerRadius - inset).coerceAtLeast(0f)),
+                            )
+                        )
+                    }
+                } else {
+                    trackPath
+                }
+
             if (indicatorBackground == null) {
-                val indicatorCornerRadius =
-                    CornerRadius(indicatorRadiusDp.toPx(), indicatorRadiusDp.toPx())
-                clipPath(trackPath) {
+                val endRadius = indicatorRadiusDp.toPx().coerceIn(0f, size.height / 2f)
+                val indicatorCornerRadius = CornerRadius(endRadius, endRadius)
+                val bounds = drawingState.indicatorBounds(2f * maxOf(cornerRadius, endRadius))
+                val leadingCorners = if (drawingState.isRtl) indicatorCornerRadius else trackCorners
+                val trailingCorners = if (drawingState.isRtl) trackCorners else indicatorCornerRadius
+                clipPath(indicatorClipPath) {
                     val indicatorPath = Path()
                     indicatorPath.addRoundRect(
                         RoundRect(
-                            left = drawingState.indicatorLeft,
-                            top = drawingState.indicatorTop,
-                            right = drawingState.indicatorRight,
-                            bottom = drawingState.indicatorBottom,
-                            topLeftCornerRadius = trackCornerRadius,
-                            topRightCornerRadius = indicatorCornerRadius,
-                            bottomRightCornerRadius = indicatorCornerRadius,
-                            bottomLeftCornerRadius = trackCornerRadius,
+                            left = bounds.left,
+                            top = bounds.top,
+                            right = bounds.right,
+                            bottom = bounds.bottom,
+                            topLeftCornerRadius = leadingCorners,
+                            topRightCornerRadius = trailingCorners,
+                            bottomRightCornerRadius = trailingCorners,
+                            bottomLeftCornerRadius = leadingCorners,
                         )
                     )
                     drawPath(path = indicatorPath, color = indicatorColor)
@@ -318,33 +358,47 @@ private fun TrackBackground(
             }
         }
 
-        if (
-            indicatorBackground != null &&
-                drawingState.indicatorRight > drawingState.indicatorLeft
-        ) {
+        if (indicatorBackground != null && drawingState.indicatorRight > drawingState.indicatorLeft) {
             val density = LocalDensity.current
-            indicatorBackground(
-                Modifier
-                    .offset {
-                        IntOffset(
-                            drawingState.indicatorLeft.toInt(),
-                            drawingState.indicatorTop.toInt(),
-                        )
-                    }
-                    .size(
-                        with(density) {
-                            (drawingState.indicatorRight - drawingState.indicatorLeft)
-                                .coerceAtLeast(0f)
-                                .toDp()
-                        },
-                        with(density) {
-                            (drawingState.indicatorBottom - drawingState.indicatorTop)
-                                .coerceAtLeast(0f)
-                                .toDp()
-                        },
-                    ),
-                indicatorRadiusDp,
-            )
+            val halfHeight = (drawingState.indicatorBottom - drawingState.indicatorTop) / 2f
+            val radius =
+                with(density) {
+                    (trackCornerRadius?.toPx() ?: halfHeight).coerceIn(0f, halfHeight)
+                }
+            val endRadius = with(density) { indicatorRadiusDp.toPx().coerceIn(0f, halfHeight) }
+            val bounds = drawingState.indicatorBounds(ceil(2f * maxOf(radius, endRadius)))
+            val indicatorModifier =
+                Modifier.absoluteOffset {
+                    IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt())
+                }.size(
+                    with(density) { bounds.width.toDp() },
+                    with(density) { bounds.height.toDp() },
+                )
+            Box(
+                modifier =
+                    Modifier.fillMaxSize().drawWithCache {
+                        val inset = indicatorInset.toPx().coerceIn(0f, size.minDimension / 2f)
+                        val innerRadius = (radius - inset).coerceAtLeast(0f)
+                        val indicatorMaskPath = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = inset,
+                                    top = inset,
+                                    right = size.width - inset,
+                                    bottom = size.height - inset,
+                                    cornerRadius = CornerRadius(innerRadius, innerRadius),
+                                )
+                            )
+                        }
+                        onDrawWithContent {
+                            val contentScope = this
+                            clipPath(indicatorMaskPath) { contentScope.drawContent() }
+                        }
+                    },
+                contentAlignment = Alignment.TopStart,
+            ) {
+                indicatorBackground(indicatorModifier, indicatorRadiusDp)
+            }
         }
     }
 }
@@ -447,6 +501,14 @@ private data class DrawingState(
     val iconWidth: Float = 0f,
     val labelWidth: Float = 0f,
 )
+
+private fun DrawingState.indicatorBounds(minimumWidth: Float): Rect =
+    Rect(
+        left = if (isRtl) indicatorLeft else minOf(indicatorLeft, indicatorRight - minimumWidth),
+        top = indicatorTop,
+        right = if (isRtl) maxOf(indicatorRight, indicatorLeft + minimumWidth) else indicatorRight,
+        bottom = indicatorBottom,
+    )
 
 private val DrawingState.isLabelOnTopOfIndicator: Boolean
     get() = labelWidth < indicatorRight - indicatorLeft - iconWidth

@@ -15,4 +15,69 @@
         <item>@string/quick_settings_compass_W</item>  <!-- West -->
         <item>@string/quick_settings_compass_NW</item> <!-- North west -->
     </string-array>
+    <array name="config_chargingAnimFrames"/>
+    <array name="config_chargingAnimGlare"/>
+    <array name="config_chargingAnimTurboLineFrames" />
+    <string-array name="screenrecord_bitrate_entries">
+            <item>@string/screenrecord_bitrate_high</item>
+            <item>@string/screenrecord_bitrate_medium</item>
+            <item>@string/screenrecord_bitrate_low</item>
+        </string-array>
+    <string-array name="screenrecord_time_limit_entries">
+            <item>@string/screenrecord_time_unlimited</item>
+            <item>@string/screenrecord_time_5min</item>
+            <item>@string/screenrecord_time_10min</item>
+            <item>@string/screenrecord_time_30min</item>
+            <item>@string/screenrecord_time_60min</item>
+        </string-array>
+    <string-array name="screenrecord_file_size_entries">
+            <item>@string/screenrecord_size_unlimited</item>
+            <item>@string/screenrecord_size_10mb</item>
+            <item>@string/screenrecord_size_100mb</item>
+            <item>@string/screenrecord_size_500mb</item>
+            <item>@string/screenrecord_size_1gb</item>
+            <item>@string/screenrecord_size_15gb</item>
+        </string-array>
+    <string-array name="status_bar_fiveg_sa_icon_entries" translatable="false">
+            <item>@string/status_bar_fiveg_sa_icon_default</item>
+            <item>@string/status_bar_fiveg_sa_icon_plus</item>
+            <item>@string/status_bar_fiveg_sa_icon_only</item>
+        </string-array>
+    <string-array name="status_bar_fiveg_sa_icon_values" translatable="false">
+            <item>0</item>
+            <item>1</item>
+            <item>2</item>
+        </string-array>
+    <string-array name="smartspace_extras_messages_morning">
+            <item>New sunrise, new chances.</item>
+            <item>Early light, big potential.</item>
+            <item>Wake up and lock in.</item>
+            <item>Time to secure the bag.</item>
+            <item>Fresh day, fresh mindset.</item>
+            <item>Rise, shine, and stay on brand.</item>
+        </string-array>
+    <string-array name="smartspace_extras_messages_afternoon">
+            <item>Every minute has potential.</item>
+            <item>Build a day you actually like.</item>
+            <item>Dream big, move smart, repeat.</item>
+            <item>Chase the goal, not the noise.</item>
+            <item>Keep the pace, not the pressure.</item>
+            <item>Stay in your bag, bestie.</item>
+        </string-array>
+    <string-array name="smartspace_extras_messages_evening">
+            <item>Enjoy the ride, not just the result.</item>
+            <item>Stay curious. Stay grateful.</item>
+            <item>Small moments can feel magical.</item>
+            <item>Time to reflect, reset, and recharge.</item>
+            <item>In the stillness, clarity shows up.</item>
+            <item>Be the reason the vibe stays good.</item>
+        </string-array>
+    <string-array name="smartspace_extras_messages_night">
+            <item>Progress over perfection, always.</item>
+            <item>Find joy in the stillness.</item>
+            <item>Dream big.</item>
+            <item>Stay hopeful.</item>
+            <item>Keep it peaceful, keep it practical.</item>
+            <item>Blissfully unbothered.</item>
+        </string-array>
 </resources>
