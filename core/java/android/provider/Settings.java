@@ -7819,6 +7819,19 @@ public final class Settings {
         @android.annotation.Hide
         public static final String LOCK_GLYMPS_WALLPAPER_TARGET = "lock_glymps_wallpaper_target";
 
+        @android.annotation.Hide
+        public static final String HEADS_UP_LIQUID_ISLAND = "heads_up_liquid_island";
+
+        @android.annotation.Hide
+        public static final String HEADS_UP_LIQUID_ISLAND_STYLE = "heads_up_liquid_island_style";
+
+        @android.annotation.Hide
+        public static final String HEADS_UP_LIQUID_ISLAND_TIMEOUT = "heads_up_liquid_island_timeout";
+
+        @android.annotation.Hide
+        public static final String HEADS_UP_LIQUID_ISLAND_HIDE_GAMING =
+                "heads_up_liquid_island_hide_gaming";
+
         /**
          * Use dynamic color based on battery level
          */
