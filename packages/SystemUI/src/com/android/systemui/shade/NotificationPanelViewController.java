@@ -956,6 +956,7 @@ public final class NotificationPanelViewController implements
         mHeadsUpNotificationInteractor = headsUpNotificationInteractor;
         mQsHeaderLayout = mView.requireViewById(R.id.layout_header);
         mQsHeaderImageView = mView.requireViewById(R.id.qs_header_image_view);
+        mQsHeaderLayout.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         mStatusBarHeaderMachine = new StatusBarHeaderMachine(context);
         dumpManager.registerDumpable(this);
     }
@@ -4840,8 +4841,8 @@ public final class NotificationPanelViewController implements
             }
             if (mShadeHeaderExpansion != shadeHeaderExpansion) {
                 mShadeHeaderExpansion = shadeHeaderExpansion;
-                mQsHeaderImageView.setImageAlpha( (int)
-                    (mShadeHeaderExpansion * (255 - mHeaderImageShadow)));
+                mQsHeaderLayout.setAlpha(
+                        mShadeHeaderExpansion * (255 - mHeaderImageShadow) / 255f);
             }
 
             startHeaderAnimIfPossible();
