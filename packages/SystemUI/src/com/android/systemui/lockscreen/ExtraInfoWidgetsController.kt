@@ -154,6 +154,22 @@ constructor(
                 }
             }
 
+        private val bluetoothCallback =
+            object : BluetoothController.Callback {
+                override fun onBluetoothStateChange(enabled: Boolean) {
+                    main.post { if (attached) refreshBluetooth() }
+                }
+
+                override fun onBluetoothDevicesChanged() {
+                    main.post { if (attached) refreshBluetooth() }
+                }
+            }
+
+        private fun refreshBluetooth() {
+            if ("BLUETOOTH" in tileKinds) render()
+            source?.refreshBluetooth()
+        }
+
         init {
             addView(legacy, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             addView(
@@ -185,6 +201,7 @@ constructor(
             notifications.addCollectionListener(notificationCallback)
             privacy.addNotificationStateChangedListener(privacyCallback)
             flashlight.addCallback(torchCallback)
+            bluetooth.addCallback(bluetoothCallback)
             updateSettings()
         }
 
@@ -202,6 +219,7 @@ constructor(
             notifications.removeCollectionListener(notificationCallback)
             privacy.removeNotificationStateChangedListener(privacyCallback)
             flashlight.removeCallback(torchCallback)
+            bluetooth.removeCallback(bluetoothCallback)
             main.removeCallbacksAndMessages(null)
             super.onDetachedFromWindow()
         }
@@ -283,7 +301,12 @@ constructor(
                 if (key != null) {
                     val sourceUser = users.userId
                     source =
-                        ExtraInfoDataSource(users.userContext, users.userId, selected) { snapshot ->
+                        ExtraInfoDataSource(
+                                users.userContext,
+                                users.userId,
+                                selected,
+                                bluetooth,
+                            ) { snapshot ->
                                 if (
                                     !switchingUser &&
                                         !users.isUserSwitching &&
