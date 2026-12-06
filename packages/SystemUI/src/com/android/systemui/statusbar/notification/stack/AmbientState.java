@@ -75,6 +75,7 @@ public class AmbientState implements Dumpable {
     private float mOverScrollTopAmount;
     private float mOverScrollBottomAmount;
     private boolean mDozing;
+    private boolean mMiuiShadeAnimationEnabled;
     private boolean mHideSensitive;
     private float mStackTranslation;
     private int mLayoutHeight;
@@ -499,6 +500,15 @@ public class AmbientState implements Dumpable {
 
     public void setHideSensitive(boolean hideSensitive) {
         mHideSensitive = hideSensitive;
+    }
+
+    /** True while the Miui-style shade animation is driving the notification stack. */
+    public boolean isMiuiShadeAnimationEnabled() {
+        return mMiuiShadeAnimationEnabled;
+    }
+
+    public void setMiuiShadeAnimationEnabled(boolean enabled) {
+        mMiuiShadeAnimationEnabled = enabled;
     }
 
     public boolean isDozing() {

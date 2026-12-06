@@ -252,6 +252,13 @@ constructor(
         )
     }
 
+    fun onBatteryClicked() {
+        activityStarter.postStartActivityDismissingKeyguard(
+            Intent(Intent.ACTION_POWER_USAGE_SUMMARY),
+            0,
+        )
+    }
+
     fun onDualShadeEducationElementBoundsChange(
         element: DualShadeEducationElement,
         bounds: IntRect,

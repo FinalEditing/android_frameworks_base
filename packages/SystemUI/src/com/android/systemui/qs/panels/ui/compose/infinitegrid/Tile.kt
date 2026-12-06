@@ -552,6 +552,9 @@ data class TileColors(
     val label: Color,
     val secondaryLabel: Color,
     val icon: Color,
+    val iconBackgroundGradient: Brush? = null,
+    val outline: Color = Color.Transparent,
+    val backgroundGradient: Brush? = null,
 )
 
 internal data class CustomLabelColors(

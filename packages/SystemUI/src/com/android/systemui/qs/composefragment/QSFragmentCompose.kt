@@ -302,6 +302,9 @@ import kotlin.math.abs
 import lineageos.providers.LineageSettings
 import com.android.systemui.qs.panels.ui.compose.EditPanelModeTabRow
 
+/** Blur state supplied to the optional QS implementation and its tile composables. */
+val LocalBlurEnabled = com.android.axion.blur.LocalAxBlurEnabled
+
 object MiniPlayerElementKey {
     val MiniPlayer = ElementKey("MiniPlayer")
 }

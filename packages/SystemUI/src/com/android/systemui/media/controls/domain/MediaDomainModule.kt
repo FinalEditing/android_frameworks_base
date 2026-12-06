@@ -18,6 +18,7 @@ package com.android.systemui.media.controls.domain
 
 import com.android.systemui.CoreStartable
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.media.controls.domain.pipeline.LegacyMediaDataFilterBridge
 import com.android.systemui.media.controls.domain.pipeline.LegacyMediaDataManagerImpl
 import com.android.systemui.media.controls.domain.pipeline.MediaDataManager
 import com.android.systemui.media.controls.domain.pipeline.MediaDataProcessor
@@ -43,6 +44,11 @@ interface MediaDomainModule {
     @IntoMap
     @ClassKey(MediaCarouselInteractor::class)
     fun bindMediaCarouselInteractor(interactor: MediaCarouselInteractor): CoreStartable
+
+    @Binds
+    @IntoMap
+    @ClassKey(LegacyMediaDataFilterBridge::class)
+    fun bindLegacyMediaDataFilterBridge(bridge: LegacyMediaDataFilterBridge): CoreStartable
 
     @Binds
     @IntoMap

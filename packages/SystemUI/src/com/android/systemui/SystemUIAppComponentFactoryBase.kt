@@ -28,6 +28,8 @@ import com.android.systemui.application.ApplicationContextInitializer
 import com.android.systemui.application.ContentProviderContextInitializer
 import com.android.systemui.dagger.ContextComponentHelper
 import com.android.systemui.dagger.SysUIComponent
+import com.android.systemui.qs.flags.MistQsMode
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.tools.r8.keepanno.annotations.KeepTarget
 import com.android.tools.r8.keepanno.annotations.UsesReflection
 import java.lang.reflect.InvocationTargetException
@@ -62,6 +64,11 @@ abstract class SystemUIAppComponentFactoryBase : AppComponentFactory() {
     private fun createSystemUIInitializerInternal(context: Context): SystemUIInitializer {
         return systemUIInitializer
             ?: run {
+                // Select the QS design before SystemUI constructs the shade and its fragments.
+                MistQsMode.initialize(context)
+                if (MistQsMode.isEnabled) {
+                    SceneContainerFlag.isEnabledOnVariant = false
+                }
                 val initializer = createSystemUIInitializer(context.applicationContext)
                 initializer.init(false)
                 initializer.sysUIComponent.inject(this@SystemUIAppComponentFactoryBase)

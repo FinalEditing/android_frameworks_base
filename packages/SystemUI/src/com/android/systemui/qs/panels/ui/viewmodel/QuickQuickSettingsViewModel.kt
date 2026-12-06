@@ -90,7 +90,7 @@ constructor(
             get() =
                 MediaUiBehavior(
                     isCarouselDismissible = true,
-                    carouselVisibility = MediaCarouselVisibility.WhenAnyCardIsActive,
+                    carouselVisibility = MediaCarouselVisibility.WhenNotEmpty,
                 )
     }
 }

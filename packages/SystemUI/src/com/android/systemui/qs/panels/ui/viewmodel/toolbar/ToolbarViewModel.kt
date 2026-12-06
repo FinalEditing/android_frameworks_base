@@ -28,6 +28,7 @@ import com.android.systemui.classifier.domain.interactor.runIfNotFalseTap
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.globalactions.GlobalActionsDialogLite
 import com.android.systemui.lifecycle.HydratedActivatable
+import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.qs.footer.domain.interactor.FooterActionsInteractor
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel.PowerActionViewModel
@@ -62,6 +63,7 @@ constructor(
     val powerMenuViewModelFactory: PowerMenuViewModel.Factory,
     private val shadeInteractor: ShadeInteractor,
     private val footerActionsInteractor: FooterActionsInteractor,
+    private val activityStarter: ActivityStarter,
     private val globalActionsDialogLiteProvider: Provider<GlobalActionsDialogLite>,
     private val falsingInteractor: FalsingInteractor,
     private val selectedUserInteractor: SelectedUserInteractor,
@@ -73,6 +75,9 @@ constructor(
         ContextThemeWrapper(appContext, R.style.Theme_SystemUI_QuickSettings)
     val powerButtonViewModel: FooterActionsButtonViewModel =
         PowerActionViewModel(context = qsThemedContext, onClick = ::onPowerButtonClicked)
+
+    val foregroundServicesCount: Int by
+        footerActionsInteractor.foregroundServicesCount.hydratedStateOf(initialValue = 0)
 
     val powerMenuToggleButtonUiState
         get() =
@@ -165,6 +170,19 @@ constructor(
             globalActionsDialogLite?.let {
                 footerActionsInteractor.showPowerMenuDialog(it, expandable)
             }
+        }
+    }
+
+    fun onForegroundServicesButtonClicked(expandable: Expandable) {
+        falsingInteractor.runIfNotFalseTap {
+            activityStarter.dismissKeyguardThenExecute(
+                {
+                    footerActionsInteractor.showForegroundServicesDialog(expandable)
+                    false
+                },
+                null,
+                true,
+            )
         }
     }
 

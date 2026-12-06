@@ -103,6 +103,7 @@ import com.android.systemui.Dumpable;
 import com.android.systemui.ExpandHelper;
 import com.android.systemui.notifications.ui.YSpace;
 import com.android.systemui.res.R;
+import com.android.systemui.qs.LunarisQsMotion;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.shade.QSHeaderBoundsProvider;
 import com.android.systemui.shade.TouchLogger;
@@ -309,6 +310,20 @@ public class NotificationStackScrollLayout
     private boolean mChildrenUpdateRequested;
     private boolean mIsExpansionChanging;
     private boolean mPanelTracking;
+    private boolean mPanelSwipeInProgress;
+    private float mPanelSwipeProgress = -1f;
+    private boolean mPanelSwipeFromQs;
+    private int mPanelSwipeWidth;
+    private float mAppliedPanelSwipeAlpha = 1f;
+    private float mCachedRootHeight = 1f;
+    private boolean mSeparateNotificationShade;
+    private int mCompactLandscapeMinWidth;
+    private int mCompactLandscapeWidth;
+    private int mSideClearAllSize;
+    private int mSideClearAllGap;
+    private AxAmbientStateEx mAxAmbientStateEx;
+    private final MiuiNotificationShadeAnimator mMiuiShadeAnimator =
+            new MiuiNotificationShadeAnimator(this);
     private boolean mExpandingNotification;
     private boolean mExpandedInThisMotion;
     private boolean mShouldShowShelfOnly;
@@ -663,10 +678,17 @@ public class NotificationStackScrollLayout
         updateSplitNotificationShade();
     }
 
+    private AxAmbientStateEx getAxAmbientStateEx() {
+        if (mAxAmbientStateEx == null) {
+            mAxAmbientStateEx = Dependency.get(AxAmbientStateEx.class);
+        }
+        return mAxAmbientStateEx;
+    }
+
     public void updateProgressBarIndeterminateRunning(boolean panelExpanding,
             boolean qsExpanding) {
         boolean shouldRun = !panelExpanding && !qsExpanding;
-        AxAmbientStateEx axAmbientStateEx = Dependency.get(AxAmbientStateEx.class);
+        AxAmbientStateEx axAmbientStateEx = getAxAmbientStateEx();
         if (shouldRun == axAmbientStateEx.isProgressBarIndeterminateAnimationRunning()) {
             return;
         }
@@ -1050,6 +1072,12 @@ public class NotificationStackScrollLayout
         mBottomPadding = res.getDimensionPixelSize(R.dimen.notification_panel_padding_bottom);
         mMinimumPaddings = res.getDimensionPixelSize(R.dimen.notification_side_paddings_single);
         mQsTilePadding = res.getDimensionPixelOffset(R.dimen.qs_tile_margin_horizontal);
+        mCompactLandscapeMinWidth = res.getDimensionPixelSize(
+                R.dimen.notification_compact_landscape_min_width);
+        mCompactLandscapeWidth = res.getDimensionPixelSize(
+                R.dimen.notification_compact_landscape_width);
+        mSideClearAllSize = res.getDimensionPixelSize(R.dimen.notification_side_clear_all_size);
+        mSideClearAllGap = res.getDimensionPixelSize(R.dimen.notification_side_clear_all_gap);
         mSidePaddings = mMinimumPaddings;  // Updated in onMeasure by updateSidePadding()
         mMinInteractionHeight = res.getDimensionPixelSize(
                 R.dimen.notification_min_interaction_height);
@@ -1067,36 +1095,38 @@ public class NotificationStackScrollLayout
             mLastUpdateSidePaddingDumpStringSupplier = () -> "viewWidth=" + viewWidth
                     + " baseSidePadding=" + mSidePaddings
                     + " alignToInnerQqsTiles=" + mScrollViewFields.alignToInnerQqsTiles;
-
             if (viewWidth == 0) {
                 Log.e(TAG, "updateSidePadding: viewWidth is zero");
                 return;
             }
-
             if (mScrollViewFields.alignToInnerQqsTiles) {
                 final int innerWidth = viewWidth - mSidePaddings * 2;
                 mSidePaddings += calculateExtraSidePaddingToAlignToTile(innerWidth);
             }
-        } else {
-            final int orientation = getResources().getConfiguration().orientation;
-            mLastUpdateSidePaddingDumpStringSupplier = () -> "viewWidth=" + viewWidth
-                    + " orientation=" + orientation;
-
-            mSidePaddings = mMinimumPaddings;
-            if (viewWidth == 0) {
-                Log.e(TAG, "updateSidePadding: viewWidth is zero");
-                return;
-            }
-
-            if (orientation == Configuration.ORIENTATION_PORTRAIT
-                    || mShouldUseSplitNotificationShade
-                    || mFullWidthNotificationsInLandscape) {
-                return;
-            }
-
-            final int innerWidth = viewWidth - mMinimumPaddings * 2;
-            mSidePaddings = mMinimumPaddings + calculateExtraSidePaddingToAlignToTile(innerWidth);
+            return;
         }
+
+        final int orientation = getResources().getConfiguration().orientation;
+        mLastUpdateSidePaddingDumpStringSupplier = () -> "viewWidth=" + viewWidth
+                + " orientation=" + orientation;
+        mSidePaddings = mMinimumPaddings;
+        if (viewWidth == 0) {
+            Log.e(TAG, "updateSidePadding: viewWidth is zero");
+            return;
+        }
+        if (isCompactLandscapeShade()) {
+            int gutter = mMinimumPaddings + mSideClearAllSize + mSideClearAllGap;
+            int panelWidth = Math.min(mCompactLandscapeWidth,
+                    Math.max(0, viewWidth - gutter * 2));
+            mSidePaddings = (viewWidth - panelWidth) / 2;
+            return;
+        }
+        if (orientation == Configuration.ORIENTATION_PORTRAIT
+                || mShouldUseSplitNotificationShade || mFullWidthNotificationsInLandscape) {
+            return;
+        }
+        final int innerWidth = viewWidth - mMinimumPaddings * 2;
+        mSidePaddings = mMinimumPaddings + calculateExtraSidePaddingToAlignToTile(innerWidth);
     }
 
     private int calculateExtraSidePaddingToAlignToTile(int innerWidth) {
@@ -1125,6 +1155,25 @@ public class NotificationStackScrollLayout
         }
     }
 
+    public void setSeparateNotificationShade(boolean separate) {
+        if (mSeparateNotificationShade == separate) return;
+        mSeparateNotificationShade = separate;
+        requestLayout();
+    }
+
+    private boolean isCompactLandscapeShade() {
+        return mSeparateNotificationShade && mIsExpanded && mStatusBarState == StatusBarState.SHADE
+                && !mShouldUseSplitNotificationShade && !SceneContainerFlag.isEnabled()
+                && getResources().getConfiguration().orientation
+                        == Configuration.ORIENTATION_LANDSCAPE
+                && getMeasuredWidth() >= mCompactLandscapeMinWidth
+                        + 2 * (mMinimumPaddings + mSideClearAllSize + mSideClearAllGap);
+    }
+
+    float getSideFooterY() {
+        return Math.max(0, getHeight() - Math.max(mBottomPadding, getImeInset())
+                - mFooterView.getMeasuredHeight());
+    }
     private void notifyHeightChangeListener(ExpandableView view) {
         notifyHeightChangeListener(view, false /* needsAnimation */);
     }
@@ -3256,6 +3305,10 @@ public class NotificationStackScrollLayout
     @Override
     public void onViewRemoved(View child) {
         super.onViewRemoved(child);
+        mMiuiShadeAnimator.remove(child);
+        if (mAppliedPanelSwipeAlpha < 1f) {
+            child.setTransitionAlpha(1f);
+        }
         // we only call our internal methods if this is actually a removal and not just a
         // notification which becomes a child notification
         ExpandableView expandableView = (ExpandableView) child;
@@ -3561,6 +3614,9 @@ public class NotificationStackScrollLayout
     @Override
     public void onViewAdded(View child) {
         super.onViewAdded(child);
+        if (mAppliedPanelSwipeAlpha < 1f) {
+            child.setTransitionAlpha(mAppliedPanelSwipeAlpha);
+        }
         if (child instanceof ExpandableView) {
             onViewAddedInternal((ExpandableView) child);
         }
@@ -6241,6 +6297,52 @@ public class NotificationStackScrollLayout
         mKeyguardBottomPadding = keyguardBottomPadding;
     }
 
+    public void setPanelSwipeInProgress(boolean inProgress) {
+        mPanelSwipeInProgress = inProgress;
+        mMiuiShadeAnimator.setSwiping(inProgress);
+        if (inProgress) {
+            mAnimateNextTopPaddingChange = false;
+            mTopPaddingNeedsAnimation = false;
+        } else {
+            mPanelSwipeProgress = -1f;
+            applyPanelSwipeAlpha(1f);
+            invalidate();
+        }
+    }
+
+    public void setPanelSwipeProgress(float progress, int width) {
+        if (mPanelSwipeProgress < 0f) {
+            mPanelSwipeFromQs = progress >= 0.5f;
+        }
+        mPanelSwipeProgress = progress;
+        mPanelSwipeWidth = width;
+        invalidate();
+    }
+
+    private void applyPanelSwipeAlpha(float alpha) {
+        if (mAppliedPanelSwipeAlpha == alpha) return;
+        mAppliedPanelSwipeAlpha = alpha;
+        for (int i = 0; i < getChildCount(); i++) {
+            getChildAt(i).setTransitionAlpha(alpha);
+        }
+    }
+
+    public void setMiuiShadeExpansion(float expansion, boolean enabled, boolean fromLeft) {
+        boolean allowed = enabled && mStatusBarState == StatusBarState.SHADE
+                && !mAmbientState.isDozing() && mAmbientState.getFractionToShade() == 0f;
+        boolean active = allowed && expansion > 0f;
+        boolean changed = mAmbientState.isMiuiShadeAnimationEnabled() != active;
+        mAmbientState.setMiuiShadeAnimationEnabled(active);
+        mMiuiShadeAnimator.setExpansion(expansion, allowed, fromLeft);
+        if (changed) {
+            updateStackPosition();
+            requestChildrenUpdate();
+        }
+    }
+
+    public boolean isMiuiShadeAnimationEnabled() {
+        return mAmbientState.isMiuiShadeAnimationEnabled();
+    }
     public void setShouldShowShelfOnly(boolean shouldShowShelfOnly) {
         mShouldShowShelfOnly = shouldShowShelfOnly;
         updateAlgorithmLayoutMinHeight();
@@ -6826,6 +6928,9 @@ public class NotificationStackScrollLayout
         cancelRisingStacksSelectionAnimation();
         mMotoAwakeScreenY.clear();
         finishMotoCompactSelection();
+        mMiuiShadeAnimator.cancel();
+        applyPanelSwipeAlpha(1f);
+        mAmbientState.setMiuiShadeAnimationEnabled(false);
         super.onDetachedFromWindow();
     }
 
@@ -7721,6 +7826,7 @@ public class NotificationStackScrollLayout
             return;
         }
         mLaunchingNotification = launching;
+        mMiuiShadeAnimator.setLaunching(launching);
         mLaunchingNotificationNeedsToBeClipped = mLaunchAnimationParams != null
                 && (mLaunchAnimationParams.getStartRoundedTopClipping() > 0
                 || mLaunchAnimationParams.getParentStartRoundedTopClipping() > 0);
@@ -7802,7 +7908,25 @@ public class NotificationStackScrollLayout
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        AxAmbientStateEx axAmbientStateEx = Dependency.get(AxAmbientStateEx.class);
+        mMiuiShadeAnimator.prepareFrame(
+                mShouldUseRoundedRectClipping ? mRoundedRectClippingLeft : 0f,
+                mShouldUseRoundedRectClipping
+                        ? mRoundedRectClippingTop + mRoundedRectClippingYTranslation : 0f,
+                mShouldUseRoundedRectClipping ? mRoundedRectClippingRight : getWidth(),
+                mShouldUseRoundedRectClipping
+                        ? mRoundedRectClippingBottom + mRoundedRectClippingYTranslation : getHeight());
+        if (mPanelSwipeInProgress && mPanelSwipeProgress >= 0f) {
+            mCachedRootHeight = Math.max(1f, getRootView().getHeight());
+            float swipeAlpha = 1f - LunarisQsMotion.panelSwipeAlpha(mPanelSwipeProgress);
+            applyPanelSwipeAlpha(swipeAlpha);
+        } else if (mAppliedPanelSwipeAlpha < 1f) {
+            applyPanelSwipeAlpha(1f);
+        }
+        dispatchDrawContent(canvas);
+    }
+
+    private void dispatchDrawContent(Canvas canvas) {
+        AxAmbientStateEx axAmbientStateEx = getAxAmbientStateEx();
         axAmbientStateEx.setSkipDrawNotificationRowCount(0);
         if (mBlurEffect != null) {
             spewLog("Applying blur RenderEffect to NotificationStackScrollLayout");
@@ -7851,7 +7975,10 @@ public class NotificationStackScrollLayout
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        final int saveCount = mMotoCompactAnimator.prepareCanvas(canvas, child);
+        if (!mMiuiShadeAnimator.shouldDraw(child)) return false;
+        final int panelSwipeSaveCount = preparePanelSwipeCanvas(canvas, child);
+        final int miuiSaveCount = mMiuiShadeAnimator.prepareCanvas(canvas, child);
+        final int motoSaveCount = mMotoCompactAnimator.prepareCanvas(canvas, child);
         int stacksClipSave = -1;
         if (child instanceof ExpandableView row && isRisingStacksPreviewRow(row)
                 && !mLaunchingNotification) {
@@ -7882,10 +8009,21 @@ public class NotificationStackScrollLayout
         } finally {
             if (stacksAnimationSave >= 0) canvas.restoreToCount(stacksAnimationSave);
             if (stacksClipSave >= 0) canvas.restoreToCount(stacksClipSave);
-            if (saveCount >= 0) canvas.restoreToCount(saveCount);
+            if (motoSaveCount >= 0) canvas.restoreToCount(motoSaveCount);
+            if (miuiSaveCount >= 0) canvas.restoreToCount(miuiSaveCount);
+            if (panelSwipeSaveCount >= 0) canvas.restoreToCount(panelSwipeSaveCount);
         }
     }
 
+    private int preparePanelSwipeCanvas(Canvas canvas, View child) {
+        if (!mPanelSwipeInProgress || mPanelSwipeProgress < 0f) return -1;
+        float depth = (getTop() + child.getY()) / mCachedRootHeight;
+        float translation = LunarisQsMotion.panelRowOffset(
+                mPanelSwipeProgress, mPanelSwipeFromQs, depth, mPanelSwipeWidth);
+        int saveCount = canvas.save();
+        canvas.translate(translation, 0f);
+        return saveCount;
+    }
     private boolean drawChildWithStackClipping(Canvas canvas, View child, long drawingTime) {
         boolean shouldUseClipping =
                 mShouldUseRoundedRectClipping || mShouldUseNegativeRoundedRectClipping;

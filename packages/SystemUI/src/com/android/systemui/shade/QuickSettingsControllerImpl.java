@@ -39,6 +39,7 @@ import android.content.res.Resources;
 import android.graphics.Insets;
 import android.graphics.Rect;
 import android.graphics.Region;
+import android.os.UserHandle;
 import android.provider.Settings;
 import android.util.IndentingPrintWriter;
 import android.util.Log;
@@ -81,6 +82,7 @@ import com.android.systemui.media.controls.domain.pipeline.MediaDataManager;
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.plugins.qs.QS;
+import com.android.systemui.qs.flags.MistQsMode;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.screenrecord.ScreenRecordUxController;
@@ -316,6 +318,10 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
     private long mNotificationBoundsAnimationDuration;
 
     private int mOneFingerQuickSettingsIntercept;
+    private float mLastMiuiShadeExpansion = -1f;
+    private boolean mLastMiuiShadeEnabled;
+    private boolean mLastMiuiShadeFromLeft;
+    private boolean mQsExpansionFromLeft;
 
     private final Region mInterceptRegion = new Region();
     /** The end bounds of a clipping animation. */
@@ -1039,6 +1045,43 @@ public class QuickSettingsControllerImpl implements QuickSettingsController, Dum
         mShadeExpandedHeight = expandedHeight;
         mShadeExpandedFraction = expandedFraction;
         mMediaHierarchyManager.setShadeExpandedFraction(expandedFraction);
+        updateMiuiShadeExpansion();
+    }
+
+    private void updateMiuiShadeExpansion() {
+        boolean enabled = useMiuiShadeAnimation();
+        if (mLastMiuiShadeExpansion == mShadeExpandedFraction
+                && mLastMiuiShadeEnabled == enabled
+                && mLastMiuiShadeFromLeft == mQsExpansionFromLeft) {
+            return;
+        }
+        mLastMiuiShadeExpansion = mShadeExpandedFraction;
+        mLastMiuiShadeEnabled = enabled;
+        mLastMiuiShadeFromLeft = mQsExpansionFromLeft;
+        mNotificationStackScrollLayoutController.setMiuiShadeExpansion(
+                mShadeExpandedFraction, enabled, mQsExpansionFromLeft);
+    }
+
+    void setQsExpansionFromLeft(boolean fromLeft) {
+        if (mQsExpansionFromLeft == fromLeft) return;
+        mQsExpansionFromLeft = fromLeft;
+        updateMiuiShadeExpansion();
+    }
+
+    private boolean useMiuiShadeAnimation() {
+        if (!MistQsMode.isEnabled() || mBarState != StatusBarState.SHADE || mDozing
+                || isCustomizing() || mTransitioningToFullShadeProgress != 0f) {
+            return false;
+        }
+        int panelMode = Settings.System.getIntForUser(
+                mPanelView.getContext().getContentResolver(),
+                Settings.System.QS_SPLIT_SHADE, 0, UserHandle.USER_CURRENT);
+        boolean usesSplitAnimation = mSplitShadeEnabled || panelMode == 1;
+        String setting = usesSplitAnimation
+                ? "lunaris_qs_miui_split_animation" : "lunaris_qs_miui_animation";
+        return Settings.System.getIntForUser(
+                mPanelView.getContext().getContentResolver(), setting, 0,
+                UserHandle.USER_CURRENT) == 1;
     }
 
     @VisibleForTesting

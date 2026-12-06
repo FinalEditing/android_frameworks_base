@@ -149,7 +149,7 @@ constructor(
     val qqsMediaUiBehavior =
         MediaUiBehavior(
             isCarouselDismissible = true,
-            carouselVisibility = MediaCarouselVisibility.WhenAnyCardIsActive,
+            carouselVisibility = MediaCarouselVisibility.WhenNotEmpty,
         )
 
     private val qqsMediaInRowViewModel =

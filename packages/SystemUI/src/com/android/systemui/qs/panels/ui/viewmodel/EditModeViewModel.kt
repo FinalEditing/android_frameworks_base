@@ -77,13 +77,19 @@ constructor(
     gridLayoutMap: Map<GridLayoutType, @JvmSuppressWildcards GridLayout>,
 ) : ExclusiveActivatable() {
     private val _isEditing = MutableStateFlow(false)
-    
+    private val _isPanelSettingsOpen = MutableStateFlow(false)
+
     private val _explicitTiles = MutableStateFlow<Set<TileSpec>?>(null)
 
     /**
      * Whether we should be editing right now. Use [startEditing] and [stopEditing] to change this.
      */
     val isEditing = _isEditing.asStateFlow()
+    val isPanelSettingsOpen = _isPanelSettingsOpen.asStateFlow()
+
+    fun setPanelSettingsOpen(open: Boolean) {
+        _isPanelSettingsOpen.value = open
+    }
 
     val gridLayout: StateFlow<GridLayout> =
         gridLayoutTypeInteractor.layout
@@ -199,10 +205,11 @@ constructor(
             }
 
     /** @see isEditing */
-    fun startEditing() {
+    fun startEditing(openPanelSettings: Boolean = false) {
         if (!isEditing.value) {
             uiEventLogger.log(QSEditEvent.QS_EDIT_OPEN)
         }
+        _isPanelSettingsOpen.value = openPanelSettings
         _isEditing.value = true
     }
 
@@ -211,6 +218,7 @@ constructor(
         if (isEditing.value) {
             uiEventLogger.log(QSEditEvent.QS_EDIT_CLOSED)
         }
+        _isPanelSettingsOpen.value = false
         _isEditing.value = false
     }
 
@@ -247,6 +255,10 @@ constructor(
 
         _explicitTiles.value = specs.toSet()
         currentTilesInteractor.setTiles(specs)
+    }
+
+    fun addTiles(tileSpecs: List<TileSpec>) {
+        tileSpecs.forEach { addTile(it) }
     }
 
     /** Immediately removes [tileSpec] from the current tiles. */

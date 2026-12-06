@@ -1349,10 +1349,40 @@ flag {
 }
 
 flag {
+    name: "qs_edit_mode_tooltip"
+    namespace: "systemui"
+    description: "Displays an educational tooltip on the Quick Settings edit mode icon."
+    bug: "403596182"
+    metadata {
+      purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
+    name: "qs_edit_mode_v2"
+    namespace: "systemui"
+    description: "Updates the Quick Settings tile edit experience."
+    bug: "438943936"
+    metadata {
+      purpose: PURPOSE_BUGFIX
+    }
+}
+
+flag {
     name: "qs_layout_mode"
     namespace: "systemui"
     description: "Adds a layout page to QS Edit mode to reorder QS Components"
     bug: "485262315"
+}
+
+flag {
+    name: "qs_material_expressive_tiles"
+    namespace: "systemui"
+    description: "Uses Material Expressive button groups for Quick Settings tiles."
+    bug: "419309247"
+    metadata {
+      purpose: PURPOSE_BUGFIX
+    }
 }
 
 flag {
@@ -1395,6 +1425,13 @@ flag {
     namespace: "systemui"
     description: "Enables the tile detailed view UI."
     bug: "374173773"
+}
+
+flag {
+    name: "qs_tile_focus_state"
+    namespace: "systemui"
+    description: "Enables the Quick Settings tile focus outline for keyboard navigation."
+    bug: "312899524"
 }
 
 flag {

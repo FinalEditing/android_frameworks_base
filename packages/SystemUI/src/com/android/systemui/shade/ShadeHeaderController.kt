@@ -219,6 +219,14 @@ constructor(
             }
         }
 
+    private var overlayShadeHeaderActive = false
+
+    fun setOverlayShadeHeaderActive(active: Boolean) {
+        if (overlayShadeHeaderActive == active) return
+        overlayShadeHeaderActive = active
+        updateVisibility()
+    }
+
     /**
      * Whether the QQS/QS part of the shade is visible. This is particularly important in
      * Lockscreen, as the shade is visible but QS is not.
@@ -744,6 +752,8 @@ constructor(
         val visibility =
             if (qsDisabled) {
                 View.GONE
+            } else if (overlayShadeHeaderActive) {
+                View.INVISIBLE
             } else if (qsVisible && !customizing) {
                 View.VISIBLE
             } else {

@@ -5,4 +5,10 @@
 -->
 <resources>
 
+    <item type="id" name="qs_icon_tag" />
+    <item type="id" name="accessibility_action_qs_move_to_position" />
+    <item type="id" name="accessibility_action_qs_add_to_position" />
+    <item type="id" name="qqs_tile_layout" />
+    <item type="id" name="oos_time" />
+    <item name="lockscreen_smartspace_extras" type="id" />
 </resources>

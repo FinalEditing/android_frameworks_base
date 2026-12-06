@@ -8521,6 +8521,111 @@ public final class Settings {
             Secure.WIFI_WATCHDOG_PING_TIMEOUT_MS;
 
         /**
+         * @hide
+         */
+        public static final String QS_SPLIT_SHADE = "qs_split_shade";
+
+        /**
+         * @hide
+         */
+        public static final String QS_SPLIT_NOTIFICATION = "qs_split_notification";
+
+        /**
+         * @hide
+         */
+        public static final String QS_SHOW_DATA_USAGE_TILE = "qs_show_data_usage_tile";
+
+        /**
+         * @hide
+         */
+        public static final String QS_SHOW_DATA_USAGE = "qs_show_data_usage";
+
+        /**
+         * @hide
+         */
+        public static final String QS_SHOW_DATA_USAGE_WINDOW = "qs_show_data_usage_window";
+
+        /**
+         * @hide
+         */
+        public static final String DUAL_TARGET_TILE_STYLE = "dual_target_tile_style";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILES_ROWS = "qs_tiles_rows";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILES_ROWS_LANDSCAPE = "qs_tiles_rows_landscape";
+
+        /**
+         * @hide
+         */
+        public static final String QS_BRIGHTNESS_SLIDER_HAPTIC = "qs_brightness_slider_haptic";
+
+        /**
+         * @hide
+         */
+        public static final String QS_VOLUME_SLIDER_HAPTIC = "qs_volume_slider_haptic";
+
+        /**
+         * @hide
+         */
+        public static final String QS_WIDGET_PANEL = "qs_widget_panel";
+
+        /**
+         * @hide
+         */
+        public static final String QS_WIDGET_IOS_MUSIC = "qs_widget_ios_music";
+
+        /**
+         * @hide
+         */
+        public static final String QS_WIDGET_PANEL_ORDER = "qs_widget_panel_order";
+
+        /**
+         * @hide
+         */
+        public static final String QS_WIDGET_SLIDER_CORNER = "qs_widget_slider_corner";
+
+        /**
+         * @hide
+         */
+        public static final String QS_WIDGET_UTILITY_PANEL = "qs_widget_utility_panel";
+
+        /**
+         * @hide
+         */
+        public static final String QS_WIDGET_UTILITY_TILE_ROUNDED = "qs_widget_utility_tile_rounded";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILE_ALTERNATE_COLOR = "qs_tile_alternate_color";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILE_ANIMATION_STYLE = "qs_tile_animation_style";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILE_HAPTIC = "qs_tile_haptic";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILE_GRADIENT = "qs_tile_gradient";
+
+        /**
+         * @hide
+         */
+        public static final String QS_TILE_SHAPE = "qs_tile_shape";
+
+        /**
          * Checks if the specified app can modify system settings. As of API
          * level 23, an app cannot modify system settings unless it declares the
          * {@link android.Manifest.permission#WRITE_SETTINGS}
@@ -14987,6 +15092,11 @@ public final class Settings {
          * @hide
          */
         public static final String PULSE_ON_NEW_TRACKS = "pulse_on_new_tracks";
+
+        /**
+         * @hide
+         */
+        public static final String QS_SHOW_MEDIA_PLAYER = "qs_show_media_player";
 
         /**
          * Control whether the process CPU info meter should be shown.

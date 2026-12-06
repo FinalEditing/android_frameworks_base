@@ -47,7 +47,9 @@ constructor(
                 } else {
                     R.drawable.qs_work_mode_icon_off
                 }
-            icon = Icon.Loaded(resources.getDrawable(iconRes, theme), null, iconRes)
+            if (iconRes != config.uiConfig.iconRes) {
+                icon = Icon.Loaded(resources.getDrawable(iconRes, theme), null, iconRes)
+            }
 
             when (data) {
                 is WorkModeTileModel.HasActiveProfile -> {

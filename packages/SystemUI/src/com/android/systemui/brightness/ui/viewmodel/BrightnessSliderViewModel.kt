@@ -118,6 +118,11 @@ constructor(
         }
     }
 
+    /** Restores the last committed brightness if a drag is cancelled. */
+    suspend fun cancelDrag() {
+        screenBrightnessInteractor.setBrightness(currentBrightness)
+    }
+
     fun onIconClick() {
         val token = if (autoMode) MSDLToken.SWITCH_OFF else MSDLToken.SWITCH_ON
         screenBrightnessInteractor.toggleBrightnessMode()

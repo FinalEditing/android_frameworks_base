@@ -76,6 +76,7 @@ import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
+import com.android.systemui.shade.AxNotificationStackVisibility;
 import com.android.systemui.scene.ui.view.WindowRootView;
 import com.android.systemui.shade.QSHeaderBoundsProvider;
 import com.android.systemui.shade.ShadeController;
@@ -198,6 +199,8 @@ public class NotificationStackScrollLayoutController implements Dumpable {
 
     private final GroupExpansionManager mGroupExpansionManager;
     private NotificationStackScrollLayout mView;
+    private final AxNotificationStackVisibility mAxNotificationStackVisibility =
+            new AxNotificationStackVisibility();
     private TouchHandler mTouchHandler;
     private NotificationSwipeHelper mSwipeHelper;
     @Nullable
@@ -1358,6 +1361,28 @@ public class NotificationStackScrollLayoutController implements Dumpable {
 
     public void setShouldShowShelfOnly(boolean shouldShowShelfOnly) {
         mView.setShouldShowShelfOnly(shouldShowShelfOnly);
+    }
+
+    public void setMiuiShadeExpansion(float expansion, boolean enabled, boolean fromLeft) {
+        if (mView != null) mView.setMiuiShadeExpansion(expansion, enabled, fromLeft);
+    }
+
+    public void setPanelSwipeInProgress(boolean inProgress) {
+        if (mView != null) mView.setPanelSwipeInProgress(inProgress);
+    }
+
+    public void setPanelSwipeProgress(float progress, int width) {
+        if (mView != null) mView.setPanelSwipeProgress(progress, width);
+    }
+
+    public void setSeparateNotificationShade(boolean separate) {
+        if (mView != null) mView.setSeparateNotificationShade(separate);
+    }
+
+    public void setSeparateShadeCollapsing(boolean collapsing) {
+        if (mView != null) {
+            mAxNotificationStackVisibility.setSeparateShadeCollapsing(mView, collapsing);
+        }
     }
 
     public void cancelLongPress() {
