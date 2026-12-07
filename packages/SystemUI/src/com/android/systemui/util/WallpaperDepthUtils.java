@@ -105,6 +105,17 @@ public class WallpaperDepthUtils {
     private int mDWallOpacity = 255;
     private String mWallpaperSubjectPath;
     private boolean mDozing;
+    private boolean mAmbientWallpaperEnabled;
+    private float mAmbientWallpaperBlurRadius;
+    private float mAppliedAmbientBlurRadius;
+    private boolean mShowingAmbientWallpaper;
+    private LightRevealScrim mLightRevealScrim;
+    private final Runnable mAmbientScrimChangedListener = () -> {
+        if (canShowAmbientWallpaper()
+                || mLockScreenSubject.getVisibility() == View.VISIBLE) {
+            mLockScreenSubject.invalidate();
+        }
+    };
     private boolean mBouncerShowing;
     private boolean mGlanceableHubShowing;
     private boolean mDynamicBarExpanded;
@@ -1013,6 +1024,37 @@ public class WallpaperDepthUtils {
 
         AmbientSubjectDrawable(Bitmap bitmap, float[] depth, int width, int height) {
             super(bitmap, depth, width, height);
+            mScrimPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            if (mLightRevealScrim == null
+                    || mLightRevealScrim.getVisibility() != View.VISIBLE
+                    || mLightRevealScrim.getAlpha() == 0f
+                    || (mLightRevealScrim.getRevealAmount() >= 1f
+                            && !canShowAmbientWallpaper())) {
+                super.draw(canvas);
+                return;
+            }
+            Rect bounds = getBounds();
+            int subjectLayer = canvas.saveLayer(
+                    bounds.left, bounds.top, bounds.right, bounds.bottom, null);
+            super.draw(canvas);
+            mSubjectMatrix.reset();
+            mScrimMatrix.reset();
+            mLockScreenSubject.transformMatrixToGlobal(mSubjectMatrix);
+            mLightRevealScrim.transformMatrixToGlobal(mScrimMatrix);
+            if (mSubjectMatrix.invert(mScrimToSubjectMatrix)) {
+                mScrimToSubjectMatrix.preConcat(mScrimMatrix);
+                mScrimPaint.setAlpha(Math.round(mLightRevealScrim.getAlpha() * 255f));
+                int scrimLayer = canvas.saveLayer(
+                        bounds.left, bounds.top, bounds.right, bounds.bottom, mScrimPaint);
+                canvas.concat(mScrimToSubjectMatrix);
+                mLightRevealScrim.draw(canvas);
+                canvas.restoreToCount(scrimLayer);
+            }
+            canvas.restoreToCount(subjectLayer);
         }
     }
 
