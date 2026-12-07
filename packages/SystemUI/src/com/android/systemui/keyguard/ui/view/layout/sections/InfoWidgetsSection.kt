@@ -28,6 +28,7 @@ import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.res.R
 import com.android.systemui.plugins.keyguard.ui.clocks.ClockViewIds
 import com.android.systemui.lockscreen.ExtraInfoWidgetsController
+import com.android.systemui.util.WallpaperDepthUtils
 import com.android.systemui.plugins.statusbar.StatusBarStateController
 import javax.inject.Inject
 import org.lunaris.extrainfowidgets.ExtraInfoFreeformView
@@ -180,7 +181,7 @@ constructor(
             constrainWidth(overlayId, ConstraintSet.MATCH_CONSTRAINT)
             constrainHeight(overlayId, ConstraintSet.MATCH_CONSTRAINT)
             setVisibilityMode(overlayId, ConstraintSet.VISIBILITY_MODE_IGNORE)
-            setElevation(overlayId, 2f)
+            setElevation(overlayId, WallpaperDepthUtils.ABOVE_DEPTH_SUBJECT_Z + 1f)
             // Info widgets positioning - below WEATHER (3rd in hierarchy)
             connect(R.id.keyguard_info_widgets, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
             connect(R.id.keyguard_info_widgets, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
@@ -211,7 +212,7 @@ constructor(
             setMargin(R.id.keyguard_info_widgets, ConstraintSet.END, 0)
             // Add small bottom margin for AOD to prevent notification overlap
             setMargin(R.id.keyguard_info_widgets, ConstraintSet.BOTTOM, 6) // 6dp bottom margin for AOD
-            setElevation(R.id.keyguard_info_widgets, 1f)
+            setElevation(R.id.keyguard_info_widgets, WallpaperDepthUtils.ABOVE_DEPTH_SUBJECT_Z)
             
             // UNIFIED BARRIER - Create barrier in every section that could be last
             createUnifiedBarrierAndNotificationConstraints(constraintSet)
