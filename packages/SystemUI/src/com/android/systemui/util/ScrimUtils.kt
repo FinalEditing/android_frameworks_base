@@ -231,10 +231,10 @@ class ScrimUtils private constructor(context: Context?) {
         if (mQsVisible.getAndSet(visible) != visible) {
             listeners.notifyOnMain { it.onQsVisibilityChanged(visible) }
             if (visible) {
-                mWallpaperDepthUtils?.getDepthWallpaperView()?.translationZ = -100f
+                mWallpaperDepthUtils?.getDepthWallpaperLayer()?.visibility = View.INVISIBLE
                 mWallpaperDepthUtils?.getBackgroundView()?.translationZ = -100f
             } else if (mStateIsKeyguard) {
-                mWallpaperDepthUtils?.getDepthWallpaperView()?.translationZ = 0f
+                mWallpaperDepthUtils?.getDepthWallpaperLayer()?.visibility = View.VISIBLE
                 mWallpaperDepthUtils?.getBackgroundView()?.translationZ = 0f
                 mainHandler.postDelayed({
                     mWallpaperDepthUtils?.updateDepthWallpaper()
@@ -354,14 +354,14 @@ class ScrimUtils private constructor(context: Context?) {
     fun setQsExpansion(expansion: Float) {
         val fullyCollapsed = expansion <= 0f
         if (fullyCollapsed) {
-            mWallpaperDepthUtils?.getDepthWallpaperView()?.translationZ = 0f
+            mWallpaperDepthUtils?.getDepthWallpaperLayer()?.visibility = View.VISIBLE
             mWallpaperDepthUtils?.getBackgroundView()?.translationZ = 0f
             if (mStateIsKeyguard) {
                 mWallpaperDepthUtils?.updateDepthWallpaper()
                 mWallpaperDepthUtils?.updateDepthWallpaperVisibility()
             }
         } else {
-            mWallpaperDepthUtils?.getDepthWallpaperView()?.translationZ = -100f
+            mWallpaperDepthUtils?.getDepthWallpaperLayer()?.visibility = View.INVISIBLE
             mWallpaperDepthUtils?.getBackgroundView()?.translationZ = -100f
         }
     }
