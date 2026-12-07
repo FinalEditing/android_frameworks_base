@@ -312,8 +312,16 @@ constructor(
                                         !users.isUserSwitching &&
                                         sourceUser == users.userId
                                 ) {
+                                    val lyricsOnly =
+                                        data != snapshot &&
+                                            data ==
+                                                snapshot.copy(
+                                                    lyrics = data.lyrics,
+                                                    lyricLine = data.lyricLine,
+                                                    lyricNext = data.lyricNext,
+                                                )
                                     data = snapshot
-                                    render()
+                                    if (lyricsOnly) renderLyrics() else render()
                                 }
                             }
                             .also { it.start() }
@@ -427,6 +435,18 @@ constructor(
                     notifications = count,
                     eventTitle = data.eventTitle.takeIf { private },
                     eventTime = data.eventTime.takeIf { private },
+                )
+            extra.data = snapshot
+            freeform.data = snapshot
+        }
+
+        private fun renderLyrics() {
+            if (!attached || !enabled || switchingUser || users.isUserSwitching) return
+            val snapshot =
+                extra.data.copy(
+                    lyrics = data.lyrics,
+                    lyricLine = data.lyricLine,
+                    lyricNext = data.lyricNext,
                 )
             extra.data = snapshot
             freeform.data = snapshot
