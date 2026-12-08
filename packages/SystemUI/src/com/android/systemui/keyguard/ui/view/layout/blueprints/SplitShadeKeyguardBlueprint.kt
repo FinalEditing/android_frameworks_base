@@ -32,6 +32,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultSettingsPopu
 import com.android.systemui.keyguard.ui.view.layout.sections.DefaultShortcutsSection
 import com.android.systemui.keyguard.ui.view.layout.sections.DefaultStatusBarSection
 import com.android.systemui.keyguard.ui.view.layout.sections.AxDynamicBarKeyguardChipSection
+import com.android.systemui.keyguard.ui.view.layout.sections.DepthWallpaperSection
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule
 import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardWidgetViewSection
 import com.android.systemui.keyguard.ui.view.layout.sections.InfoWidgetsSection
@@ -78,6 +79,7 @@ constructor(
     keyguardSliceViewSection: KeyguardSliceViewSection,
     smartspaceSection: SmartspaceSection,
     infoWidgetsSection: InfoWidgetsSection,
+    depthWallpaperSection: DepthWallpaperSection,
     keyguardWidgetViewSection: KeyguardWidgetViewSection,
     keyguardClockStyleSection: KeyguardClockStyleSection,
     aodStyleSection: AODStyleSection,
@@ -111,6 +113,7 @@ constructor(
             infoWidgetsSection,
             keyguardClockStyleSection,
             aodStyleSection,
+            depthWallpaperSection,
             mediaSection,
             keyguardWidgetViewSection,
             defaultDeviceEntrySection, // Add LAST: Intentionally has z-order above other views.
