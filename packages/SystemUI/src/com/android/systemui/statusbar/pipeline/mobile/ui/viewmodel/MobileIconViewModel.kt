@@ -62,8 +62,15 @@ interface MobileIconViewModelCommon {
     val activityInVisible: Flow<Boolean>
     val activityOutVisible: Flow<Boolean>
     val activityContainerVisible: Flow<Boolean>
+    /** True if the HD calling indicator should be overlaid on the signal icon. */
     val showHd: Flow<Boolean>
     val showRoamingBeside: Flow<Boolean>
+    /** True if the HD calling indicator should be shown as a separate badge. */
+    val showHdBadge: Flow<Boolean>
+        get() = flowOf(false)
+    /** See [MobileIconInteractor.hdCallingSlot]. Independent of the HD calling style. */
+    val hdCallingSlot: Flow<Int?>
+        get() = flowOf(null)
 }
 
 /**
@@ -157,6 +164,10 @@ class MobileIconViewModel(
 
     override val showRoamingBeside: Flow<Boolean> =
         vmProvider.flatMapLatest { it.showRoamingBeside }
+
+    override val showHdBadge: Flow<Boolean> = vmProvider.flatMapLatest { it.showHdBadge }
+
+    override val hdCallingSlot: Flow<Int?> = vmProvider.flatMapLatest { it.hdCallingSlot }
 }
 
 /** Representation of this network when it is non-terrestrial (e.g., satellite) */
@@ -441,27 +452,19 @@ private class CellularIconViewModel(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
-    private val showVoWifi: StateFlow<Boolean> =
-        combine(
-                iconInteractor.isVoWifi,
-                iconInteractor.isVoWifiForceHidden
-            ) { isVoWifi, isHidden ->
-                // If it's force hidden, just hide.
-                // Otherwise follow VoWifi state
-                isVoWifi && !isHidden
+    override val hdCallingSlot: StateFlow<Int?> =
+        iconInteractor.hdCallingSlot.stateIn(scope, SharingStarted.WhileSubscribed(), null)
+
+    override val showHd: StateFlow<Boolean> =
+        combine(hdCallingSlot, iconInteractor.isMobileHdBadge) { slot, badge ->
+                slot != null && !badge
             }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
-    override val showHd: StateFlow<Boolean> =
-        combine(
-                iconInteractor.isMobileHd,
-                iconInteractor.isMobileHdForceHidden,
-                showVoWifi,
-            ) { isHd, isHidden, voWifi ->
-                // If it's force hidden or VoWifi available, just hide.
-                // Otherwise follow HD state
-                isHd && !(isHidden || voWifi)
+    override val showHdBadge: StateFlow<Boolean> =
+        combine(hdCallingSlot, iconInteractor.isMobileHdBadge) { slot, badge ->
+                slot != null && badge
             }
             .distinctUntilChanged()
             .stateIn(scope, SharingStarted.WhileSubscribed(), false)
