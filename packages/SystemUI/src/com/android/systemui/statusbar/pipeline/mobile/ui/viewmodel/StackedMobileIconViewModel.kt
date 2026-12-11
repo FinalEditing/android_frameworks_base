@@ -18,11 +18,13 @@ package com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import com.android.systemui.common.shared.model.ContentDescription
 import com.android.systemui.common.shared.model.Icon
 import com.android.systemui.lifecycle.Activatable
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.res.R
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.statusbar.connectivity.ui.MobileContextProvider
 import com.android.systemui.statusbar.pipeline.dagger.StackedMobileIconTableLog
@@ -53,6 +55,12 @@ interface StackedMobileIconViewModel : Activatable {
     val mobileContext: Context?
     val isRoamingVisible: Boolean
     val isIconVisible: Boolean
+    /**
+     * Slot-aware HD calling badge for both connections. Unlike the individual icons, the stacked
+     * icon has no room to draw it inside the bars, so it is always a badge.
+     */
+    val hdCallingBadge: Icon.Resource?
+        get() = null
 
     val useCustomOverlays: Boolean
     val primaryIcon: SignalIconModel.CellularTypeIconModel.Cellular?
@@ -188,6 +196,20 @@ constructor(
             )
             .hydratedStateOf(initialValue = null)
 
+    override val hdCallingBadge: Icon.Resource? by
+        flowIfIconIsVisible(
+                iconViewModelFlow.flatMapLatest { viewModels ->
+                    if (viewModels.isEmpty()) {
+                        flowOf(null)
+                    } else {
+                        combine(viewModels.map { it.hdCallingSlot }) { slots ->
+                            hdCallingBadgeFor(slots.filterNotNull())
+                        }
+                    }
+                }
+            )
+            .hydratedStateOf(initialValue = null)
+
     private val roaming: Boolean by
         _isIconVisible
             .flatMapLatest { isVisible ->
@@ -295,6 +317,22 @@ constructor(
                 flowOf(null)
             }
         }
+    }
+
+    /**
+     * Share one badge when both SIMs have HD calling, otherwise mark the SIM that has it. Falls
+     * back to the plain badge if telephony did not report a slot.
+     */
+    private fun hdCallingBadgeFor(slots: List<Int>): Icon.Resource? {
+        val resId =
+            when {
+                slots.isEmpty() -> return null
+                slots.size >= 2 -> R.drawable.ic_hd_badge_both
+                slots[0] == 0 -> R.drawable.ic_hd_badge_1
+                slots[0] == 1 -> R.drawable.ic_hd_badge_2
+                else -> R.drawable.ic_hd_badge
+            }
+        return Icon.Resource(resId, ContentDescription.Resource(R.string.status_bar_hd_calling))
     }
 
     @AssistedFactory

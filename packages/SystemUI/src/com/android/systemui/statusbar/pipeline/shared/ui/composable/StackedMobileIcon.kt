@@ -62,6 +62,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobil
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ExclamationHeightSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ExclamationHorizontalOffset
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ExclamationVerticalSpacing
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.HdCallingBadgePaddingSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.HorizontalPaddingFiveBarsSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.HorizontalPaddingFourBarsSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.IconHeightSp
@@ -92,6 +93,18 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(horizontal = padding),
     ) {
+        viewModel.hdCallingBadge?.let {
+            val height = with(LocalDensity.current) { IconHeightSp.toDp() }
+            val paddingEnd = with(LocalDensity.current) { HdCallingBadgePaddingSp.toDp() }
+            Image(
+                painter = painterResource(it.resId),
+                contentDescription = it.contentDescription?.load(),
+                modifier = Modifier.padding(end = paddingEnd).height(height),
+                colorFilter = ColorFilter.tint(contentColor, BlendMode.SrcIn),
+                contentScale = ContentScale.FillHeight,
+            )
+        }
+
         if (viewModel.activityContainerVisible) {
             ActivityIndicators(
                 isActivityInVisible = viewModel.activityInVisible,
@@ -282,6 +295,7 @@ private object StackedMobileIconDimensions {
     val BarsLevelIncrementSp = 1.sp
     val SecondaryBarHeightSp = 3.sp
     val RatIndicatorPaddingSp = 4.sp // 6.sp total between RAT and bars
+    val HdCallingBadgePaddingSp = 4.sp // 6.sp total after the HD calling badge
     val RoamingIconHeightSp = 10.sp
     val RoamingIconPaddingTopSp = 1.sp
 
