@@ -1385,6 +1385,12 @@
         </provider>
 
         <provider
+            android:name=".dump.HeapDumpProvider"
+            android:authorities="com.android.systemui.heapdump"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <provider
             android:name=".smartspace.SmartspaceBluetoothProvider"
             android:authorities="com.android.systemui.smartspace.bluetooth"
             android:permission="android.permission.MANAGE_SMARTSPACE"
