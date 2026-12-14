@@ -48,7 +48,10 @@ import com.android.settingslib.applications.instantapps.InstantAppDataProvider;
 import com.android.settingslib.utils.ThreadUtils;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class AppUtils {
@@ -384,14 +387,31 @@ public class AppUtils {
     }
 
     /**
-     * Returns list of clonable non-system, non-overlay app package names.
+     * Returns package names of cloneable apps: allowlisted ones (config array
+     * {@code cloneable_apps}), plus non-system, non-overlay apps.
      */
     public static List<String> getCloneableAppList(Context context) {
+        final Set<String> cloneableApps = new HashSet<>(Arrays.asList(
+                context.getResources().getStringArray(
+                        com.android.internal.R.array.cloneable_apps)));
+
         return context.getPackageManager().getInstalledPackagesAsUser(0, UserHandle.myUserId())
                 .stream()
-                .filter(packageInfo -> !packageInfo.applicationInfo.isSystemApp()
-                        && !packageInfo.applicationInfo.isResourceOverlay())
+                .filter(packageInfo -> {
+                    final ApplicationInfo appInfo = packageInfo.applicationInfo;
+                    return cloneableApps.contains(packageInfo.packageName)
+                            || (appInfo != null
+                                    && !appInfo.isSystemApp()
+                                    && !appInfo.isResourceOverlay());
+                })
                 .map(packageInfo -> packageInfo.packageName)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Same as {@link #getCloneableAppList}, kept for callers using the old custom API name.
+     */
+    public static List<String> getCloneableAppListStr(Context context) {
+        return getCloneableAppList(context);
     }
 }
