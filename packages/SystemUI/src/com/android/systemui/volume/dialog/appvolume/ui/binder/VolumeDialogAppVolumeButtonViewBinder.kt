@@ -1,6 +1,8 @@
 package com.android.systemui.volume.dialog.appvolume.ui.binder
 
+import android.content.res.ColorStateList
 import android.view.View
+import android.widget.ImageButton
 import com.android.app.tracing.coroutines.launchInTraced
 import com.android.app.tracing.coroutines.launchTraced
 import com.android.systemui.res.R
@@ -22,7 +24,7 @@ constructor(
     private val dialogViewModel: VolumeDialogViewModel,
 ) : ViewBinder {
     override fun CoroutineScope.bind(view: View) {
-        val appVolumeButton = view.requireViewById<android.widget.ImageButton>(R.id.app_volume_icon)
+        val appVolumeButton = view.requireViewById<ImageButton>(R.id.app_volume_icon)
 
         launchTraced("VDAVBVB#addTouchableBounds") {
             dialogViewModel.addTouchableBounds(appVolumeButton)
@@ -39,12 +41,11 @@ constructor(
             }
             .launchInTraced("VDAVBVB#isVisible", this)
 
-        // Set color filter to match captions button disabled state (theme-aware)
-        appVolumeButton.setColorFilter(
-            appVolumeButton.context.getColor(
-                com.android.internal.R.color.materialColorOnSurface
-            )
-        )
+        // Match the settings button's dynamic Material You primary accent color, unless a custom
+        // volume panel look styles the button itself.
+        val accentColor =
+            appVolumeButton.context.getColor(com.android.internal.R.color.materialColorPrimary)
+        appVolumeButton.imageTintList = ColorStateList.valueOf(accentColor)
 
         appVolumeButton.setOnClickListener {
             viewModel.onButtonClicked()
