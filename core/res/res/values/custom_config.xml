@@ -62,4 +62,8 @@
 
     <!-- -1 means use same as config_screenBrightnessDoze -->
     <integer name="config_screenBrightnessPulse">-1</integer>
+
+    <!-- Boost Framework: whether the framework sends BoostFramework hints (perfd).
+         Devices with the QTI perf HAL enable it in their framework overlay. -->
+    <bool name="config_supportsBoostFramework">false</bool>
 </resources>
