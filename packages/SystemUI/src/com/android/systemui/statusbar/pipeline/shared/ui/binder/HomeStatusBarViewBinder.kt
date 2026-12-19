@@ -47,6 +47,7 @@ import com.android.systemui.statusbar.events.shared.model.SystemEventAnimationSt
 import com.android.systemui.statusbar.notification.icon.NotificationIconsInCompose
 import com.android.systemui.statusbar.phone.LyricViewController
 import com.android.systemui.statusbar.pipeline.shared.domain.model.ClockPosition
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandEnabled
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
 import com.android.systemui.statusbar.policy.Clock
@@ -256,7 +257,11 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                             ) { visibilityModel, position, hideForHeadsUp, chipConfig ->
                                 ClockBindState(visibilityModel, position, hideForHeadsUp, chipConfig)
                             }
-                            .collect { (visibilityModel, position, hideForHeadsUp, chipConfig) ->
+                            .combine(observeDynamicIslandEnabled(context)) { state, islandEnabled ->
+                                state to islandEnabled
+                            }
+                            .collect { (state, dynamicIslandEnabled) ->
+                                val (visibilityModel, position, hideForHeadsUp, chipConfig) = state
                                 val activeClock =
                                     when (position) {
                                         ClockPosition.Start -> leftClock
@@ -267,7 +272,11 @@ class HomeStatusBarViewBinderImpl @Inject constructor() : HomeStatusBarViewBinde
                                     .filter { it !== activeClock }
                                     .forEach { it.visibility = View.GONE }
                                 activeClock.adjustVisibility(
-                                    if (position == ClockPosition.Start && hideForHeadsUp) {
+                                    if (
+                                        (position == ClockPosition.Start && hideForHeadsUp) ||
+                                            (position == ClockPosition.Center &&
+                                                dynamicIslandEnabled)
+                                    ) {
                                         visibilityModel.copy(visibility = View.GONE)
                                     } else {
                                         visibilityModel

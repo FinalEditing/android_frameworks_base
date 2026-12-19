@@ -127,11 +127,15 @@ public class KeyguardStatusBarView extends RelativeLayout {
 
     public KeyguardStatusBarView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        setClipChildren(false);
+        setClipToPadding(false);
     }
 
     @Override
     protected void onFinishInflate() {
         super.onFinishInflate();
+        setClipChildren(false);
+        setClipToPadding(false);
         mSystemIconsContainer = findViewById(R.id.system_icons_container);
         mSystemIcons = findViewById(R.id.system_icons);
         mMultiUserAvatar = findViewById(R.id.multi_user_avatar);
@@ -428,6 +432,8 @@ public class KeyguardStatusBarView extends RelativeLayout {
             top = waterfallTop + mPadding.top;
         }
 
+        setClipToPadding(false);
+        setClipChildren(false);
         setPadding(minLeft, top, minRight, 0);
     }
 

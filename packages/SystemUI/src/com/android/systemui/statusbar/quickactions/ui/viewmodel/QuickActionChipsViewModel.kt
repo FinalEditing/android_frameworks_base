@@ -113,6 +113,8 @@ constructor(
                     bundle.largeScreenRecording,
                 )
                 .filterIsInstance<QuickActionChipModel.PopupChip>()
+                // The Lunaris Bar media chip has no AOSP popup; it is shown in the island instead.
+                .filter { chip -> chip.popupViewModelFactory != null }
                 .map { chip ->
                     chip.copy(
                         isPopupShown = chip.chipId == currentActiveQuickActionId,

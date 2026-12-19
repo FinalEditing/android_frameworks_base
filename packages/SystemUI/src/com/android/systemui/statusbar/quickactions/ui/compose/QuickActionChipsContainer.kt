@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.DesktopStatusBar
+import com.android.systemui.statusbar.quickactions.shared.model.PopupChipContent
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipId
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 
@@ -98,11 +99,17 @@ private fun Popup(chip: QuickActionChipModel.PopupChip, modifier: Modifier = Mod
             )
         }
 
+    val isMediaChip = chip.chipId == QuickActionChipId.MediaControl
+    val chipContent =
+        chip.callStartTimeMs?.let { PopupChipContent.Text(rememberCallDurationText(it)) }
+            ?: chip.chipContent
+
     if (chip.chipId == QuickActionChipId.ShareScreenPrivacyIndicator) {
         QuickActionPopupChip(
             modifier = positionedModifier,
             isSelected = chip.isPopupShown,
-            chipContent = chip.chipContent,
+            chipContent = chipContent,
+            isMediaChip = isMediaChip,
             icons = chip.icons,
             colors = chip.colors,
             contentDescription = chip.contentDescription,
@@ -118,7 +125,8 @@ private fun Popup(chip: QuickActionChipModel.PopupChip, modifier: Modifier = Mod
         QuickActionPopupChip(
             modifier = positionedModifier,
             isSelected = chip.isPopupShown,
-            chipContent = chip.chipContent,
+            chipContent = chipContent,
+            isMediaChip = isMediaChip,
             icons = chip.icons,
             colors = chip.colors,
             contentDescription = chip.contentDescription,

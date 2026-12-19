@@ -7963,6 +7963,36 @@ public final class Settings {
         @android.annotation.Hide
         public static final String RECENTS_LOCKED_TASKS = "recents_locked_tasks";
 
+        @android.annotation.Hide
+        public static final String STATUS_BAR_SHOW_DYNAMIC_ISLAND = "status_bar_show_dynamic_island";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_DISABLE_IN_LANDSCAPE = "status_bar_dynamic_island_disable_in_landscape";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_MEDIA_CONTROLS = "status_bar_dynamic_island_media_controls";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_WIDTH_SCALE = "status_bar_dynamic_island_width_scale";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_HEIGHT_SCALE = "status_bar_dynamic_island_height_scale";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_SCREEN_RECORDING = "status_bar_dynamic_island_screen_recording";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_FLASHLIGHT = "status_bar_dynamic_island_flashlight";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_STOPWATCH = "status_bar_dynamic_island_stopwatch";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_LIVE_SCORES = "status_bar_dynamic_island_live_scores";
+
+        @android.annotation.Hide
+        public static final String STATUS_BAR_DYNAMIC_ISLAND_LYRICS = "status_bar_dynamic_island_lyrics";
+
         /**
          * Keys we no longer back up under the current schema, but want to continue to
          * process when restoring historical backup datasets.

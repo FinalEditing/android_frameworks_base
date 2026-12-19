@@ -16,6 +16,9 @@
 
 package com.android.systemui.statusbar.quickactions.ui.compose
 
+import android.media.audiofx.Visualizer
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,7 +44,22 @@ import androidx.compose.material3.RippleDefaults.InsetFocusRingRippleThemeConfig
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +95,12 @@ import com.android.systemui.statusbar.chips.ui.viewmodel.rememberChronometerStat
 import com.android.systemui.statusbar.quickactions.shared.model.ChipIcon
 import com.android.systemui.statusbar.quickactions.shared.model.PopupChipContent
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipStyle
+import kotlin.math.abs
+import kotlin.math.sqrt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * A clickable chip that can show an anchored popup containing relevant system controls. The chip
@@ -96,18 +121,20 @@ fun QuickActionPopupChip(
     cornerRadius: Dp = dimensionResource(id = R.dimen.ongoing_activity_chip_corner_radius),
     horizontalPadding: PaddingValues? = null,
     style: QuickActionChipStyle = QuickActionChipStyle.Default,
+    isMediaChip: Boolean = false,
+    onChipBoundsChanged: (Rect) -> Unit = {},
 ) {
     val resolvedHorizontalPadding =
         horizontalPadding
             ?: PaddingValues(
-                start = 4.dp,
+                start = if (isMediaChip) 6.dp else 4.dp,
                 end =
                     if (
                         (chipContent is PopupChipContent.Text ||
                             chipContent is PopupChipContent.Timer) && icons.isNotEmpty()
                     )
                         8.dp
-                    else 4.dp,
+                    else (if (isMediaChip) 6.dp else 4.dp),
             )
     val hoveredState by interactionSource.collectIsHoveredAsState()
     val useUpdatedMediaChip = style == QuickActionChipStyle.DynamicHover
@@ -146,6 +173,17 @@ fun QuickActionPopupChip(
     val chipBackgroundColor =
         colors.chipBackground(isSelected = isSelected, colorScheme = MaterialTheme.colorScheme)
 
+    val chipHeight =
+        if (isMediaChip) {
+            dimensionResource(R.dimen.ongoing_appops_chip_height) + 2.dp
+        } else {
+            dimensionResource(R.dimen.ongoing_appops_chip_height)
+        }
+
+    val view = LocalView.current
+    var toggleCount by remember { mutableStateOf(0) }
+    LaunchedEffect(isSelected) { toggleCount++ }
+
     // TODO(b/507561771): The M3 focus ring config will be removed after the flag is
     // enabled
     CompositionLocalProvider(
@@ -159,6 +197,10 @@ fun QuickActionPopupChip(
             modifier =
                 modifier
                     .minimumInteractiveComponentSize()
+                    .onGloballyPositioned { coordinates ->
+                        onChipBoundsChanged(coordinates.boundsInScreen(view))
+                    }
+                    .squishAnimation(toggleCount)
                     .contentDescription(contentDescription)
                     .clickable(
                         onClick = onClick,
@@ -171,7 +213,8 @@ fun QuickActionPopupChip(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
-                    Modifier.height(dimensionResource(R.dimen.ongoing_appops_chip_height))
+                    Modifier.height(chipHeight)
+                        .defaultMinSize(minWidth = 0.dp)
                         .then(widthModifier)
                         .clip(chipShape)
                         .background(chipBackgroundColor)
@@ -193,6 +236,7 @@ fun QuickActionPopupChip(
                     colors = colors,
                     isSelected = isSelected,
                     iconSize = resolvedIconSize,
+                    isMediaChip = isMediaChip,
                 )
 
                 when (chipContent) {
@@ -212,6 +256,7 @@ fun QuickActionPopupChip(
                                 },
                             isHovered = textIsHovered,
                             useUpdatedMediaChip = useUpdatedMediaChip,
+                            isMediaChip = isMediaChip,
                         )
                     }
                     is PopupChipContent.Timer -> {
@@ -225,6 +270,7 @@ fun QuickActionPopupChip(
                                 text = it,
                                 colors = colors,
                                 isSelected = isSelected,
+                                isMediaChip = isMediaChip,
                                 textStyle =
                                     MaterialTheme.typography.labelLarge.copy(
                                         fontFeatureSettings = "tnum"
@@ -246,6 +292,17 @@ fun QuickActionPopupChip(
                     }
                     null -> {}
                 }
+
+                if (isMediaChip) {
+                    MusicVisualizerBars(
+                        isPlaying = isMediaPlaying(icons),
+                        color =
+                            colors.chipContent(
+                                isSelected = isSelected,
+                                colorScheme = MaterialTheme.colorScheme,
+                            ),
+                    )
+                }
             }
         }
     }
@@ -260,10 +317,13 @@ private fun ChipText(
     textStyle: TextStyle = MaterialTheme.typography.labelLarge,
     isHovered: Boolean = false,
     useUpdatedMediaChip: Boolean = false,
+    isMediaChip: Boolean = false,
 ) {
     val textMeasurer = rememberTextMeasurer()
     var textOverflow by remember { mutableStateOf(false) }
-    val maxTextWidth = dimensionResource(id = R.dimen.ongoing_activity_chip_max_text_width)
+    val maxTextWidth =
+        dimensionResource(id = R.dimen.ongoing_activity_chip_max_text_width) +
+            if (isMediaChip) 32.dp else 0.dp
     val fadeStart = useUpdatedMediaChip && isHovered && textOverflow
     val fadeType = if (fadeStart) FadeType.StartEnd else FadeType.End
 
@@ -325,15 +385,18 @@ private fun ChipIcons(
     colors: ChipColors,
     isSelected: Boolean,
     iconSize: Dp = dimensionResource(id = R.dimen.ongoing_activity_chip_icon_size_compose),
+    isMediaChip: Boolean = false,
 ) {
     val iconBackgroundColor =
         colors.iconBackground(isSelected = isSelected, colorScheme = MaterialTheme.colorScheme)
-    for (chipIcon in chipIcons) {
+    chipIcons.forEachIndexed { index, chipIcon ->
+        val shouldUseArtworkStyle = isMediaChip && index == 0
         val iconInteractionSource = remember(chipIcon) { MutableInteractionSource() }
         Icon(
             icon = chipIcon.icon,
             modifier =
-                Modifier.size(iconSize)
+                Modifier.size(if (shouldUseArtworkStyle) 18.dp else iconSize)
+                    .thenIf(shouldUseArtworkStyle) { Modifier.clip(RoundedCornerShape(5.dp)) }
                     .thenIf(chipIcon.onClick != null) {
                         Modifier.clip(CircleShape)
                             .clickable(
@@ -348,7 +411,11 @@ private fun ChipIcons(
                             .padding(2.dp)
                     },
             tint =
-                if (chipIcon.icon is IconModel.Loaded && chipIcon.onClick == null) {
+                if (
+                    shouldUseArtworkStyle ||
+                        !chipIcon.tint ||
+                        (chipIcon.icon is IconModel.Loaded && chipIcon.onClick == null)
+                ) {
                     Color.Unspecified
                 } else {
                     colors.icon(
@@ -413,4 +480,174 @@ private fun Modifier.overflowFade(
 private fun Modifier.contentDescription(description: ContentDescription?): Modifier {
     val resolvedDescription = description?.load() ?: return this
     return this.semantics { contentDescription = resolvedDescription }
+}
+
+private fun isMediaPlaying(icons: List<ChipIcon>): Boolean {
+    val buttonIcon = icons.firstOrNull()?.icon ?: return false
+    val description =
+        (buttonIcon.contentDescription as? ContentDescription.Loaded)?.description
+            ?.lowercase()
+            ?: return false
+    return description.contains("pause")
+}
+
+@Composable
+private fun MusicVisualizerBars(isPlaying: Boolean, color: Color) {
+    val levels = remember { mutableStateListOf(0.22f, 0.45f, 0.34f, 0.56f) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    DisposableEffect(isPlaying) {
+        if (!isPlaying) {
+            levels[0] = 0.22f
+            levels[1] = 0.45f
+            levels[2] = 0.34f
+            levels[3] = 0.56f
+            onDispose {}
+        } else {
+            var visualizer: Visualizer? = null
+            val listener =
+                object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(
+                        visualizer: Visualizer?,
+                        waveform: ByteArray?,
+                        samplingRate: Int,
+                    ) {
+                        if (waveform == null || waveform.isEmpty()) return
+                        val quarter = waveform.size / 4
+                        val secondQuarter = quarter * 2
+                        val thirdQuarter = quarter * 3
+                        val newLevels =
+                            floatArrayOf(
+                                waveform.windowEnergy(0, quarter),
+                                waveform.windowEnergy(quarter, secondQuarter),
+                                waveform.windowEnergy(secondQuarter, thirdQuarter),
+                                waveform.windowEnergy(thirdQuarter, waveform.size),
+                            )
+
+                        mainHandler.post {
+                            for (i in newLevels.indices) {
+                                levels[i] =
+                                    (levels[i] * 0.65f + newLevels[i] * 0.35f).coerceIn(0.1f, 1f)
+                            }
+                        }
+                    }
+
+                    override fun onFftDataCapture(
+                        visualizer: Visualizer?,
+                        fft: ByteArray?,
+                        samplingRate: Int,
+                    ) = Unit
+                }
+
+            runCatching {
+                    visualizer =
+                        Visualizer(0).apply {
+                            val captureSizes = Visualizer.getCaptureSizeRange()
+                            captureSize = captureSizes[1].coerceAtMost(256)
+                            setDataCaptureListener(
+                                listener,
+                                Visualizer.getMaxCaptureRate() / 2,
+                                true,
+                                false,
+                            )
+                            enabled = true
+                        }
+                }
+                .onFailure {
+                    levels[0] = 0.24f
+                    levels[1] = 0.48f
+                    levels[2] = 0.36f
+                    levels[3] = 0.52f
+                }
+
+            onDispose {
+                runCatching { visualizer?.enabled = false }
+                runCatching { visualizer?.release() }
+            }
+        }
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+        modifier = Modifier.padding(start = 2.dp),
+    ) {
+        repeat(levels.size) { index ->
+            val scale = levels[index]
+            Box(
+                modifier = Modifier.size(width = 2.dp, height = 11.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(width = 2.dp, height = 11.dp * scale)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(color)
+                )
+            }
+        }
+    }
+}
+
+private fun ByteArray.windowEnergy(start: Int, end: Int): Float {
+    if (start >= end || start < 0 || end > size) return 0.1f
+    var sum = 0f
+    var count = 0
+    for (i in start until end) {
+        val normalized = abs(this[i].toInt()) / 128f
+        sum += normalized * normalized
+        count++
+    }
+    if (count == 0) return 0.1f
+    return sqrt(sum / count).coerceIn(0.1f, 1f)
+}
+
+private fun LayoutCoordinates.boundsInScreen(view: android.view.View): Rect {
+    val location = IntArray(2)
+    view.getLocationOnScreen(location)
+    return boundsInRoot().translate(Offset(location[0].toFloat(), location[1].toFloat()))
+}
+
+@Composable
+private fun Modifier.squishAnimation(toggleCount: Int): Modifier {
+    val scaleX = remember { Animatable(1f, visibilityThreshold = 0.01f) }
+    val scaleY = remember { Animatable(1f, visibilityThreshold = 0.01f) }
+    val currentToggleCount by rememberUpdatedState(toggleCount)
+    LaunchedEffect(Unit) {
+        snapshotFlow { currentToggleCount }
+            .drop(1)
+            .collectLatest {
+                scaleX.snapTo(1f)
+                scaleY.snapTo(1f)
+                coroutineScope {
+                    launch {
+                        scaleX.animateTo(
+                            targetValue = 1f,
+                            animationSpec =
+                                keyframes {
+                                    durationMillis = 400
+                                    1.066f at 120 using FastOutSlowInEasing
+                                    0.967f at 260
+                                    1f at 400
+                                },
+                        )
+                    }
+                    launch {
+                        scaleY.animateTo(
+                            targetValue = 1f,
+                            animationSpec =
+                                keyframes {
+                                    durationMillis = 400
+                                    0.945f at 120 using FastOutSlowInEasing
+                                    1.033f at 260
+                                    1f at 400
+                                },
+                        )
+                    }
+                }
+            }
+    }
+    return this.graphicsLayer {
+        this.scaleX = scaleX.value
+        this.scaleY = scaleY.value
+    }
 }

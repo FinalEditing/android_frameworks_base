@@ -20,6 +20,7 @@ import android.graphics.RectF
 import com.android.systemui.deviceentry.domain.interactor.DeviceEntryInteractor
 import com.android.systemui.display.dagger.DisplayAware
 import com.android.systemui.display.dagger.PerDisplaySingleton
+import com.android.systemui.display.dagger.DisplayId
 import com.android.systemui.display.domain.interactor.DisplayStateInteractor
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.log.LogBuffer
@@ -36,6 +37,8 @@ import com.android.systemui.statusbar.chips.screenrecord.ui.viewmodel.ScreenReco
 import com.android.systemui.statusbar.chips.sharetoapp.ui.viewmodel.ShareToAppChipViewModel
 import com.android.systemui.statusbar.chips.ui.model.MultipleOngoingActivityChipsModel
 import com.android.systemui.statusbar.chips.ui.model.OngoingActivityChipModel
+import com.android.systemui.statusbar.quickactions.popups.data.repository.DynamicIslandState
+import com.android.systemui.statusbar.quickactions.popups.data.repository.DynamicIslandStateRepository
 import com.android.systemui.util.kotlin.filterValuesNotNull
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +73,8 @@ constructor(
     shadeStatusBarComponentsInteractor: ShadeStatusBarComponentsInteractor,
     private val chipsRefiners: Set<@JvmSuppressWildcards OngoingActivityChipsRefiner>,
     @StatusBarChipsLog private val logger: LogBuffer,
+    @DisplayId displayId: Int,
+    dynamicIslandStateRepository: DynamicIslandStateRepository,
 ) {
 
     private data class ChipBundle(
@@ -121,6 +126,28 @@ constructor(
                         notifs = notifs,
                     )
                 }
+            }
+            .combine(dynamicIslandStateRepository.states) { bundle, states ->
+                val island = states[displayId] ?: DynamicIslandState()
+                val callKey = (bundle.call as? OngoingActivityChipModel.Active)?.key
+                    ?.removePrefix(CallChipViewModel.KEY_PREFIX)
+                bundle.copy(
+                    screenRecord = if (island.isScreenRecordingShown) {
+                        OngoingActivityChipModel.Inactive(shouldAnimate = false)
+                    } else bundle.screenRecord,
+                    shareToApp = if (island.isScreenRecordingShown) {
+                        OngoingActivityChipModel.Inactive(shouldAnimate = false)
+                    } else bundle.shareToApp,
+                    call = if (callKey != null && callKey in island.callNotificationKeys) {
+                        OngoingActivityChipModel.Inactive(
+                            shouldAnimate = false,
+                            transitionManager = bundle.call.transitionManager,
+                        )
+                    } else bundle.call,
+                    notifs = bundle.notifs.filterNot {
+                        it.key in island.callNotificationKeys || it.key in island.notificationKeys
+                    },
+                )
             }
             // Some of the chips could have timers in them and we don't want the start time for
             // those timers to get reset for any reason. So, as soon as any subscriber has requested

@@ -35,6 +35,7 @@ import com.android.systemui.common.ui.compose.EllipsizingRow
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.quickactions.ui.compose.dynamicIslandIconFade
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.MobileIcons
 import com.android.systemui.statusbar.pipeline.wifi.ui.compose.WifiIcon
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
@@ -77,6 +78,7 @@ fun SystemStatusIcons(
                                 iconViewModel.icon?.let {
                                     StatusBarIcon(
                                         icon = it,
+                                        modifier = Modifier.dynamicIslandIconFade(),
                                         iconHeightDp =
                                             dimensionResource(iconViewModel.iconSpecs.heightRes),
                                     )

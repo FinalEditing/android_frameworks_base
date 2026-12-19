@@ -176,6 +176,17 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import android.widget.FrameLayout
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandEnabled
+import com.android.systemui.statusbar.quickactions.popups.ui.view.DynamicIslandIconFader
+import com.android.systemui.statusbar.quickactions.popups.ui.view.DynamicIslandIconState
+import com.android.systemui.statusbar.quickactions.ui.compose.LocalDynamicIslandIconBounds
+import com.android.systemui.statusbar.quickactions.ui.compose.StatusBarDynamicIslandContainer
+import com.android.systemui.statusbar.quickactions.ui.compose.dynamicIslandIconFade
 
 /** Factory to simplify the dependency management for [StatusBarRoot] */
 @PerDisplaySingleton
@@ -393,6 +404,14 @@ fun StatusBarRoot(
                 val phoneStatusBarView =
                     inflater.inflate(R.layout.status_bar, parent, false) as PhoneStatusBarView
 
+                val islandBoundsState = mutableStateOf(DynamicIslandIconState())
+                val iconFader = DynamicIslandIconFader(phoneStatusBarView) { bounds ->
+                    islandBoundsState.value = bounds
+                }
+                phoneStatusBarView.repeatWhenAttached {
+                    observeDynamicIslandEnabled(context).collect { iconFader.setEnabled(it) }
+                }
+
                 addStartSideComposable(
                     phoneStatusBarView = phoneStatusBarView,
                     clockViewModelFactory = clockViewModelFactory,
@@ -405,6 +424,7 @@ fun StatusBarRoot(
                     headlineComposer = headlineComposer,
                     headlineViewModel = headlineViewModel,
                     agentIconViewModel = agentIconViewModel,
+                    islandBoundsState = islandBoundsState,
                 )
 
                 touchableExclusionRegionDisposableHandle =
@@ -477,12 +497,69 @@ fun StatusBarRoot(
                     }
                 }
 
+
+                // Add the Lunaris Bar island to the centered area.
+                val centeredArea =
+                    phoneStatusBarView.requireViewById<FrameLayout>(R.id.centered_area).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                    }
+
+                val islandComposeView =
+                    ComposeView(context).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        layoutParams =
+                            FrameLayout.LayoutParams(
+                                    FrameLayout.LayoutParams.MATCH_PARENT,
+                                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                                )
+                                .apply { gravity = Gravity.CENTER }
+
+                        setViewCompositionStrategy(
+                            if (SceneContainerFlag.isEnabled) {
+                                ViewCompositionStrategy.Default
+                            } else {
+                                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+                            }
+                        )
+
+                        setContent {
+                            StatusBarDynamicIslandContainer(
+                                chips = statusBarViewModel.dynamicIslandChips,
+                                collapseForShade = statusBarViewModel.collapsePopupChips,
+                                mediaTransitionChip = statusBarViewModel.mediaTransitionChip,
+                                eventTransitionChip = statusBarViewModel.eventTransitionChip,
+                                onMediaControlPopupVisibilityChanged = {},
+                                onIslandBoundsChanged = iconFader::update,
+                                onIslandSwipeBoundsChanged = { bounds ->
+                                    phoneStatusBarView.setIslandSwipeBounds(
+                                        bounds?.let {
+                                            android.graphics.RectF(
+                                                it.left,
+                                                it.top,
+                                                it.right,
+                                                it.bottom,
+                                            )
+                                        }
+                                    )
+                                },
+                                onIslandActiveChanged = { active ->
+                                    visibility = if (active) View.VISIBLE else View.GONE
+                                },
+                                onIslandMotionChanged = iconFader::setMotionSettings,
+                            )
+                        }
+                    }
+                centeredArea.addView(islandComposeView)
+                iconFader.attach(islandComposeView)
+
                 // If the flag is enabled, create and add a compose section to the end
                 // of the system_icons container
                 if (SystemStatusIconsInCompose.isEnabled) {
                     phoneStatusBarView.requireViewById<View>(R.id.system_icons).visibility =
                         View.GONE
-                    addEndSideComposable(phoneStatusBarView, statusBarViewModel)
+                    addEndSideComposable(phoneStatusBarView, statusBarViewModel, islandBoundsState)
                 } else {
                     val statusIconContainer =
                         phoneStatusBarView.requireViewById<StatusIconContainer>(R.id.statusIcons)
@@ -608,6 +685,7 @@ private fun addStartSideComposable(
     headlineComposer: Headline,
     headlineViewModel: HeadlineViewModel?,
     agentIconViewModel: AgentIconViewModel?,
+    islandBoundsState: MutableState<DynamicIslandIconState>,
 ) {
     val startSideExceptHeadsUp =
         phoneStatusBarView.requireViewById<LinearLayout>(R.id.status_bar_start_side_except_heads_up)
@@ -627,6 +705,7 @@ private fun addStartSideComposable(
                     }
 
             setContent {
+              CompositionLocalProvider(LocalDynamicIslandIconBounds provides islandBoundsState) {
                 val statusBarBoundsViewModel =
                     rememberViewModel("HomeStatusBar.Bounds") {
                         statusBarViewModel.statusBarBoundsViewModelFactory.create(
@@ -686,7 +765,9 @@ private fun addStartSideComposable(
                                     iconViewStore = iconViewStore,
                                     onChipBoundsChanged = statusBarViewModel::onChipBoundsChanged,
                                     modifier =
-                                        Modifier.sysUiResTagContainer().widthIn(max = chipsMaxWidth),
+                                        Modifier.sysUiResTagContainer()
+                                            .widthIn(max = chipsMaxWidth)
+                                            .dynamicIslandIconFade(),
                                 )
                             }
                         }
@@ -784,6 +865,7 @@ private fun addStartSideComposable(
                 } else {
                     chips()
                 }
+              }
             }
         }
 
@@ -832,11 +914,20 @@ private fun createPositionedClockView(
 ): ComposeView =
     ComposeView(context).apply {
         layoutParams =
-            LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
+            if (position == ClockPosition.Center) {
+                // The centered area is a FrameLayout so the Lunaris Bar island can sit on top.
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER,
                 )
-                .apply { gravity = Gravity.CENTER_VERTICAL }
+            } else {
+                LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    )
+                    .apply { gravity = Gravity.CENTER_VERTICAL }
+            }
 
         setContent {
             val clockPosition by
@@ -1056,12 +1147,14 @@ private fun addBatteryComposable(
 private fun addEndSideComposable(
     phoneStatusBarView: PhoneStatusBarView,
     statusBarViewModel: HomeStatusBarViewModel,
+    islandBoundsState: State<DynamicIslandIconState>,
 ) {
     val endSideContainerView =
         phoneStatusBarView.requireViewById<View>(R.id.status_bar_end_side_container)
     val systemStatusIconsComposeView =
         ComposeView(phoneStatusBarView.context).apply {
             setContent {
+              CompositionLocalProvider(LocalDynamicIslandIconBounds provides islandBoundsState) {
                 val endSideWidth by rememberViewWidthAsState(endSideContainerView)
                 val batteryViewModel =
                     rememberViewModel(traceName = "UnifiedBattery") {
@@ -1084,6 +1177,7 @@ private fun addEndSideComposable(
                             .sysUiResTagContainer()
                             .sysuiResTag("system_icons"),
                 )
+              }
             }
         }
 
@@ -1126,7 +1220,7 @@ fun SystemStatusIconsContainer(
             BatteryWithPercent(
                 viewModel = batteryViewModel,
                 isDarkProvider = { isDark },
-                modifier = Modifier.wrapContentSize(),
+                modifier = Modifier.wrapContentSize().dynamicIslandIconFade(),
                 showPercent = batteryViewModel.isBatteryPercentSettingEnabled,
                 customColor = rememberSystemIconColor(),
             )
