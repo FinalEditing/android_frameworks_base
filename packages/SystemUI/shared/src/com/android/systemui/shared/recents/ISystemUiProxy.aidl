@@ -228,6 +228,9 @@ interface ISystemUiProxy {
 
     Rect getLunarisBarTarget(String packageName, int userId, int displayId, int rotation) = 68;
 
-    // Next id = 69
+    /** Tells SystemUI whether the launcher closes apps into the Lunaris Bar. */
+    oneway void setLunarisBarCloseEnabled(boolean enabled) = 69;
+
+    // Next id = 70
 }
 

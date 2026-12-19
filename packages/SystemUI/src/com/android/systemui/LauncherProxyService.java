@@ -563,6 +563,14 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
                             .LunarisBarTransitionState.getTarget(
                                     packageName, userId, displayId, rotation));
         }
+
+        @Override
+        public void setLunarisBarCloseEnabled(boolean enabled) {
+            verifyCallerAndClearCallingIdentity("setLunarisBarCloseEnabled", () ->
+                    com.android.systemui.statusbar.quickactions.popups.data.repository
+                            .LunarisBarTransitionState.setLauncherCloseEnabled(enabled));
+        }
+
         private boolean verifyCaller(String reason) {
             final int callerId = Binder.getCallingUserHandle().getIdentifier();
             if (callerId != mCurrentBoundedUserId || mLauncherProxy == null) {
@@ -678,6 +686,9 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
                 return;
             }
             mLauncherProxy = ILauncherProxy.Stub.asInterface(service);
+            // A launcher has to ask again to close apps into the Lunaris Bar.
+            com.android.systemui.statusbar.quickactions.popups.data.repository
+                    .LunarisBarTransitionState.setLauncherCloseEnabled(false);
 
             Bundle params = new Bundle();
             addInterface(mSysUiProxy, params);
@@ -1074,6 +1085,8 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
 
     public void cleanupAfterDeath() {
         mIsPrevServiceCleanedUp = true;
+        com.android.systemui.statusbar.quickactions.popups.data.repository
+                .LunarisBarTransitionState.setLauncherCloseEnabled(false);
         startConnectionToCurrentUser();
     }
 
@@ -1217,6 +1230,8 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
         if (mLauncherProxy != null) {
             mLauncherProxy.asBinder().unlinkToDeath(mLauncherServiceDeathRcpt, 0);
             mLauncherProxy = null;
+            com.android.systemui.statusbar.quickactions.popups.data.repository
+                    .LunarisBarTransitionState.setLauncherCloseEnabled(false);
             notifyConnectionChanged();
         }
     }

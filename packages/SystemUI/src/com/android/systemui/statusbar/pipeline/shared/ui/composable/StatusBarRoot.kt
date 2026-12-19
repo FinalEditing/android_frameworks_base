@@ -181,6 +181,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
+import com.android.systemui.statusbar.quickactions.popups.data.repository.LunarisBarTransitionState
 import com.android.systemui.statusbar.quickactions.popups.shared.DynamicIslandFeatureSettings.observeDynamicIslandEnabled
 import com.android.systemui.statusbar.quickactions.popups.ui.view.DynamicIslandIconFader
 import com.android.systemui.statusbar.quickactions.popups.ui.view.DynamicIslandIconState
@@ -525,9 +526,21 @@ fun StatusBarRoot(
                         )
 
                         setContent {
+                            // Only keep a close target when the launcher closes apps into the
+                            // island, so other launchers keep the default animation.
+                            val closeIntoIsland by
+                                LunarisBarTransitionState.launcherCloseEnabled.collectAsState()
                             StatusBarDynamicIslandContainer(
                                 chips = statusBarViewModel.dynamicIslandChips,
                                 collapseForShade = statusBarViewModel.collapsePopupChips,
+                                mediaTransitionChip =
+                                    statusBarViewModel.mediaTransitionChip.takeIf {
+                                        closeIntoIsland
+                                    },
+                                eventTransitionChip =
+                                    statusBarViewModel.eventTransitionChip.takeIf {
+                                        closeIntoIsland
+                                    },
                                 onMediaControlPopupVisibilityChanged = {},
                                 onIslandBoundsChanged = iconFader::update,
                                 onIslandSwipeBoundsChanged = { bounds ->
