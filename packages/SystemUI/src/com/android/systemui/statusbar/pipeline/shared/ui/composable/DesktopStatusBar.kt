@@ -112,6 +112,7 @@ import com.android.systemui.statusbar.phone.ui.TintedIconManager
 import com.android.systemui.statusbar.pipeline.battery.ui.composable.UnifiedBattery
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.LargeScreenStatusBarViewModel
+import com.android.systemui.statusbar.quickactions.StatusBarQuickActionChips
 import com.android.systemui.statusbar.quickactions.ui.compose.QuickActionChipsContainer
 import com.android.systemui.statusbar.shared.ui.compose.StatusBarIcon
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
@@ -459,10 +460,12 @@ private fun EndSide(
             )
         }
 
-        QuickActionChipsContainer(
-            chips = viewModel.quickActionChips,
-            isDarkProvider = viewModel.areaDark::isDarkTheme,
-        )
+        if (StatusBarQuickActionChips.isEnabled) {
+            QuickActionChipsContainer(
+                chips = viewModel.quickActionChips,
+                isDarkProvider = viewModel.areaDark::isDarkTheme,
+            )
+        }
 
         // The wrapper row prevents application of ElementSpacing between the chips. Instead,
         // they will internally allocate the same padding space to their touch targets.

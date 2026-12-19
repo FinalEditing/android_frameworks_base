@@ -7252,11 +7252,6 @@ public final class Settings {
         public static final String FACE_DOWN_DETECTION = "face_down_detection";
 
         /**
-         * @hide
-         */
-        public static final String STATUS_BAR_SHOW_MUSIC_TICKER = "status_bar_show_music_ticker";
-
-        /**
          * Lockscreen Media Art
          */
         @android.annotation.Hide

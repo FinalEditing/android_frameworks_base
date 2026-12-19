@@ -98,7 +98,6 @@ private fun Popup(chip: QuickActionChipModel.PopupChip, modifier: Modifier = Mod
             )
         }
 
-    val isMediaChip = chip.chipId == QuickActionChipId.MediaControl
     if (chip.chipId == QuickActionChipId.ShareScreenPrivacyIndicator) {
         QuickActionPopupChip(
             modifier = positionedModifier,
@@ -110,7 +109,6 @@ private fun Popup(chip: QuickActionChipModel.PopupChip, modifier: Modifier = Mod
             onClick = { chip.togglePopup(RectF(boundsCache)) },
             cornerRadius = 16.dp,
             horizontalPadding = PaddingValues(horizontal = 8.dp),
-            isMediaChip = isMediaChip,
         )
     } else {
         val horizontalPadding =
@@ -128,7 +126,6 @@ private fun Popup(chip: QuickActionChipModel.PopupChip, modifier: Modifier = Mod
             hoverIcons = chip.hoverIcons,
             style = chip.style,
             horizontalPadding = horizontalPadding,
-            isMediaChip = isMediaChip,
         )
     }
 }

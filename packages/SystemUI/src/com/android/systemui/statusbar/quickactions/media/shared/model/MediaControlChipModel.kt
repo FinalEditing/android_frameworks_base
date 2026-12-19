@@ -25,16 +25,13 @@ sealed interface MediaControlChipModel {
 
     val instanceId: InstanceId?
     val appName: String?
-    val artistName: CharSequence?
     val songName: CharSequence?
     val playOrPause: MediaAction?
 
     data class Legacy(
         val appIcon: android.graphics.drawable.Icon?,
         override val instanceId: InstanceId?,
-        val artworkIcon: android.graphics.drawable.Icon?,
         override val appName: String?,
-        override val artistName: CharSequence?,
         override val songName: CharSequence?,
         override val playOrPause: MediaAction?,
     ) : MediaControlChipModel
@@ -42,9 +39,7 @@ sealed interface MediaControlChipModel {
     data class Compose(
         val appIcon: Icon,
         override val instanceId: InstanceId?,
-        val artworkIcon: Icon?,
         override val appName: String?,
-        override val artistName: CharSequence?,
         override val songName: CharSequence?,
         override val playOrPause: MediaAction?,
     ) : MediaControlChipModel

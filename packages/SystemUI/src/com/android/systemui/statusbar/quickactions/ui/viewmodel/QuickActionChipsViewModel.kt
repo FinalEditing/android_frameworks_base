@@ -102,50 +102,41 @@ constructor(
     }
 
     val shownQuickActionChips: List<QuickActionChipModel> by derivedStateOf {
-        val bundle = incomingQuickActionChipBundle
-        val mediaChip = bundle.media.takeIf { !isKeyguardShowing }
-        val candidateChips =
-            if (StatusBarQuickActionChips.isEnabled) {
-                listOfNotNull(
+        if (StatusBarQuickActionChips.isEnabled) {
+            val bundle = incomingQuickActionChipBundle
+            val mediaChip = bundle.media.takeIf { !isKeyguardShowing }
+
+            listOfNotNull(
                     mediaChip,
                     bundle.privacy,
                     bundle.shareScreen,
                     bundle.largeScreenRecording,
                 )
-            } else {
-                // Keep media ticker available even when popup chips modernization is disabled.
-                listOfNotNull(mediaChip)
-            }
-
-        candidateChips
-            .filterIsInstance<QuickActionChipModel.PopupChip>()
-            .map { chip ->
-                chip.copy(
-                    isPopupShown = chip.chipId == currentActiveQuickActionId,
-                    togglePopup = { anchorBounds ->
-                        chip.popupViewModelFactory?.let { factory ->
+                .filterIsInstance<QuickActionChipModel.PopupChip>()
+                .map { chip ->
+                    chip.copy(
+                        isPopupShown = chip.chipId == currentActiveQuickActionId,
+                        togglePopup = { anchorBounds ->
                             val panel =
                                 QuickActionPanelModel(
                                     chipId = chip.chipId,
                                     anchorBounds = anchorBounds,
-                                    panelContentViewModelFactory = factory,
+                                    panelContentViewModelFactory = chip.popupViewModelFactory!!,
                                 )
                             val element = QuickActionsShadeElement(panel, sceneInteractor)
                             displayAwareShadeElementToggleInteractor.toggleShadeElement(
                                 element,
                                 displayId,
                             )
-                        }
-                    },
-                )
-            } +
-            (if (StatusBarQuickActionChips.isEnabled) {
+                        },
+                    )
+                } +
                 listOfNotNull(bundle.assistant, bundle.ime, bundle.contextualCursor).filter {
                     it !is QuickActionChipModel.Hidden
                 }
-            } else {
-                emptyList()
-            })
+        } else {
+            emptyList()
+        }
     }
 
     override suspend fun onActivated() {

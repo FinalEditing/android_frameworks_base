@@ -101,6 +101,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.model.ChipsVisibilityMo
 import com.android.systemui.statusbar.pipeline.shared.ui.model.SystemInfoCombinedVisibilityModel
 import com.android.systemui.statusbar.pipeline.shared.ui.model.VisibilityModel
 import com.android.systemui.statusbar.policy.domain.interactor.DeviceProvisioningInteractor
+import com.android.systemui.statusbar.quickactions.StatusBarQuickActionChips
 import com.android.systemui.statusbar.quickactions.ime.domain.interactor.ImeIndicatorChipInteractor
 import com.android.systemui.statusbar.quickactions.shared.model.QuickActionChipModel
 import com.android.systemui.statusbar.quickactions.ui.viewmodel.QuickActionChipsViewModel
@@ -935,7 +936,9 @@ constructor(
 
     override suspend fun onActivated() {
         coroutineScope {
-            launch { quickActionChipsViewModel.activate() }
+            if (StatusBarQuickActionChips.isEnabled) {
+                launch { quickActionChipsViewModel.activate() }
+            }
             if (StatusBarAgentIcon.isEnabled) {
                 launch { statusBarContentInsetsViewModel.activate() }
             }
