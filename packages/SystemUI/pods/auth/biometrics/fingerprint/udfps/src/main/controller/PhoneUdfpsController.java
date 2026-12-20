@@ -950,7 +950,7 @@ public class PhoneUdfpsController implements UdfpsController {
             mUdfpsAnimation.removeAnimation();
             mUdfpsAnimation = null;
         }
-        mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps, mAuthController);
+        mUdfpsAnimation = new UdfpsAnimation(mContext, mWindowManager, mSensorProps);
         if (mUdfpsAnimation != null) {
             mUdfpsAnimation.updatePosition();
         }
