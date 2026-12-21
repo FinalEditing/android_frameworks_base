@@ -16,7 +16,12 @@
 
 package com.android.systemui.rising.scene
 
+import com.android.systemui.CoreStartable
+import com.android.systemui.rising.scene.shade.RisingSplitShadeSettingSync
+import dagger.Binds
 import dagger.Module
+import dagger.multibindings.ClassKey
+import dagger.multibindings.IntoMap
 
 /**
  * Entry point for everything RisingOS adds to the scene container (flexiglass).
@@ -28,4 +33,11 @@ import dagger.Module
  * on its own.
  */
 @Module(includes = [RisingLockscreenElementsModule::class])
-interface RisingSceneModule
+interface RisingSceneModule {
+
+    /** One split option for every QS style: see [RisingSplitShadeSettingSync]. */
+    @Binds
+    @IntoMap
+    @ClassKey(RisingSplitShadeSettingSync::class)
+    fun splitShadeSettingSync(impl: RisingSplitShadeSettingSync): CoreStartable
+}
