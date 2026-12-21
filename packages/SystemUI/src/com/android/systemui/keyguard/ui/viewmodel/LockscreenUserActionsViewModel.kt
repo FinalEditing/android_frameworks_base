@@ -31,6 +31,7 @@ import com.android.systemui.shade.ui.viewmodel.dualShadeActions
 import com.android.systemui.shade.ui.viewmodel.singleShadeActions
 import com.android.systemui.shade.ui.viewmodel.splitShadeActions
 import dagger.assisted.AssistedFactory
+import com.android.systemui.rising.scene.shade.LockscreenQuickSettingsInteractor
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
@@ -46,6 +47,7 @@ constructor(
     private val communalInteractor: CommunalInteractor,
     private val shadeInteractor: ShadeInteractor,
     private val shadeModeInteractor: ShadeModeInteractor,
+    private val lockscreenQuickSettingsInteractor: LockscreenQuickSettingsInteractor,
 ) : UserActionsViewModel() {
 
     override suspend fun hydrateActions(setActions: (Map<UserAction, UserActionResult>) -> Unit) {
@@ -59,7 +61,8 @@ constructor(
                     deviceEntryInteractor.isUnlocked,
                     communalInteractor.isCommunalAvailable,
                     shadeModeInteractor.shadeModeFlow,
-                ) { isDeviceUnlocked, isCommunalAvailable, shadeMode ->
+                    lockscreenQuickSettingsInteractor.isAllowed,
+                ) { isDeviceUnlocked, isCommunalAvailable, shadeMode, isQsAllowed ->
                     buildList {
                             if (isCommunalAvailable) {
                                 add(Swipe.End to Scenes.Communal)
@@ -71,12 +74,15 @@ constructor(
                                 add(Swipe.Up to Overlays.Bouncer)
                             }
 
-                            addAll(
+                            val shadeActions =
                                 when (shadeMode) {
                                     ShadeMode.Single -> singleShadeActions()
                                     ShadeMode.Split -> splitShadeActions()
                                     ShadeMode.Dual -> dualShadeActions()
-                                }
+                                }.toList()
+                            addAll(
+                                if (isQsAllowed) shadeActions
+                                else lockscreenQuickSettingsInteractor.restrict(shadeActions)
                             )
                         }
                         .associate { it }
