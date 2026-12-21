@@ -24,6 +24,7 @@ import com.android.systemui.CoreStartable
 import com.android.systemui.Flags
 import com.android.systemui.notifications.ui.composable.NotificationsShadeSessionModule
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.RisingSceneModule
 import com.android.systemui.scene.domain.SceneDomainModule
 import com.android.systemui.scene.domain.interactor.DualShadeEducationInteractorModule
 import com.android.systemui.scene.domain.interactor.WindowRootViewVisibilityInteractor
@@ -64,6 +65,9 @@ import dagger.multibindings.IntoMap
             SceneDomainModule::class,
             SupervisionSceneModule::class,
             UserSelectionSceneModule::class,
+
+            // RisingOS additions to the scene container.
+            RisingSceneModule::class,
 
             // List SceneResolver modules for supported SceneFamilies.
             HomeSceneFamilyResolverModule::class,
