@@ -67,8 +67,9 @@ import com.android.systemui.statusbar.notification.collection.notifcollection.Di
 import com.android.systemui.statusbar.notification.collection.notifcollection.NotifCollectionListener
 import com.android.systemui.statusbar.notification.collection.render.NotificationVisibilityProvider
 import com.android.systemui.statusbar.notification.interruption.KeyguardNotificationVisibilityProvider
-import com.android.systemui.statusbar.notification.interruption.NotificationInterruptSuppressor
+import com.android.systemui.statusbar.notification.interruption.VisualInterruptionFilter
 import com.android.systemui.statusbar.notification.interruption.VisualInterruptionDecisionProvider
+import com.android.systemui.statusbar.notification.interruption.VisualInterruptionType
 import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.DeviceProvisionedController
 import com.android.systemui.statusbar.policy.KeyguardStateController
@@ -395,11 +396,13 @@ constructor(
                 }
             }
         }
-        interruption.addLegacySuppressor(
-            object : NotificationInterruptSuppressor {
-                override fun getName() = "Edge Aurora"
-
-                override fun suppressAwakeHeadsUp(entry: NotificationEntry) =
+        interruption.addFilter(
+            object :
+                VisualInterruptionFilter(
+                    types = setOf(VisualInterruptionType.PEEK),
+                    reason = "Edge Aurora",
+                ) {
+                override fun shouldSuppress(entry: NotificationEntry) =
                     shouldSuppressHeadsUp(entry)
             }
         )
