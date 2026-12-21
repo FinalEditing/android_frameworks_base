@@ -17,6 +17,7 @@
 package com.android.systemui.rising.scene
 
 import com.android.systemui.CoreStartable
+import com.android.systemui.rising.scene.lockscreen.RisingDepthWallpaperSceneStartable
 import com.android.systemui.rising.scene.shade.RisingSplitShadeSettingSync
 import dagger.Binds
 import dagger.Module
@@ -40,4 +41,10 @@ interface RisingSceneModule {
     @IntoMap
     @ClassKey(RisingSplitShadeSettingSync::class)
     fun splitShadeSettingSync(impl: RisingSplitShadeSettingSync): CoreStartable
+
+    /** Depth wallpaper visibility from the lockscreen scene: see [RisingDepthWallpaperSceneStartable]. */
+    @Binds
+    @IntoMap
+    @ClassKey(RisingDepthWallpaperSceneStartable::class)
+    fun depthWallpaperSceneStartable(impl: RisingDepthWallpaperSceneStartable): CoreStartable
 }

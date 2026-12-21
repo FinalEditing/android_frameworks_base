@@ -281,6 +281,9 @@ public interface CentralSurfacesDependenciesModule {
         static WallpaperDepthUtils provideWallpaperDepthUtils(
             Context context,
             Lazy<ScrimController> scrimControllerLazy) {
-        return WallpaperDepthUtils.getInstance(context, scrimControllerLazy.get());
+        // ScrimController only exists in legacy mode; with the scene container the depth
+        // wallpaper follows the lockscreen scene instead.
+        return WallpaperDepthUtils.getInstance(context,
+                SceneContainerFlag.isEnabled() ? null : scrimControllerLazy.get());
     }
 }

@@ -121,6 +121,7 @@ public class WallpaperDepthUtils {
     private int mOffsetX;
     private int mOffsetY;
     private boolean mUnlocking;
+    private boolean mSceneLockscreenIdle;
 
     private int mBottomFadeDp = DEFAULT_BOTTOM_FADE_DP;
     private int mFadeCurvePercent = DEFAULT_FADE_CURVE_PERCENT;
@@ -466,6 +467,25 @@ public class WallpaperDepthUtils {
         }
     };
 
+    /**
+     * Scene container only: whether the lockscreen scene is idle with no overlay (shade, quick
+     * settings or bouncer) on top. Stands in for the legacy KEYGUARD scrim state.
+     */
+    public void setSceneLockscreenIdle(boolean idle) {
+        if (mSceneLockscreenIdle == idle) {
+            return;
+        }
+        mSceneLockscreenIdle = idle;
+        updateDepthWallpaperVisibility();
+    }
+
+    private boolean isKeyguardState() {
+        if (mScrimController == null) {
+            return mSceneLockscreenIdle;
+        }
+        return mScrimController.getState() == ScrimState.KEYGUARD;
+    }
+
     public void setSubjectAlpha(float subjectAlpha) {
         if (mLockScreenSubject == null) {
             return;
@@ -639,7 +659,6 @@ public class WallpaperDepthUtils {
     }
 
     private boolean canShowDepthWallpaper() {
-        ScrimState currentState = mScrimController.getState();
         // Only show on KEYGUARD state when bouncer is NOT showing
         return mLockScreenSubject != null
                 && isDWallpaperEnabled()
@@ -649,7 +668,7 @@ public class WallpaperDepthUtils {
                 && !mGlanceableHubShowing
                 && !mDynamicBarExpanded
                 && !mUnlocking
-                && currentState == ScrimState.KEYGUARD
+                && isKeyguardState()
                 && !isLandscape()
                 && !MediaViewController.get(mContext).albumArtVisible();
     }
@@ -746,7 +765,7 @@ public class WallpaperDepthUtils {
 
         boolean active = mSpatialEffectEnabled && canShowDepthWallpaper();
         boolean animate = !mDozing && !mBouncerShowing && !mGlanceableHubShowing
-                && !mDynamicBarExpanded && mScrimController.getState() == ScrimState.KEYGUARD
+                && !mDynamicBarExpanded && isKeyguardState()
                 && mContext.getResources().getConfiguration().orientation
                         != Configuration.ORIENTATION_LANDSCAPE;
         mSpatialEffectController.setActive(active, animate);
