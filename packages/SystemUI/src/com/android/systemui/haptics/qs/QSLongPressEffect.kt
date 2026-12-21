@@ -22,7 +22,7 @@ import android.service.quicksettings.Tile
 import android.view.View
 import androidx.annotation.VisibleForTesting
 import com.android.systemui.animation.ActivityTransitionAnimator
-import com.android.systemui.animation.DelegateTransitionAnimatorController
+import com.android.systemui.animation.DelegateActivityTransitionController
 import com.android.systemui.animation.Expandable
 import com.android.systemui.animation.TransitionSource
 import com.android.systemui.log.LogBuffer
@@ -312,9 +312,9 @@ constructor(
     @VisibleForTesting
     fun createTransitionControllerDelegate(
         controller: ActivityTransitionAnimator.Controller
-    ): DelegateTransitionAnimatorController {
+    ): DelegateActivityTransitionController {
         val delegated =
-            object : DelegateTransitionAnimatorController(controller) {
+            object : DelegateActivityTransitionController(controller) {
                 override fun onTransitionAnimationCancelled(newKeyguardOccludedState: Boolean?) {
                     if (state == State.LONG_CLICKED) {
                         setState(State.RUNNING_BACKWARDS_FROM_CANCEL)
