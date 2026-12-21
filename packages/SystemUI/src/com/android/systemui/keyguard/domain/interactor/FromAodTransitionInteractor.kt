@@ -74,10 +74,6 @@ constructor(
     }
 
     private fun listenForAodToGoneViaBiometrics() {
-        if (KeyguardWmStateRefactor.isEnabled) {
-            return
-        }
-
         scope.launch("$TAG#listenForAodToGoneViaBiometrics") {
             powerInteractor.isAwake
                 .filterRelevantKeyguardStateAnd { it }
