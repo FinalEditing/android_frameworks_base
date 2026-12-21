@@ -39,6 +39,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.privacy.AbstractOngoingPrivacyChip
 import com.android.systemui.privacy.PrivacyItem
 import com.android.systemui.privacy.PrivacyType
+import com.android.systemui.rising.scene.shade.RisingQsHeaderImageInteractor
 import com.android.systemui.rising.scene.shade.RisingShadeHeaderInteractor
 import com.android.systemui.scene.domain.interactor.DualShadeEducationInteractor
 import com.android.systemui.scene.domain.interactor.SceneInteractor
@@ -108,6 +109,9 @@ constructor(
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
     @Assisted private val ignoreTestHarness: Boolean,
     risingShadeHeaderInteractor: RisingShadeHeaderInteractor,
+    /** RisingOS QS header image, drawn by the Quick Settings scene. */
+    val risingQsHeaderImageInteractor: RisingQsHeaderImageInteractor,
+    private val batteryMeterViewControllerFactory: BatteryMeterViewController.Factory,
 ) : HydratedActivatable() {
 
     /** Bateria antiga (BatteryMeterView), usada pelo cabeçalho do Modular QS sem new_status_bar_icons. */

@@ -99,6 +99,7 @@ import com.android.systemui.qs.ui.composable.QuickSettingsScene.Companion.Intern
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsSceneContentViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsUserActionsViewModel
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.shade.RisingQsHeaderImage
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.Scene
@@ -232,6 +233,7 @@ private fun ContentScope.QuickSettingsScene(
         // This is the background for the whole scene, as the elements don't necessarily provide
         // a background that extends to the edges.
         ShadePanelScrim(viewModel.isTransparencyEnabled)
+        RisingQsHeaderImage(headerViewModel.risingQsHeaderImageInteractor)
 
         val sceneState =
             rememberMutableSceneTransitionLayoutState(
