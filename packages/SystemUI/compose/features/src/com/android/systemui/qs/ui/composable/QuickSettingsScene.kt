@@ -99,6 +99,10 @@ import com.android.systemui.qs.ui.composable.QuickSettingsScene.Companion.Intern
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsSceneContentViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsUserActionsViewModel
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettings
+import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettingsEditors
+import com.android.systemui.rising.scene.qs.RisingQsStyle
+import com.android.systemui.rising.scene.qs.RisingQsStyleViewModel
 import com.android.systemui.rising.scene.shade.RisingQsHeaderImage
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Scenes
@@ -125,6 +129,7 @@ constructor(
     private val actionsViewModelFactory: QuickSettingsUserActionsViewModel.Factory,
     private val contentViewModelFactory: QuickSettingsSceneContentViewModel.Factory,
     private val jankMonitor: InteractionJankMonitor,
+    private val risingQsStyleViewModel: RisingQsStyleViewModel,
 ) : ExclusiveActivatable(), Scene {
     override val key = Scenes.QuickSettings
 
@@ -179,6 +184,7 @@ constructor(
                     .thenIf(brightnessMirrorShowing) { Modifier.gesturesDisabled() },
             shadeSession = shadeSession,
             jankMonitor = jankMonitor,
+            risingQsStyleViewModel = risingQsStyleViewModel,
         )
     }
 
@@ -209,6 +215,7 @@ private fun ContentScope.QuickSettingsScene(
     modifier: Modifier = Modifier,
     shadeSession: SaveableSession,
     jankMonitor: InteractionJankMonitor,
+    risingQsStyleViewModel: RisingQsStyleViewModel,
 ) {
     val targetBlur by
         remember(layoutState) {
@@ -247,6 +254,7 @@ private fun ContentScope.QuickSettingsScene(
         DisposableEffectWithLifecycle(key1 = viewModel, key2 = sceneState) {
             onDispose {
                 viewModel.qsContainerViewModel.editModeViewModel.stopEditing()
+                risingQsStyleViewModel.stopEditing()
                 sceneState.snapTo(QS)
             }
         }
@@ -280,6 +288,7 @@ private fun ContentScope.QuickSettingsScene(
                         headerViewModel,
                         this@QuickSettingsScene.verticalOverscrollEffect,
                         { isTransitioningFromQuickSettingsToShade },
+                        risingQsStyleViewModel,
                     )
                 }
             }
@@ -301,6 +310,13 @@ private fun ContentScope.QuickSettingsScene(
                     )
                 }
             }
+        }
+
+        if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
+            RisingOneUiQuickSettingsEditors(
+                containerViewModel = viewModel.qsContainerViewModel,
+                styleViewModel = risingQsStyleViewModel,
+            )
         }
 
         val shadeHorizontalPadding =
@@ -397,6 +413,7 @@ private fun ContentScope.QuickSettingsContent(
     headerViewModel: ShadeHeaderViewModel,
     verticalOverscrollEffect: OverscrollEffect,
     isTransitioningFromQuickSettingsToShade: () -> Boolean,
+    risingQsStyleViewModel: RisingQsStyleViewModel,
 ) {
     val cutoutLocation = LocalDisplayCutout.current().location
 
@@ -485,13 +502,23 @@ private fun ContentScope.QuickSettingsContent(
                         }
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    QuickSettingsContent(
-                        viewModel = viewModel.qsContainerViewModel,
-                        mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
-                        isTransitioningFromQuickSettingsToShade =
-                            isTransitioningFromQuickSettingsToShade,
-                        modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
-                    )
+                    if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
+                        RisingOneUiQuickSettings(
+                            containerViewModel = viewModel.qsContainerViewModel,
+                            styleViewModel = risingQsStyleViewModel,
+                            scrollState = scrollState,
+                            isFullyExpanded = layoutState.isIdle(Scenes.QuickSettings),
+                            modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
+                        )
+                    } else {
+                        QuickSettingsContent(
+                            viewModel = viewModel.qsContainerViewModel,
+                            mediaInRow = viewModel.qsContainerViewModel.showMediaInRow,
+                            isTransitioningFromQuickSettingsToShade =
+                                isTransitioningFromQuickSettingsToShade,
+                            modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
+                        )
+                    }
                 }
             }
 

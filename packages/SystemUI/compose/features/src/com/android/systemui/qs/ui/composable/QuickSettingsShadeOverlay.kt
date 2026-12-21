@@ -122,6 +122,10 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettings
+import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettingsEditors
+import com.android.systemui.rising.scene.qs.RisingQsStyle
+import com.android.systemui.rising.scene.qs.RisingQsStyleViewModel
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.scene.ui.composable.OverlayPanel
@@ -153,6 +157,7 @@ constructor(
     private val quickSettingsContainerViewModelFactory: QuickSettingsContainerViewModel.Factory,
     private val notificationStackScrollView: Lazy<NotificationScrollView>,
     private val notificationsPlaceholderViewModelFactory: NotificationsPlaceholderViewModel.Factory,
+    private val risingQsStyleViewModel: RisingQsStyleViewModel,
 ) : Overlay {
 
     override val key = Overlays.QuickSettingsShade
@@ -262,7 +267,17 @@ constructor(
                 QuickSettingsContainer(
                     contentViewModel = contentViewModel,
                     containerViewModel = quickSettingsContainerViewModel,
+                    risingQsStyleViewModel = risingQsStyleViewModel,
                 )
+            }
+            if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
+                RisingOneUiQuickSettingsEditors(
+                    containerViewModel = quickSettingsContainerViewModel,
+                    styleViewModel = risingQsStyleViewModel,
+                )
+                DisposableEffectWithLifecycle(Unit) {
+                    onDispose { risingQsStyleViewModel.stopEditing() }
+                }
             }
             SnoozableHeadsUpPlaceholder(
                 tag = "QSShadeOverlay",
@@ -294,6 +309,7 @@ private fun useBrightnessMirrorInOverlay(): Boolean {
 private fun ContentScope.QuickSettingsContainer(
     contentViewModel: QuickSettingsShadeOverlayContentViewModel,
     containerViewModel: QuickSettingsContainerViewModel,
+    risingQsStyleViewModel: RisingQsStyleViewModel,
     modifier: Modifier = Modifier,
 ) {
     val isEditing = containerViewModel.editModeViewModel.isEditing
@@ -426,6 +442,7 @@ private fun ContentScope.QuickSettingsContainer(
                     isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
                     volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
                     audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
+                    risingQsStyleViewModel = risingQsStyleViewModel,
                     modifier = Modifier.sysuiResTag("quick_settings_panel"),
                 )
             }
@@ -443,6 +460,7 @@ private fun ContentScope.QuickSettingsLayout(
     isTransparencyEnabled: Boolean,
     volumeSliderViewModel: AudioStreamSliderViewModel?,
     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
+    risingQsStyleViewModel: RisingQsStyleViewModel,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -612,12 +630,24 @@ private fun ContentScope.QuickSettingsLayout(
                 }
             },
             tiles = {
-                GridAnchor()
-                TileGrid(
-                    viewModel = qsContainerViewModel.tileGridViewModel,
-                    modifier = Modifier.fillMaxWidth(),
-                    enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
-                )
+                if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
+                    // In the narrower Dual Shade panel the OneUI style keeps Google's frame
+                    // (header, toolbar, brightness, media) and only lays out the tiles.
+                    RisingOneUiQuickSettings(
+                        containerViewModel = qsContainerViewModel,
+                        styleViewModel = risingQsStyleViewModel,
+                        scrollState = rememberScrollState(),
+                        isFullyExpanded = layoutState.transitionState is TransitionState.Idle,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    GridAnchor()
+                    TileGrid(
+                        viewModel = qsContainerViewModel.tileGridViewModel,
+                        modifier = Modifier.fillMaxWidth(),
+                        enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
+                    )
+                }
             },
         )
     }
