@@ -36,6 +36,7 @@ import com.android.systemui.globalactions.GlobalActionsComponent
 import com.android.systemui.display.dagger.DisplayAware
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.shade.StatusBarBrightnessGesture
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.ui.view.WindowRootView
 import com.android.systemui.shade.ShadeController
@@ -97,6 +98,7 @@ private constructor(
     private val statusBarWindowControllerStore: StatusBarWindowControllerStore,
     private val tunerService: TunerService,
     private val globalActionsComponent: Lazy<GlobalActionsComponent>,
+    private val statusBarBrightnessGesture: StatusBarBrightnessGesture,
 ) : ViewController<PhoneStatusBarView>(view), TunerService.Tunable {
 
     private lateinit var clock: Clock
@@ -460,6 +462,12 @@ private constructor(
                 return shadeViewController.handleExternalInterceptTouch(event)
             }
 
+            if (statusBarBrightnessGesture.onTouchEvent(event)) {
+                clearCachedEvents()
+                isIntercepting = true
+                return true
+            }
+
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     isIntercepting = false
@@ -514,7 +522,9 @@ private constructor(
             // If scene framework is enabled, route the touch to it and
             // ignore the rest of the gesture.
             if (SceneContainerFlag.isEnabled) {
-                windowRootView.get().dispatchTouchEvent(event)
+                if (!statusBarBrightnessGesture.onTouchEvent(event)) {
+                    windowRootView.get().dispatchTouchEvent(event)
+                }
                 return true
             }
 
@@ -596,6 +606,7 @@ private constructor(
         private val statusBarWindowControllerStore: StatusBarWindowControllerStore,
         private val tunerService: TunerService,
         private val globalActionsComponent: Lazy<GlobalActionsComponent>,
+        private val statusBarBrightnessGesture: StatusBarBrightnessGesture,
     ) {
         fun create(view: PhoneStatusBarView): PhoneStatusBarViewController {
             return PhoneStatusBarViewController(
@@ -623,6 +634,7 @@ private constructor(
                 statusBarWindowControllerStore,
                 tunerService,
                 globalActionsComponent,
+                statusBarBrightnessGesture,
             )
         }
     }
