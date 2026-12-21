@@ -18,6 +18,7 @@ package com.android.systemui.shade.ui.viewmodel
 
 import android.app.ActivityManager
 import android.content.Context
+import android.view.ViewGroup
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.runtime.derivedStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.IntRect
 import com.android.app.displaylib.PerDisplayRepository
 import com.android.systemui.agenticon.ui.composable.AgentIcon
 import com.android.systemui.agenticon.ui.viewmodel.AgentIconViewModel
+import com.android.systemui.battery.BatteryMeterViewController
 import com.android.systemui.clock.domain.interactor.ClockInteractor
 import com.android.systemui.clock.ui.viewmodel.AmPmStyle
 import com.android.systemui.clock.ui.viewmodel.ClockViewModel
@@ -37,6 +39,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.privacy.AbstractOngoingPrivacyChip
 import com.android.systemui.privacy.PrivacyItem
 import com.android.systemui.privacy.PrivacyType
+import com.android.systemui.rising.scene.shade.RisingShadeHeaderInteractor
 import com.android.systemui.scene.domain.interactor.DualShadeEducationInteractor
 import com.android.systemui.scene.domain.interactor.SceneInteractor
 import com.android.systemui.scene.domain.model.DualShadeEducationModel
@@ -47,6 +50,7 @@ import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.PrivacyChipInteractor
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
+import com.android.systemui.statusbar.phone.StatusBarLocation
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.phone.domain.interactor.ShadeDarkIconInteractor
 import com.android.systemui.statusbar.phone.ui.StatusBarIconController
@@ -103,7 +107,23 @@ constructor(
     val agentIconViewModel: AgentIconViewModel,
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
     @Assisted private val ignoreTestHarness: Boolean,
+    risingShadeHeaderInteractor: RisingShadeHeaderInteractor,
 ) : HydratedActivatable() {
+
+    /** Bateria antiga (BatteryMeterView), usada pelo cabeçalho do Modular QS sem new_status_bar_icons. */
+    val createBatteryMeterViewController:
+        (ViewGroup, StatusBarLocation) -> BatteryMeterViewController =
+        batteryMeterViewControllerFactory::create
+
+    /** RisingOS header clock style; anything but 0 replaces the stock clock and date. */
+    val risingHeaderClockStyle: Int by
+        risingShadeHeaderInteractor.clockStyle.hydratedStateOf()
+
+    /** RisingOS custom header clock color, or null for the theme color. */
+    val risingHeaderClockColor: Int? by risingShadeHeaderInteractor.clockColor.hydratedStateOf()
+
+    /** RisingOS custom header date color, or null for the theme color. */
+    val risingHeaderDateColor: Int? by risingShadeHeaderInteractor.dateColor.hydratedStateOf()
 
     val isShadeAreaDark: IsAreaDark by
         shadeDarkIconInteractor.isShadeAreaDark.hydratedStateOf(initialValue = IsAreaDark { true })

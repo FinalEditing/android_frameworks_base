@@ -123,6 +123,7 @@ import com.android.systemui.privacy.OngoingPrivacyChip
 import com.android.systemui.privacy.PrivacyItem
 import com.android.systemui.privacy.ui.view.ComposeOngoingPrivacyChip
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.shade.RisingShadeHeaderClock
 import com.android.systemui.scene.shared.model.DualShadeEducationElement
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.composable.ShadeDimens
@@ -390,10 +391,8 @@ fun ContentScope.ExpandedShadeHeader(
                                 }
                             },
                             {
-                                Clock(
+                                ExpandedHeaderClock(
                                     viewModel = viewModel,
-                                    onClick = viewModel::onClockClicked,
-                                    scale = CLOCK_SCALING_FACTOR,
                                     textColor = textColor,
                                     modifier =
                                         Modifier.sysuiResTag("expanded_header_clock")
@@ -495,19 +494,15 @@ fun ContentScope.ExpandedShadeHeader(
                                     Modifier.element(ShadeHeader.Elements.AgentIcon)
                                         .sysuiResTag("expanded_header_agent_icon"),
                             )
-                            Clock(
+                            ExpandedHeaderClock(
                                 viewModel = viewModel,
-                                onClick = viewModel::onClockClicked,
-                                scale = CLOCK_SCALING_FACTOR,
                                 textColor = textColor,
                                 modifier = Modifier.sysuiResTag("expanded_header_clock"),
                             )
                         }
                     } else {
-                        Clock(
+                        ExpandedHeaderClock(
                             viewModel = viewModel,
-                            onClick = viewModel::onClockClicked,
-                            scale = CLOCK_SCALING_FACTOR,
                             textColor = textColor,
                             modifier =
                                 Modifier.sysuiResTag("expanded_header_clock")
@@ -522,12 +517,17 @@ fun ContentScope.ExpandedShadeHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.element(ShadeHeader.Elements.ExpandedContent).fillMaxWidth(),
             ) {
-                VariableDayDate(
-                    longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
-                    shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
-                    textColor = textColor,
-                    modifier = Modifier.sysuiResTag("expanded_shade_header_day_date"),
-                )
+                if (viewModel.risingHeaderClockStyle == 0) {
+                    VariableDayDate(
+                        longerDateText = viewModel.clockViewModel.dateTexts.longerDateText,
+                        shorterDateText = viewModel.clockViewModel.dateTexts.shorterDateText,
+                        textColor = viewModel.risingHeaderDateColor?.let { Color(it) } ?: textColor,
+                        modifier = Modifier.sysuiResTag("expanded_shade_header_day_date"),
+                    )
+                } else {
+                    // The RisingOS header clock styles show their own date.
+                    Spacer(Modifier.weight(1f))
+                }
                 ShadeHighlightChip(isClickable = false) {
                     val paddingEnd = with(LocalDensity.current) { 3.sp.toDp() }
                     StatusIcons(
@@ -791,6 +791,30 @@ private fun CutoutAwareShadeHeader(
 @VisibleForTesting
 object ShadeHeaderMotionTestKeys {
     val Alpha = MotionTestValueKey<Float>("alpha")
+}
+
+/**
+ * The clock of the expanded header. A RisingOS header clock style replaces the stock clock (and its
+ * date, see [ExpandedShadeHeader]); otherwise the stock clock is drawn in the custom clock color, if
+ * one is set.
+ */
+@Composable
+private fun ContentScope.ExpandedHeaderClock(
+    viewModel: ShadeHeaderViewModel,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (viewModel.risingHeaderClockStyle != 0) {
+        RisingShadeHeaderClock(modifier = Modifier.element(ShadeHeader.Elements.Clock))
+        return
+    }
+    Clock(
+        viewModel = viewModel,
+        onClick = viewModel::onClockClicked,
+        scale = CLOCK_SCALING_FACTOR,
+        textColor = viewModel.risingHeaderClockColor?.let { Color(it) } ?: textColor,
+        modifier = modifier,
+    )
 }
 
 @Composable
