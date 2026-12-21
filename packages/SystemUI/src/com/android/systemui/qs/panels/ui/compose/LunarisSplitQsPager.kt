@@ -92,7 +92,6 @@ import androidx.compose.ui.util.lerp
 import com.android.compose.animation.scene.ContentScope
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.qs.LunarisQsMotion
-import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel
 import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.ui.media.LunarisSplitQsMediaPage
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
@@ -124,7 +123,7 @@ private val SplitPageRailWidth = 36.dp
 @Composable
 internal fun ContentScope.LunarisSplitQsPager(
     pagerState: PagerState,
-    viewModel: QSFragmentComposeViewModel,
+    viewModel: AxQsPanelState,
     toolbarViewModel: ToolbarViewModel,
     axQsViewModel: AxQsViewModel,
     mediaViewModel: AxMediaViewModel,

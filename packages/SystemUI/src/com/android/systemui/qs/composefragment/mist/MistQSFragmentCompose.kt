@@ -153,9 +153,11 @@ import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.AxQsLayout
 import com.android.systemui.qs.panels.shared.model.AxQsPanelMode
 import com.android.systemui.qs.panels.ui.compose.AxQsCompactFooter
+import com.android.systemui.qs.panels.ui.compose.AxQsPanelState
 import com.android.systemui.qs.panels.ui.compose.EditMode
 import com.android.systemui.qs.panels.ui.compose.LocalQsTilePagerGestureStart
 import com.android.systemui.qs.panels.ui.compose.QuickQuickSettings
+import com.android.systemui.qs.panels.ui.compose.asAxQsPanelState
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
 import com.android.systemui.qs.ui.composable.QuickSettingsShade
 import com.android.systemui.qs.ui.composable.QuickSettingsShade.systemGestureExclusionInShade
@@ -275,6 +277,9 @@ constructor(
     private val qsContainerController = MutableStateFlow<QSContainerController?>(null)
 
     private lateinit var viewModel: QSFragmentComposeViewModel
+
+    /** What the Modular grid reads from this fragment, see [AxQsPanelState]. */
+    private val axQsPanelState: AxQsPanelState by lazy { viewModel.asAxQsPanelState() }
 
     private val qqsVisible = MutableStateFlow(false)
     private val qqsPositionOnRoot = Rect()
@@ -1104,7 +1109,7 @@ constructor(
                             Element(Elements.QuickQuickSettingsAndMedia, Modifier.fillMaxWidth()) {
                                 AxQsMixedGrid(
                                     headerInOverlay = false,
-                                    viewModel = viewModel,
+                                    viewModel = axQsPanelState,
                                     toolbarViewModel = toolbarViewModel,
                                     axQsViewModel = axQsViewModel,
                                     mediaViewModel = axMediaViewModel,
@@ -1256,7 +1261,7 @@ constructor(
                             }
                             LunarisSplitQsPager(
                                 pagerState = pagerState,
-                                viewModel = viewModel,
+                                viewModel = axQsPanelState,
                                 toolbarViewModel = toolbarViewModel,
                                 axQsViewModel = axQsViewModel,
                                 mediaViewModel = axMediaViewModel,
@@ -1289,7 +1294,7 @@ constructor(
                         } else {
                             AxQsMixedGrid(
                                 headerInOverlay = false,
-                                viewModel = viewModel,
+                                viewModel = axQsPanelState,
                                 toolbarViewModel = toolbarViewModel,
                                 axQsViewModel = axQsViewModel,
                                 mediaViewModel = axMediaViewModel,

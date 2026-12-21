@@ -54,7 +54,6 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.settingslib.notification.modes.ZenMode
 import com.android.systemui.brightness.ui.viewmodel.BrightnessSliderViewModel
 import com.android.systemui.media.remedia.ui.viewmodel.MediaViewModel
-import com.android.systemui.qs.composefragment.viewmodel.QSFragmentComposeViewModel
 import com.android.systemui.qs.panels.shared.model.AxMediaSurface
 import com.android.systemui.qs.panels.shared.model.AxQsControl
 import com.android.systemui.qs.panels.shared.model.AxQsGridItem
@@ -84,7 +83,7 @@ import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.Au
 
 @Composable
 internal fun ContentScope.AxQsMixedGrid(
-    viewModel: QSFragmentComposeViewModel,
+    viewModel: AxQsPanelState,
     toolbarViewModel: ToolbarViewModel,
     axQsViewModel: AxQsViewModel,
     mediaViewModel: AxMediaViewModel,
