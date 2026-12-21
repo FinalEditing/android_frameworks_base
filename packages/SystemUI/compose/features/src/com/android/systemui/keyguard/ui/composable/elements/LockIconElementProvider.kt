@@ -94,7 +94,6 @@ constructor(
     private val msdlPlayer: Lazy<MSDLPlayer>,
     @param:LongPressTouchLog private val logBuffer: LogBuffer,
     private val deviceEntryIconLogger: DeviceEntryIconLogger,
-    @LongPressTouchLog private val logBuffer: LogBuffer,
     private val tunerService: TunerService,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy { listOf(LockIconElement()) }
