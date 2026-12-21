@@ -16,11 +16,55 @@
 
 package com.android.systemui.rising.scene
 
+import com.android.compose.animation.scene.DefaultElementContentPicker
 import com.android.compose.animation.scene.ElementKey
+import com.android.compose.animation.scene.MovableElementKey
+import com.android.compose.animation.scene.util.ImmutableArraySet.Companion.immutableArraySetOf
+import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenMovableParentKeys
 
 /**
  * Lockscreen element keys owned by RisingOS. They sit next to Google's
  * [com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys] and are
- * placed into Google's lockscreen regions with `LockscreenElement(RisingLockscreenKeys.X)`.
+ * placed into Google's lockscreen regions with `LockscreenElement(RisingLockscreenKeys.X)`. A key
+ * without a bound provider renders nothing.
  */
-object RisingLockscreenKeys
+object RisingLockscreenKeys {
+    private val nestedInLockscreen = immutableArraySetOf(LockscreenMovableParentKeys.Lockscreen)
+
+    private val upperRegionContents =
+        immutableArraySetOf(
+            LockscreenMovableParentKeys.UpperRegion.NarrowLayout.LargeClock,
+            LockscreenMovableParentKeys.UpperRegion.NarrowLayout.SmallClock,
+            LockscreenMovableParentKeys.UpperRegion.WideLayout.CenteredClock,
+            LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.LargeClock,
+            LockscreenMovableParentKeys.UpperRegion.WideLayout.TwoColumn.SmallClock,
+        )
+
+    /**
+     * A key for a RisingOS view that is a single instance (it binds a controller or a widget host)
+     * and moves between the large and small clock layouts of the upper region.
+     */
+    private fun upperRegionMovable(name: String) =
+        MovableElementKey(
+            name,
+            DefaultElementContentPicker(
+                contents = upperRegionContents,
+                nestedInContents = nestedInLockscreen,
+            ),
+        )
+
+    /** The RisingOS clock (lock screen clock styles and the dynamic clock). */
+    val ClockStyle = upperRegionMovable("RisingClockStyle")
+
+    /** Lock screen info widgets below the clock. */
+    val InfoWidgets = upperRegionMovable("RisingInfoWidgets")
+
+    /** Lock screen widgets (shortcut buttons) and the app widgets under them. */
+    val Widgets = upperRegionMovable("RisingLockscreenWidgets")
+
+    /** OmniJaws weather below the clock. The weather views bind themselves, so copies are fine. */
+    val Weather = ElementKey("RisingWeather")
+
+    /** Face unlock icon at the top of the lock screen. */
+    val FaceUnlockIcon = ElementKey("RisingFaceUnlockIcon")
+}

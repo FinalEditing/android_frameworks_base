@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.systemui.Flags
@@ -55,6 +56,8 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.RisingLockscreenKeys
+import com.android.systemui.rising.scene.lockscreen.RisingLockscreenClockInteractor
 import com.android.systemui.shade.ShadeDisplayAware
 import dagger.Lazy
 import javax.inject.Inject
@@ -68,6 +71,7 @@ constructor(
     private val keyguardClockViewModel: KeyguardClockViewModel,
     private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
     private val deviceEntryInteractor: Lazy<DeviceEntryInteractor>,
+    private val risingClockInteractor: RisingLockscreenClockInteractor,
 ) : LockscreenElementProvider {
     override val elements: List<LockscreenElement> by lazy {
         listOf(SmallClockRegionElement(), LargeClockRegionElement())
@@ -91,8 +95,23 @@ constructor(
             val smartspaceXPadding = dimensionResource(R.dimen.smartspace_padding_horizontal)
             val clockTopPadding = dimensionResource(R.dimen.keyguard_clock_top_margin)
 
+            val isRisingClockShown by
+                risingClockInteractor.isRisingClockShown.collectAsStateWithLifecycle()
+            val risingReplacesStockClock by
+                risingClockInteractor.replacesStockClock.collectAsStateWithLifecycle()
+
             Column {
-                Row(
+                LockscreenElement(
+                    RisingLockscreenKeys.FaceUnlockIcon,
+                    Modifier.align(Alignment.CenterHorizontally),
+                )
+                if (isRisingClockShown) {
+                    LockscreenElement(
+                        RisingLockscreenKeys.ClockStyle,
+                        Modifier.padding(top = clockTopPadding),
+                    )
+                }
+                if (!risingReplacesStockClock) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = clockTopPadding),
                 ) {
@@ -127,6 +146,7 @@ constructor(
                 } else if (Flags.flexiglassAospSliceView()) {
                     LockscreenElement(Smartspace.SliceView)
                 }
+                RisingBelowClockElements()
             }
         }
     }
@@ -145,6 +165,11 @@ constructor(
                 keyguardClockViewModel.clockEventController.largeClockBounds
                     .collectAsStateWithLifecycle()
 
+            val isRisingClockShown by
+                risingClockInteractor.isRisingClockShown.collectAsStateWithLifecycle()
+            val risingReplacesStockClock by
+                risingClockInteractor.replacesStockClock.collectAsStateWithLifecycle()
+
             Column(
                 horizontalAlignment = Alignment.Start,
                 verticalArrangement = Arrangement.Top,
@@ -152,6 +177,15 @@ constructor(
                     Modifier.fillMaxSize()
                         .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin)),
             ) {
+                LockscreenElement(
+                    RisingLockscreenKeys.FaceUnlockIcon,
+                    Modifier.align(Alignment.CenterHorizontally),
+                )
+                if (isRisingClockShown) {
+                    // The RisingOS clock sits at the top, like KeyguardClockStyleSection.
+                    LockscreenElement(RisingLockscreenKeys.ClockStyle)
+                    RisingBelowClockElements()
+                }
                 Column(
                     horizontalAlignment = Alignment.Start,
                     verticalArrangement = Arrangement.Top,
@@ -181,7 +215,7 @@ constructor(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
-                    with(LocalDensity.current) {
+                    if (!risingReplacesStockClock) with(LocalDensity.current) {
                         LockscreenElement(
                             Clock.Large,
                             Modifier.widthIn(min = clockBounds.width.toDp())
@@ -212,8 +246,17 @@ constructor(
                     if (shouldDateWeatherBeBelowLargeClock) {
                         LockscreenElement(Smartspace.DWA.LargeClock.Below)
                     }
+                    if (!isRisingClockShown) RisingBelowClockElements()
                 }
             }
         }
+    }
+
+    /** RisingOS weather, info widgets and lock screen widgets, in the legacy order. */
+    @Composable
+    private fun LockscreenScope<ElementContentScope>.RisingBelowClockElements() {
+        LockscreenElement(RisingLockscreenKeys.Weather, Modifier.padding(start = 24.dp, top = 8.dp))
+        LockscreenElement(RisingLockscreenKeys.InfoWidgets, Modifier.padding(top = 12.dp))
+        LockscreenElement(RisingLockscreenKeys.Widgets, Modifier.padding(top = 8.dp))
     }
 }

@@ -16,7 +16,16 @@
 
 package com.android.systemui.rising.scene
 
+import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
+import com.android.systemui.rising.scene.lockscreen.RisingClockStyleElementProvider
+import dagger.Binds
 import dagger.Module
+import dagger.multibindings.IntoSet
 
 /** Binds the RisingOS lockscreen elements into Google's lockscreen element set. */
-@Module interface RisingLockscreenElementsModule
+@Module
+interface RisingLockscreenElementsModule {
+    @Binds
+    @IntoSet
+    fun clockStyleElementProvider(impl: RisingClockStyleElementProvider): LockscreenElementProvider
+}
