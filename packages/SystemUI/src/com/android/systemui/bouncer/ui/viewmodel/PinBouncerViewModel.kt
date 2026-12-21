@@ -29,8 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import com.android.app.tracing.coroutines.launchTraced as launch
+import com.android.internal.widget.LockPatternUtils
 import com.android.keyguard.PinShapeAdapter
 import com.android.keyguard.domain.interactor.KeyguardKeyboardInteractor
+import com.android.systemui.DejankUtils.whitelistIpcs
 import com.android.systemui.Flags
 import com.android.systemui.Flags.focusAnythingOnBouncer2
 import com.android.systemui.accessibility.domain.interactor.AccessibilityInteractor
@@ -97,6 +99,36 @@ constructor(
             ) == 1
         if (isEnabled) digits.shuffle()
         return digits
+    }
+
+    /**
+     * The RisingOS knock code, or null when the PIN is entered with the PIN pad. A knock code is
+     * the user's PIN entered by tapping cells of a grid, see [LockPatternUtils.encodeKnockCodeCell].
+     */
+    val knockCode: KnockCodeConfig? = computeKnockCode()
+
+    private fun computeKnockCode(): KnockCodeConfig? {
+        if (authenticationMethod != AuthenticationMethodModel.Pin) {
+            return null
+        }
+        val userId = selectedUserInteractor.getSelectedUserId()
+        val lockPatternUtils = LockPatternUtils(applicationContext)
+        return whitelistIpcs<KnockCodeConfig?> {
+            if (!lockPatternUtils.isKnockCodeEnabled(userId)) {
+                null
+            } else {
+                KnockCodeConfig(
+                    gridSize = lockPatternUtils.getKnockCodeGridSize(userId),
+                    length = lockPatternUtils.getKnockCodeLength(userId),
+                )
+            }
+        }
+    }
+
+    /** Notifies that the user tapped a full knock code sequence, already encoded as PIN digits. */
+    fun onKnockCodeEntered(code: String) {
+        onIntentionalUserInput()
+        tryAuthenticate(input = code.map { it.digitToInt() }, useAutoConfirm = false)
     }
 
     /**
@@ -480,6 +512,9 @@ constructor(
 }
 
 /** Appearance of pin-pad action buttons. */
+/** How the RisingOS knock code is entered: a [gridSize] x [gridSize] grid tapped [length] times. */
+data class KnockCodeConfig(val gridSize: Int, val length: Int)
+
 enum class ActionButtonAppearance {
     /** Button must not be shown. */
     Hidden,

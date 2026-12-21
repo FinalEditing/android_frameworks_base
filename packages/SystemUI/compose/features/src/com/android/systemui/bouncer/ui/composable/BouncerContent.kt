@@ -125,6 +125,7 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.fold.ui.viewmodel.FoldPostureViewModel
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.bouncer.RisingKnockCodeInput
 import com.android.systemui.securelockdevice.ui.composable.SecureLockDeviceContent
 import com.android.systemui.statusbar.phone.SystemUIDialog
 import kotlin.math.abs
@@ -797,11 +798,14 @@ private fun ContentScope.OutputArea(
 ) {
     when (val nonNullViewModel = viewModel.authMethodViewModel) {
         is PinBouncerViewModel ->
-            PinInputDisplay(
-                viewModel = nonNullViewModel,
-                // The tag is relevant for tests and some a11y tools.
-                modifier = modifier.sysuiResTag("pinEntry"),
-            )
+            // RisingOS: the knock code pad shows its own progress.
+            if (nonNullViewModel.knockCode == null) {
+                PinInputDisplay(
+                    viewModel = nonNullViewModel,
+                    // The tag is relevant for tests and some a11y tools.
+                    modifier = modifier.sysuiResTag("pinEntry"),
+                )
+            }
         // Note that while the `PinInputDisplay` above gets a `pinEntry` resource tag,
         // the corresponding `passwordEntry` resource tag is assigned to a text field within
         // PasswordBouncer.
@@ -825,11 +829,20 @@ private fun InputArea(
 ) {
     when (val nonNullViewModel = viewModel.authMethodViewModel) {
         is PinBouncerViewModel -> {
-            PinPad(
-                viewModel = nonNullViewModel,
-                verticalSpacing = pinButtonRowVerticalSpacing,
-                modifier = modifier,
-            )
+            val knockCode = nonNullViewModel.knockCode
+            if (knockCode != null) {
+                RisingKnockCodeInput(
+                    viewModel = nonNullViewModel,
+                    config = knockCode,
+                    modifier = modifier,
+                )
+            } else {
+                PinPad(
+                    viewModel = nonNullViewModel,
+                    verticalSpacing = pinButtonRowVerticalSpacing,
+                    modifier = modifier,
+                )
+            }
         }
         is PatternBouncerViewModel -> {
             PatternBouncer(

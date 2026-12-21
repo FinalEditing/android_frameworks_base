@@ -45,6 +45,7 @@ import com.android.systemui.deviceentry.shared.model.FaceTimeoutMessage
 import com.android.systemui.deviceentry.shared.model.FingerprintFailureMessage
 import com.android.systemui.deviceentry.shared.model.FingerprintLockoutMessage
 import com.android.systemui.lifecycle.ExclusiveActivatable
+import com.android.systemui.rising.scene.bouncer.RisingKnockCodeMessages
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.securelockdevice.domain.interactor.SecureLockDeviceInteractor
 import com.android.systemui.user.ui.viewmodel.UserSwitcherViewModel
@@ -565,7 +566,8 @@ constructor(
         PluralsMessageFormatter.format(applicationContext.resources, formatterArgs, this)
 
     private fun Int.toResString(): String =
-        if (this == 0) "" else applicationContext.getString(this)
+        if (this == 0) ""
+        else applicationContext.getString(RisingKnockCodeMessages.remap(applicationContext, this))
 
     @AssistedFactory
     interface Factory {
