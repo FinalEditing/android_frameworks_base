@@ -18,6 +18,7 @@ package com.android.systemui.rising.scene
 
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.rising.scene.lockscreen.RisingClockStyleElementProvider
+import com.android.systemui.rising.scene.lockscreen.RisingLockscreenViewsElementProvider
 import dagger.Binds
 import dagger.Module
 import dagger.multibindings.IntoSet
@@ -28,4 +29,10 @@ interface RisingLockscreenElementsModule {
     @Binds
     @IntoSet
     fun clockStyleElementProvider(impl: RisingClockStyleElementProvider): LockscreenElementProvider
+
+    @Binds
+    @IntoSet
+    fun lockscreenViewsElementProvider(
+        impl: RisingLockscreenViewsElementProvider
+    ): LockscreenElementProvider
 }
