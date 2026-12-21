@@ -65,6 +65,9 @@ object RisingLockscreenKeys {
     /** OmniJaws weather below the clock. The weather views bind themselves, so copies are fine. */
     val Weather = ElementKey("RisingWeather")
 
+    /** The RisingOS AOD style at the top of the lock screen; it shows itself while dozing. */
+    val AodStyle = ElementKey("RisingAodStyle")
+
     /** Face unlock icon at the top of the lock screen. */
     val FaceUnlockIcon = ElementKey("RisingFaceUnlockIcon")
 }

@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.MovableElementContentScope
 import com.android.systemui.communal.domain.interactor.WidgetTrampolineInteractor
 import com.android.systemui.dagger.SysUISingleton
@@ -36,6 +37,7 @@ import com.android.systemui.plugins.ActivityStarter
 import com.android.systemui.plugins.FalsingManager
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement
 import com.android.systemui.plugins.keyguard.ui.composable.elements.BaseLockscreenElement.ElementSource
+import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElement
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
 import com.android.systemui.plugins.keyguard.ui.composable.elements.MovableLockscreenElement
@@ -49,9 +51,9 @@ import javax.inject.Inject
 import org.lunaris.extrainfowidgets.ExtraInfoFreeformView
 
 /**
- * RisingOS lockscreen widgets as lockscreen elements: the info widgets and the lock screen widgets
- * with the app widgets under them. The legacy lockscreen adds the same views in InfoWidgetsSection
- * and KeyguardWidgetViewSection; here each one is a lockscreen element that Google's clock regions
+ * RisingOS lockscreen widgets as lockscreen elements: the AOD style, the info widgets and the lock
+ * screen widgets with the app widgets under them. The legacy lockscreen adds the same views in
+ * AODStyleSection, InfoWidgetsSection and KeyguardWidgetViewSection; here each one is a lockscreen element that Google's clock regions
  * place.
  */
 @SysUISingleton
@@ -68,7 +70,26 @@ constructor(
     private val dialogFactory: SystemUIDialogFactory,
 ) : LockscreenElementProvider {
     override val elements: List<BaseLockscreenElement> by lazy {
-        listOf(InfoWidgetsElement(), WidgetsElement())
+        listOf(AodStyleElement(), InfoWidgetsElement(), WidgetsElement())
+    }
+
+    private inner class AodStyleElement : LockscreenElement {
+        override val key = RisingLockscreenKeys.AodStyle
+        override val context = this@RisingLockscreenViewsElementProvider.context
+        override val source = ElementSource.STANDARD
+
+        @Composable
+        override fun LockscreenScope<ElementContentScope>.LockscreenElement() {
+            RisingLockscreenAndroidView(
+                factory = { context ->
+                    // The AOD style binds itself through TunerService and the status bar state.
+                    LayoutInflater.from(context)
+                        .inflate(R.layout.keyguard_aod_style, FrameLayout(context), false)
+                        .apply { id = R.id.aod_ls }
+                },
+                modifier = Modifier.fillMaxWidth().burnInAware(isClock = true),
+            )
+        }
     }
 
     private inner class InfoWidgetsElement : MovableLockscreenElement {

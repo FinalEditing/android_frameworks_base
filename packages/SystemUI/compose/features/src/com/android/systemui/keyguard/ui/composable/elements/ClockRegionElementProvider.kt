@@ -105,6 +105,12 @@ constructor(
                     RisingLockscreenKeys.FaceUnlockIcon,
                     Modifier.align(Alignment.CenterHorizontally),
                 )
+                LockscreenElement(
+                    RisingLockscreenKeys.AodStyle,
+                    Modifier.padding(
+                        horizontal = dimensionResource(R.dimen.below_clock_padding_start)
+                    ),
+                )
                 if (isRisingClockShown) {
                     LockscreenElement(
                         RisingLockscreenKeys.ClockStyle,
@@ -180,6 +186,12 @@ constructor(
                 LockscreenElement(
                     RisingLockscreenKeys.FaceUnlockIcon,
                     Modifier.align(Alignment.CenterHorizontally),
+                )
+                LockscreenElement(
+                    RisingLockscreenKeys.AodStyle,
+                    Modifier.padding(
+                        horizontal = dimensionResource(R.dimen.below_clock_padding_start)
+                    ),
                 )
                 if (isRisingClockShown) {
                     // The RisingOS clock sits at the top, like KeyguardClockStyleSection.
