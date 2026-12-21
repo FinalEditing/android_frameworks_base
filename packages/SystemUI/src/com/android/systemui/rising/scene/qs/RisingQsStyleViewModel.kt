@@ -51,6 +51,8 @@ class RisingQsStyleViewModel
 constructor(
     @Application context: Context,
     val sectionEditModeViewModel: SectionEditModeViewModel,
+    /** For the Modular style, see [RisingModularQsDependencies]. */
+    val modular: RisingModularQsDependencies,
 ) {
     /**
      * The tiles inside the OneUI tile container, stored in the same preferences as the RisingOS

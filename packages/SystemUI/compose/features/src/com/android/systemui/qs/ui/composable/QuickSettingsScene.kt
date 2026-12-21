@@ -99,6 +99,7 @@ import com.android.systemui.qs.ui.composable.QuickSettingsScene.Companion.Intern
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsSceneContentViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsUserActionsViewModel
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.qs.RisingModularQuickSettings
 import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettings
 import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettingsEditors
 import com.android.systemui.rising.scene.qs.RisingQsStyle
@@ -477,13 +478,18 @@ private fun ContentScope.QuickSettingsContent(
                     .padding(bottom = paddingBottomPx),
         ) {
             Box(modifier = Modifier.fillMaxSize().weight(1f)) {
+                // RisingOS: the Modular grid pages and scrolls on its own.
+                val isModular = risingQsStyleViewModel.style == RisingQsStyle.Modular
                 Column(
                     modifier =
                         Modifier.disableSwipesWhenScrolling()
-                            .verticalScroll(scrollState, enabled = isScrollable)
-                            .clipScrollableContainer(Orientation.Horizontal)
-                            .fillMaxWidth()
-                            .wrapContentHeight(unbounded = true)
+                            .thenIf(!isModular) {
+                                Modifier.verticalScroll(scrollState, enabled = isScrollable)
+                                    .clipScrollableContainer(Orientation.Horizontal)
+                                    .fillMaxWidth()
+                                    .wrapContentHeight(unbounded = true)
+                            }
+                            .thenIf(isModular) { Modifier.fillMaxSize() }
                             .align(Alignment.TopCenter)
                             .sysuiResTag("expanded_qs_scroll_view")
                 ) {
@@ -509,6 +515,17 @@ private fun ContentScope.QuickSettingsContent(
                             scrollState = scrollState,
                             isFullyExpanded = layoutState.isIdle(Scenes.QuickSettings),
                             modifier = Modifier.padding(horizontal = shadeHorizontalPadding),
+                        )
+                    } else if (isModular) {
+                        RisingModularQuickSettings(
+                            containerViewModel = viewModel.qsContainerViewModel,
+                            styleViewModel = risingQsStyleViewModel,
+                            scrollState = scrollState,
+                            isFullyExpanded = layoutState.isIdle(Scenes.QuickSettings),
+                            modifier =
+                                Modifier.weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = shadeHorizontalPadding),
                         )
                     } else {
                         QuickSettingsContent(
