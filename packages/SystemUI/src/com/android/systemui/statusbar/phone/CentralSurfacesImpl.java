@@ -172,6 +172,7 @@ import com.android.systemui.qs.composefragment.QSFragmentCompose;
 import com.android.systemui.res.R;
 import com.android.systemui.scene.domain.interactor.WindowRootViewVisibilityInteractor;
 import com.android.systemui.scene.shared.flag.DepthControllerCleanupFlag;
+import com.android.systemui.rising.scene.RisingSceneWindowLayers;
 import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.scrim.ScrimView;
 import com.android.systemui.settings.UserTracker;
@@ -982,6 +983,14 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
 
     private ViewGroup getScrimOverlayContainer() {
         ViewGroup root = (ViewGroup) getNotificationShadeWindowView();
+        if (SceneContainerFlag.isEnabled()) {
+            // The legacy shade root is hidden with the scene container, so the overlays live in
+            // the scene window instead, behind the scenes (lockscreen, shade, bouncer).
+            ViewGroup sceneRoot = RisingSceneWindowLayers.sceneWindowRoot(root);
+            if (sceneRoot != null) {
+                return RisingSceneWindowLayers.overlayContainer(sceneRoot);
+            }
+        }
 
         FrameLayout container = root.findViewById(R.id.custom_overlay_container);
         if (container != null) {
@@ -1052,6 +1061,11 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
         detachFromParent(art);
+        if (SceneContainerFlag.isEnabled()) {
+            // The scenes draw the status bar and the clock, so the art always sits behind them.
+            getScrimOverlayContainer().addView(art, 0, lp);
+            return;
+        }
         final View panel = root.findViewById(R.id.notification_panel);
         final View clockRoot = root.findViewById(R.id.keyguard_root_view);
         if (mMediaViewController.isStatusBarAboveArt() && panel != null) {
