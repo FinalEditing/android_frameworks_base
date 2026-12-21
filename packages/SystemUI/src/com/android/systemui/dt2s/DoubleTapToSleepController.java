@@ -29,8 +29,6 @@ import com.android.systemui.dagger.SysUISingleton;
 import com.android.systemui.dagger.qualifiers.Background;
 import com.android.systemui.dagger.qualifiers.Main;
 import com.android.systemui.keyguard.KeyguardUnlockAnimationController;
-import com.android.systemui.keyguard.KeyguardWmStateRefactor;
-import com.android.systemui.keyguard.data.repository.InWindowLauncherUnlockAnimationRepository;
 import com.android.systemui.plugins.FalsingManager;
 import com.android.systemui.power.domain.interactor.PowerInteractor;
 import com.android.systemui.shade.domain.interactor.ShadeInteractor;
@@ -103,7 +101,6 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
     private final ShellTransitions mShellTransitions;
     private final LauncherProxyService mLauncherProxyService;
     private final Lazy<KeyguardUnlockAnimationController> mKeyguardUnlockAnimationController;
-    private final Lazy<InWindowLauncherUnlockAnimationRepository> mInWindowLauncherRepository;
     private final ShadeInteractor mShadeInteractor;
     private final PowerInteractor mPowerInteractor;
     private final JavaAdapter mJavaAdapter;
@@ -147,7 +144,6 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
             ShellTransitions shellTransitions,
             LauncherProxyService launcherProxyService,
             Lazy<KeyguardUnlockAnimationController> keyguardUnlockAnimationController,
-            Lazy<InWindowLauncherUnlockAnimationRepository> inWindowLauncherRepository,
             ShadeInteractor shadeInteractor,
             PowerInteractor powerInteractor,
             JavaAdapter javaAdapter) {
@@ -161,7 +157,6 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
         mShellTransitions = shellTransitions;
         mLauncherProxyService = launcherProxyService;
         mKeyguardUnlockAnimationController = keyguardUnlockAnimationController;
-        mInWindowLauncherRepository = inWindowLauncherRepository;
         mShadeInteractor = shadeInteractor;
         mPowerInteractor = powerInteractor;
         mJavaAdapter = javaAdapter;
@@ -501,9 +496,8 @@ public final class DoubleTapToSleepController implements CoreStartable, TunerSer
     /** The launcher's At a Glance bounds on screen, or null if it isn't reporting any. */
     private Rect getLauncherSmartspaceBounds() {
         try {
-            final SmartspaceState state = KeyguardWmStateRefactor.isEnabled()
-                    ? mInWindowLauncherRepository.get().getLauncherSmartspaceState().getValue()
-                    : mKeyguardUnlockAnimationController.get().getLauncherSmartspaceState();
+            final SmartspaceState state =
+                    mKeyguardUnlockAnimationController.get().getLauncherSmartspaceState();
             if (state == null || !state.getVisibleOnScreen()) return null;
             return state.getBoundsOnScreen();
         } catch (Exception e) {
