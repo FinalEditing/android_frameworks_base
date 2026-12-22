@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,6 +45,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementContentScope
@@ -71,6 +74,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.NestedScenes
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.lockscreen.RisingLockscreenClockInteractor
 import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.shared.model.ShadeMode
@@ -85,6 +89,7 @@ constructor(
     @param:ShadeDisplayAware private val context: Context,
     @param:KeyguardBlueprintLog private val blueprintLog: LogBuffer,
     private val viewModelFactory: LockscreenUpperRegionViewModel.Factory,
+    private val risingClockInteractor: RisingLockscreenClockInteractor,
 ) : LockscreenElementProvider {
     private val logger = Logger(blueprintLog, "LockscreenUpperRegionElementProvider")
     override val elements: List<LockscreenElement> by lazy { listOf(UpperRegionElement()) }
@@ -284,10 +289,26 @@ constructor(
             ) {
                 scene(NarrowScenes.LargeClock) { LockscreenElement(Region.Clock.Large) }
                 scene(NarrowScenes.SmallClock) {
-                    Column {
-                        LockscreenElement(Region.Clock.Small)
-                        MediaCarousel(Modifier.align(Alignment.Start))
-                        Notifications(aodAlignment = Alignment.TopStart)
+                    val isRisingClockShown by
+                        risingClockInteractor.isRisingClockShown.collectAsStateWithLifecycle()
+                    if (isRisingClockShown) {
+                        // RisingOS: the RisingOS clocks take the top of the screen, so the
+                        // notifications sit at the bottom, just above the lock icon.
+                        Column(Modifier.fillMaxSize()) {
+                            LockscreenElement(Region.Clock.Small)
+                            MediaCarousel(Modifier.align(Alignment.Start))
+                            Spacer(Modifier.weight(1f))
+                            Notifications(
+                                aodAlignment = Alignment.BottomStart,
+                                modifier = Modifier.fillMaxHeight(RISING_NOTIFICATIONS_HEIGHT),
+                            )
+                        }
+                    } else {
+                        Column {
+                            LockscreenElement(Region.Clock.Small)
+                            MediaCarousel(Modifier.align(Alignment.Start))
+                            Notifications(aodAlignment = Alignment.TopStart)
+                        }
                     }
                 }
             }
@@ -618,3 +639,6 @@ constructor(
         const val CLOCK_CENTERING_DURATION_MILLIS = 1000
     }
 }
+
+/** RisingOS: the share of the upper region the notifications take under a RisingOS clock. */
+private const val RISING_NOTIFICATIONS_HEIGHT = 0.35f
