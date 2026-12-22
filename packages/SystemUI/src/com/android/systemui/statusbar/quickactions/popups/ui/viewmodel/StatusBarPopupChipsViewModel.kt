@@ -35,6 +35,7 @@ import com.android.systemui.keyguard.domain.interactor.KeyguardTransitionInterac
 import com.android.systemui.keyguard.shared.model.KeyguardState
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.res.R
+import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.settings.UserTracker
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.statusbar.quickactions.alarm.ui.viewmodel.AlarmPopupChipViewModel
@@ -590,9 +591,9 @@ constructor(
                 }
             }
             launch {
-                keyguardTransitionInteractor.isFinishedIn(KeyguardState.GONE).collectLatest {
-                    isReadyForAutoPopup = it
-                }
+                keyguardTransitionInteractor
+                    .isFinishedIn(Scenes.Gone, stateWithoutSceneContainer = KeyguardState.GONE)
+                    .collectLatest { isReadyForAutoPopup = it }
             }
             launch {
                 val consumedRequests = mutableMapOf<QuickActionChipId, Long>()
