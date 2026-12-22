@@ -330,13 +330,29 @@ public class Typeface {
     // is not (or is no longer) a placeholder — e.g. setSystemFontMap() took the non-Zygote
     // fallback branch and force-replaced the static field with a concrete Typeface — there is
     // nothing to repoint; the caller falls back to updating sSystemFontMap instead.
+    private @NonNull Typeface unwrapPendingTypeface() {
+        Typeface t = this;
+        for (int i = 0; i < 16 && t.mPendingTypeface != null; i++) {
+            Typeface next = t.mPendingTypeface.get();
+            if (next == null || next == t) break;
+            t = next;
+        }
+        return t;
+    }
+
     private boolean updatePendingTypeface(@NonNull Typeface resolvedTypeface) {
         if (mPendingTypeface == null) {
             Log.w(TAG, "updatePendingTypeface: " + this
                     + " is not a placeholder Typeface, cannot repoint in place.");
             return false;
         }
-        mPendingTypeface.set(resolvedTypeface);
+        // Nunca aponte o placeholder para ele mesmo (ou para outro placeholder que volta nele):
+        // isso vira recursão infinita em getNativeInstance() e StackOverflowError no boot.
+        Typeface target = resolvedTypeface.unwrapPendingTypeface();
+        if (target == this || target.mPendingTypeface != null) {
+            return true;
+        }
+        mPendingTypeface.set(target);
         return true;
     }
 
@@ -1783,7 +1799,7 @@ public class Typeface {
         // entries (e.g. google-sans-flex) that may not register in
         // sSystemFontMap by their list name, falling back through known
         // aliases to Typeface.DEFAULT.
-        Typeface tf = FontController.resolveBaseTypeface();
+        Typeface tf = FontController.resolveBaseTypeface().unwrapPendingTypeface();
 
         Typeface tfBold = create(tf, BOLD);
         Typeface tfItalic = create(tf, ITALIC);
