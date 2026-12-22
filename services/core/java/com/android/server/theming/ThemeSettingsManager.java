@@ -426,6 +426,22 @@ public class ThemeSettingsManager {
         return parsedValue;
     }
 
+    /**
+     * Like {@link #parseAndValidate}, but falls back to the default when the stored value is not
+     * valid, so one bad field does not drop the whole theme. Used for the style and the color
+     * source, which other settings screens also write.
+     */
+    private static <T> T parseOrDefault(@NonNull JSONObject json, @NonNull String key,
+            @NonNull T defaultValue) throws JSONException {
+        try {
+            T value = parseAndValidate(json, key, defaultValue);
+            return value != null ? value : defaultValue;
+        } catch (IllegalArgumentException e) {
+            Slog.w(TAG, e.getMessage() + ", using " + defaultValue);
+            return defaultValue;
+        }
+    }
+
     @Nullable
     private Pair<ThemeSettings, Boolean> fromJson(@Nullable String jsonString,
             @UserIdInt int userId)
@@ -448,7 +464,7 @@ public class ThemeSettingsManager {
         // Ensure defaults are resolved so we can use them as fallbacks
         initializeDefaults();
 
-        int themeStyle = parseAndValidate(json, OVERLAY_CATEGORY_THEME_STYLE,
+        int themeStyle = parseOrDefault(json, OVERLAY_CATEGORY_THEME_STYLE,
                 mDeviceDefaultSettings.themeStyle());
 
         if (!mConfig.systemWideStyles().contains(themeStyle)) {
@@ -460,7 +476,7 @@ public class ThemeSettingsManager {
             migrated = true;
         }
 
-        String colorSource = parseAndValidate(json, OVERLAY_COLOR_SOURCE, VALUE_HOME_WALLPAPER);
+        String colorSource = parseOrDefault(json, OVERLAY_COLOR_SOURCE, VALUE_HOME_WALLPAPER);
 
         List<Color> seedColors = parseAndValidate(json, OVERLAY_SEED_COLOR_LIST, null);
         Color legacyPrimary = parseAndValidate(json, OVERLAY_CATEGORY_SYSTEM_PALETTE, null);
