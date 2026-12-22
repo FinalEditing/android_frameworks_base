@@ -934,10 +934,9 @@ public class PhoneUdfpsController implements UdfpsController {
             mWakefulnessLifecycle.addObserver(mWakefulnessLifecycleObserver);
         }
 
-        mUseMtkGhbmDimming = mContext.getResources().getBoolean(
-            com.android.systemui.res.R.bool.config_udfpsMtkGhbmDimming);
+        mUseMtkGhbmDimming = getSystemUiBool("config_udfpsMtkGhbmDimming");
 
-        mDisableSmartPixels = mContext.getResources().getBoolean(com.android.systemui.res.R.bool.config_disableSmartPixelsOnUDFPS);
+        mDisableSmartPixels = getSystemUiBool("config_disableSmartPixelsOnUDFPS");
 
         if (com.android.internal.util.android.Utils.isPackageInstalled(mContext,
                 "com.crdroid.udfps.animations")) {
@@ -1550,5 +1549,10 @@ public class PhoneUdfpsController implements UdfpsController {
         if (mUdfpsAnimation != null) {
             mUdfpsAnimation.hide();
         }
+    }
+
+    private boolean getSystemUiBool(String name) {
+        int id = mContext.getResources().getIdentifier(name, "bool", mContext.getPackageName());
+        return id != 0 && mContext.getResources().getBoolean(id);
     }
 }
