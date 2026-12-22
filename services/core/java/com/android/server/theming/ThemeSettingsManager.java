@@ -553,6 +553,18 @@ public class ThemeSettingsManager {
             }
         }
 
+        // With the wallpaper as the color source, the colors come from the wallpaper. Saved seeds
+        // only count when the wallpaper still has them (a wallpaper color the user picked), so
+        // seeds of an older preset can't hold the theme on the wrong color.
+        if (VALUE_HOME_WALLPAPER.equals(colorSource)) {
+            ThemeSeeds.Wallpaper wallpaperSeeds = mWallpaperManager.getSeeds(userId);
+            List<Color> seeds = wallpaperSeeds.getSeedsForStyle(themeStyle);
+            if (!seeds.isEmpty() && (seedColors.isEmpty()
+                    || !wallpaperSeeds.containsAll(ThemeSeeds.of(seedColors)))) {
+                seedColors = new ArrayList<>(seeds);
+            }
+        }
+
         ThemeSettings settings = ThemeSettings.createSettingsForService(
                 timestamp,
                 themeStyle,
