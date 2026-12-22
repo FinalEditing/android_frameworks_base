@@ -203,13 +203,21 @@ public class LockScreenWidgetsController implements OmniJawsClient.OmniJawsObser
     final ConfigurationListener mConfigurationListener = new ConfigurationListener() {
         @Override
         public void onUiModeChanged() {
-            updateWidgetViews();
+            reloadColors();
         }
         @Override
         public void onThemeChanged() {
-            updateWidgetViews();
+            reloadColors();
         }
     };
+
+    // The colors come from the wallpaper theme, so read them again when it changes. The blur
+    // backgrounds keep their tint from when they were made, so make them again too.
+    private void reloadColors() {
+        initResources();
+        releaseAllBlurDrawables();
+        updateWidgetViews();
+    }
 
     private final View mView;
     private final Handler mHandler = new Handler(Looper.getMainLooper());
