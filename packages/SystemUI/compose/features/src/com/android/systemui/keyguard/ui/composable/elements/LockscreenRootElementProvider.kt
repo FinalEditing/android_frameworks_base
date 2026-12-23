@@ -68,6 +68,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.rising.scene.RisingLockscreenKeys
+import com.android.systemui.rising.scene.lockscreen.RisingDepthWallpaperSubject
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.wallpapers.data.repository.WallpaperFocalAreaRepository
@@ -213,6 +214,8 @@ constructor(
                         ambientIconGapPx = ambientIconGapPx,
                         indicationAreaTopPx = indicationAreaTop.toInt(),
                     )
+                    // Over the clock and under the independent widgets, like the legacy z-order.
+                    RisingDepthWallpaperSubject()
                     IndependentInfoWidgets()
                 }
             }

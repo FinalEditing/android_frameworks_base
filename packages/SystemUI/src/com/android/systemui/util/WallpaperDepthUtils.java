@@ -57,6 +57,7 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 import com.android.systemui.Dependency;
 import com.android.systemui.media.MediaViewController;
 import com.android.systemui.res.R;
+import com.android.systemui.scene.shared.flag.SceneContainerFlag;
 import com.android.systemui.statusbar.phone.ScrimController;
 import com.android.systemui.statusbar.phone.ScrimState;
 import com.android.systemui.tuner.TunerService;
@@ -187,6 +188,10 @@ public class WallpaperDepthUtils {
                 mSpatialEffectController.attachSubjectView(mLockScreenSubject);
                 registerTunable();
                 updateWallpaperZoomListener();
+                if (SceneContainerFlag.isEnabled()) {
+                    // The display may have changed while the lockscreen scene was gone.
+                    reloadIfDisplayBoundsChanged();
+                }
             }
 
             @Override
@@ -199,23 +204,17 @@ public class WallpaperDepthUtils {
             @Override
             protected void onConfigurationChanged(Configuration configuration) {
                 super.onConfigurationChanged(configuration);
-                mMainHandler.post(() -> {
-                    if (!mTunableRegistered) return;
-                    Rect bounds = getDepthWallpaperBounds();
-                    if (mWallpaperLoaded && mLoadedBounds != null && !bounds.equals(mLoadedBounds)) {
-                        updateDepthWallpaper(true);
-                    } else if (mLoadWallpaperTask != null
-                            && !bounds.equals(mLoadWallpaperTask.mDisplayBounds)) {
-                        updateDepthWallpaper(true);
-                    } else {
-                        updateDepthWallpaperVisibility();
-                    }
-                });
+                reloadIfDisplayBoundsChanged();
             }
 
             @Override
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
+                if (SceneContainerFlag.isEnabled()) {
+                    // Only the lockscreen scene left; it hosts this view again when it returns, so
+                    // keep the loaded images and the listeners.
+                    return;
+                }
                 unregisterWallpaperZoomListener();
                 if (mLockScreenBackground.getParent() != null) {
                     ((ViewGroup) mLockScreenBackground.getParent())
@@ -278,6 +277,21 @@ public class WallpaperDepthUtils {
             int oldWidth = oldRight - oldLeft;
             int oldHeight = oldBottom - oldTop;
             if (width != oldWidth || height != oldHeight) {
+                updateDepthWallpaperVisibility();
+            }
+        });
+    }
+
+    private void reloadIfDisplayBoundsChanged() {
+        mMainHandler.post(() -> {
+            if (!mTunableRegistered) return;
+            Rect bounds = getDepthWallpaperBounds();
+            if (mWallpaperLoaded && mLoadedBounds != null && !bounds.equals(mLoadedBounds)) {
+                updateDepthWallpaper(true);
+            } else if (mLoadWallpaperTask != null
+                    && !bounds.equals(mLoadWallpaperTask.mDisplayBounds)) {
+                updateDepthWallpaper(true);
+            } else {
                 updateDepthWallpaperVisibility();
             }
         });

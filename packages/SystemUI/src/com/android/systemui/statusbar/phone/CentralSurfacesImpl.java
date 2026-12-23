@@ -1208,8 +1208,8 @@ public class CentralSurfacesImpl implements CoreStartable, CentralSurfaces,
         View depthWallpaperView = mWallpaperDepthUtils.getDepthWallpaperView();
         View depthWallpaperLayer = mWallpaperDepthUtils.getDepthWallpaperLayer();
         ViewGroup keyguardRootView = root.findViewById(R.id.keyguard_root_view);
-        // With the scene container the layer goes into the scene window, see
-        // RisingSceneWindowLayers.
+        // With the scene container the lockscreen scene hosts the layer, see
+        // RisingDepthWallpaperSubject.
         if (!SceneContainerFlag.isEnabled()
                 && depthWallpaperLayer.getParent() == null && keyguardRootView != null) {
             root.setClipChildren(false);

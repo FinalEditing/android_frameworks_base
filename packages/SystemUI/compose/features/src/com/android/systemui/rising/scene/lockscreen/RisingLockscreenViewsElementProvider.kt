@@ -33,6 +33,7 @@ import com.android.compose.animation.scene.MovableElementContentScope
 import com.android.systemui.axdynamicbar.ui.AxDynamicBarKeyguardExpansion
 import com.android.systemui.communal.domain.interactor.WidgetTrampolineInteractor
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.keyguard.ui.viewmodel.AodBurnInViewModel
 import com.android.systemui.lockscreen.ExtraInfoWidgetsController
 import com.android.systemui.lockscreen.KeyguardWidgetHostController
 import com.android.systemui.lockscreen.LockScreenWidgets
@@ -73,6 +74,7 @@ constructor(
     private val trampolineInteractor: WidgetTrampolineInteractor,
     private val dialogFactory: SystemUIDialogFactory,
     private val dynamicBarExpansion: AxDynamicBarKeyguardExpansion,
+    private val aodBurnInViewModel: AodBurnInViewModel,
 ) : LockscreenElementProvider {
     override val elements: List<BaseLockscreenElement> by lazy {
         listOf(
@@ -126,6 +128,7 @@ constructor(
             // The expanded dynamic bar takes the lock screen over, like on the legacy one.
             val isDynamicBarExpanded by
                 dynamicBarExpansion.isExpanded.collectAsStateWithLifecycle()
+            val burnIn by aodBurnInViewModel.movement.collectAsStateWithLifecycle()
             AndroidView(
                 // Touches outside the widgets are not consumed and reach the lock screen below.
                 factory = { context ->
@@ -136,13 +139,16 @@ constructor(
                     infoWidgetsController.createIndependentView(context, freeform)
                 },
                 update = { view ->
-                    view
-                        .requireViewById<ExtraInfoFreeformView>(
+                    val freeform =
+                        view.requireViewById<ExtraInfoFreeformView>(
                             R.id.keyguard_independent_info_widgets
                         )
-                        .suppressed = isDynamicBarExpanded
+                    freeform.suppressed = isDynamicBarExpanded
+                    // The view shifts each widget itself, to keep the ones at the edges on screen.
+                    freeform.burnInOffsetX = burnIn.translationX.toFloat()
+                    freeform.burnInOffsetY = burnIn.translationY.toFloat()
                 },
-                modifier = Modifier.fillMaxSize().burnInAware(isClock = false).nonAuthUI(),
+                modifier = Modifier.fillMaxSize().nonAuthUI(),
             )
         }
     }

@@ -60,7 +60,6 @@ import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.setSnapshotBinding
 import com.android.systemui.lifecycle.viewModel
 import com.android.systemui.res.R
-import com.android.systemui.rising.scene.RisingSceneWindowLayers
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.SceneContainerConfig
 import com.android.systemui.scene.shared.model.SceneDataSourceDelegator
@@ -181,9 +180,6 @@ object SceneWindowRootViewBinder {
 
                     val legacyView = view.requireViewById<View>(R.id.legacy_window_root)
                     legacyView.isVisible = false
-
-                    // RisingOS: depth wallpaper subject between the scenes and the notifications.
-                    RisingSceneWindowLayers.addDepthWallpaperLayer(view)
 
                     // This moves the SharedNotificationContainer to the WindowRootView just after
                     // the SceneContainerView. This SharedNotificationContainer should contain NSSL
