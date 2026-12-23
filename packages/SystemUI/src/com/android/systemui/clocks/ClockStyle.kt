@@ -52,6 +52,7 @@ import android.widget.ImageView
 import android.widget.RelativeLayout
 import android.widget.TextClock
 import android.widget.TextView
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.graphics.ColorUtils
 import com.android.systemui.Dependency
@@ -484,7 +485,9 @@ class ClockStyle @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = if (isDynamicFace && resources.getBoolean(R.bool.config_use_split_notification_shade))
-            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) / 2).coerceAtLeast(1),
+            // At most half of the screen: the parent may already be a column of that width.
+            MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthMeasureSpec),
+                    resources.displayMetrics.widthPixels / 2).coerceAtLeast(1),
                 MeasureSpec.getMode(widthMeasureSpec)) else widthMeasureSpec
         val height = if (isDynamicFace || dynamicClockController?.enabled == true)
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED) else heightMeasureSpec
@@ -906,7 +909,9 @@ class ClockStyle @JvmOverloads constructor(
         var appWidgetCenterX = bounds.width() / 2f
         var appWidgetContentOffset = 0
         var appWidgetTrailingOffset = 0
-        (parent as? ViewGroup)?.let { root ->
+        // Only the legacy keyguard root spans the lock screen. In the scene container the parent just
+        // wraps the clock, and the defaults above describe the lock screen.
+        (parent as? ConstraintLayout)?.let { root ->
             val info = root.findViewById<View>(R.id.keyguard_info_widgets)?.takeIf {
                 it.parent === root && it.visibility == View.VISIBLE && it.height > 0
             }
