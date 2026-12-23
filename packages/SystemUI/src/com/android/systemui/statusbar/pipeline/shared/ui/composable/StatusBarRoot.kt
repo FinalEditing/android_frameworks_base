@@ -940,16 +940,18 @@ private fun addCenterAndEndClockComposables(
         ),
         centeredArea.indexOfChild(centeredArea.requireViewById<View>(R.id.clock_center)),
     )
-    phoneStatusBarView
-        .requireViewById<ViewGroup>(R.id.status_bar_end_side_content)
-        .addView(
+    phoneStatusBarView.requireViewById<ViewGroup>(R.id.status_bar_end_side_content).apply {
+        addView(
             createPositionedClockView(
                 phoneStatusBarView.context,
                 ClockPosition.End,
                 clockViewModelFactory,
                 statusBarViewModel,
-            )
+            ),
+            // The logo stays at the far end.
+            indexOfChild(requireViewById<View>(R.id.statusbar_logo_right)),
         )
+    }
 }
 
 private fun createPositionedClockView(
@@ -1230,7 +1232,11 @@ private fun addEndSideComposable(
         }
 
     phoneStatusBarView.findViewById<ViewGroup>(R.id.status_bar_end_side_content).apply {
-        addView(systemStatusIconsComposeView)
+        // The logo stays at the far end.
+        addView(
+            systemStatusIconsComposeView,
+            indexOfChild(requireViewById<View>(R.id.statusbar_logo_right)),
+        )
     }
 }
 
