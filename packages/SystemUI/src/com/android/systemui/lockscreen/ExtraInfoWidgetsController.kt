@@ -53,19 +53,41 @@ constructor(
     private val hotspot: HotspotController,
     private val network: NetworkController,
 ) {
+    /** The info widgets below the clock, which also drive the independent ones in [freeform]. */
     fun createView(context: Context, freeform: ExtraInfoFreeformView): View =
-        Container(context, freeform)
+        Container(context, showsGrid = true, freeform)
 
-    private inner class Container(context: Context, private val freeform: ExtraInfoFreeformView) :
-        FrameLayout(context) {
+    /** Only the info widgets below the clock. */
+    fun createGridView(context: Context): View =
+        Container(context, showsGrid = true, freeform = null)
+
+    /** Only the independent info widgets, with [freeform] inside the returned view. */
+    fun createIndependentView(context: Context, freeform: ExtraInfoFreeformView): View =
+        Container(context, showsGrid = false, freeform)
+
+    /**
+     * Follows the settings and feeds the widgets it shows: the ones below the clock if [showsGrid]
+     * and the independent ones if there is a [freeform]. It only reads data for the kind that is
+     * selected in the settings.
+     */
+    private inner class Container(
+        context: Context,
+        private val showsGrid: Boolean,
+        private val freeform: ExtraInfoFreeformView?,
+    ) : FrameLayout(context) {
         private val main = Handler(Looper.getMainLooper())
-        private val legacy =
-            LayoutInflater.from(context).inflate(R.layout.keyguard_info_widgets, this, false)
-        private val extra = ExtraInfoGridView(context)
+        private val legacy: View? =
+            if (showsGrid) {
+                LayoutInflater.from(context).inflate(R.layout.keyguard_info_widgets, this, false)
+            } else {
+                null
+            }
+        private val extra = if (showsGrid) ExtraInfoGridView(context) else null
         private val catalog = ExtraInfoCatalog.load(context)
         private var source: ExtraInfoDataSource? = null
         private var sourceKey: String? = null
         private var data = InfoData()
+        private var shownData = InfoData()
         private var enabled = false
         private var independent = false
         private var attached = false
@@ -86,9 +108,8 @@ constructor(
                     source = null
                     sourceKey = null
                     data = InfoData()
-                    extra.data = data
-                    freeform.data = data
-                    freeform.contentVisible = false
+                    show(data)
+                    freeform?.contentVisible = false
                     visibility = GONE
                 }
 
@@ -171,22 +192,27 @@ constructor(
         }
 
         init {
-            addView(legacy, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-            addView(
-                extra,
-                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = (12 * resources.displayMetrics.density).toInt()
-                },
-            )
-            extra.onAction = ::performAction
-            freeform.contentVisible = false
+            if (showsGrid) {
+                addView(legacy, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                addView(
+                    extra,
+                    LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = (12 * resources.displayMetrics.density).toInt()
+                    },
+                )
+            } else {
+                clipChildren = false
+                addView(freeform, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            }
+            extra?.onAction = ::performAction
+            freeform?.contentVisible = false
         }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             attached = true
-            freeform.onAction = ::performAction
-            freeform.onVisibilityChanged = { if (attached) updateAwake() }
+            freeform?.onAction = ::performAction
+            freeform?.onVisibilityChanged = { if (attached) updateAwake() }
             switchingUser = users.isUserSwitching
             KEYS.forEach {
                 context.contentResolver.registerContentObserver(
@@ -207,9 +233,9 @@ constructor(
 
         override fun onDetachedFromWindow() {
             attached = false
-            freeform.contentVisible = false
-            freeform.onAction = null
-            freeform.onVisibilityChanged = null
+            freeform?.contentVisible = false
+            freeform?.onAction = null
+            freeform?.onVisibilityChanged = null
             source?.stop()
             source = null
             sourceKey = null
@@ -249,7 +275,11 @@ constructor(
                     layout,
                 )
             val selectedIds =
-                if (independent) floating.widgets.map { it.id } else layout.rows.flatten()
+                when {
+                    independent && freeform != null -> floating.widgets.map { it.id }
+                    !independent && showsGrid -> layout.rows.flatten()
+                    else -> emptyList()
+                }
             val selected = catalog.filter { it.id in selectedIds }
             val layers =
                 selected.flatMap { widget ->
@@ -262,9 +292,9 @@ constructor(
                     .filter { it.isNotEmpty() && !it.startsWith("MEDIA") }
                     .toSet()
             showsNotifications = layers.any { it.optString("type").startsWith("NOTIFICATION_") }
-            extra.selection = layout
-            freeform.selection = if (enabled && independent) floating else ExtraInfoFreeformLayout()
-            extra.appearance =
+            extra?.selection = layout
+            freeform?.selection = if (enabled && independent) floating else ExtraInfoFreeformLayout()
+            val appearance =
                 InfoAppearance(
                     string("lockscreen_widgets_color_mode") ?: "default",
                     integer("lockscreen_widgets_custom_color", -1),
@@ -275,18 +305,23 @@ constructor(
                     glassStyle = InfoBackground.glass(string(InfoBackground.GLASS_SETTING)),
                     userId = users.userId,
                 )
-            freeform.appearance = extra.appearance
+            extra?.appearance = appearance
+            freeform?.appearance = appearance
             listOf(
                     R.id.battery_progress,
                     R.id.memory_progress,
                     R.id.temperature_progress,
                     R.id.volume_progress,
                 )
-                .forEach { legacy.findViewById<ProgressImageView>(it)?.refreshSettings() }
-            legacy.visibility = if (oldEnabled && !enabled) VISIBLE else GONE
-            extra.visibility = if (enabled && !independent) VISIBLE else GONE
+                .forEach { legacy?.findViewById<ProgressImageView>(it)?.refreshSettings() }
+            legacy?.visibility = if (oldEnabled && !enabled) VISIBLE else GONE
+            extra?.visibility = if (enabled && !independent) VISIBLE else GONE
             visibility =
-                if ((enabled && !independent && selected.isNotEmpty()) || (!enabled && oldEnabled))
+                if (
+                    !showsGrid ||
+                        (enabled && !independent && selected.isNotEmpty()) ||
+                        (!enabled && oldEnabled)
+                )
                     VISIBLE
                 else GONE
             val key =
@@ -333,13 +368,13 @@ constructor(
 
         private fun updateGlassBlur(dozeAmount: Float) {
             val amount = 1f - dozeAmount.coerceIn(0f, 1f)
-            extra.glassBlurAmount = amount
-            freeform.glassBlurAmount = amount
+            extra?.glassBlurAmount = amount
+            freeform?.glassBlurAmount = amount
         }
 
         private fun updateAwake() {
             source?.setAwake(
-                (if (independent) freeform.isShown else isShown) &&
+                (if (independent && freeform != null) freeform.isShown else isShown) &&
                     status.state == StatusBarState.KEYGUARD &&
                     !status.isDozing
             )
@@ -347,10 +382,11 @@ constructor(
 
         private fun applyAodFrame(linear: Float) {
             val scale = AodContentMotion.widgetScale(AodContentMotion.progress(linear))
-            extra.scaleX = scale
-            extra.scaleY = scale
-            legacy.scaleX = scale
-            legacy.scaleY = scale
+            extra?.scaleX = scale
+            extra?.scaleY = scale
+            legacy?.scaleX = scale
+            legacy?.scaleY = scale
+            if (freeform == null) return
             for (index in 0 until freeform.childCount) {
                 freeform.getChildAt(index).scaleX = scale
                 freeform.getChildAt(index).scaleY = scale
@@ -359,13 +395,13 @@ constructor(
 
         private fun render() {
             applyAodFrame(status.dozeAmount)
-            freeform.contentVisible =
+            freeform?.contentVisible =
                 attached &&
                     enabled &&
                     independent &&
                     !switchingUser &&
                     !users.isUserSwitching &&
-                    freeform.selection.widgets.isNotEmpty() &&
+                    !freeform?.selection?.widgets.isNullOrEmpty() &&
                     (status.state == StatusBarState.KEYGUARD || status.isDozing)
             if (!attached || !enabled || switchingUser || users.isUserSwitching) return
             val user = users.userId
@@ -436,20 +472,24 @@ constructor(
                     eventTitle = data.eventTitle.takeIf { private },
                     eventTime = data.eventTime.takeIf { private },
                 )
-            extra.data = snapshot
-            freeform.data = snapshot
+            show(snapshot)
+        }
+
+        private fun show(value: InfoData) {
+            shownData = value
+            extra?.data = value
+            freeform?.data = value
         }
 
         private fun renderLyrics() {
             if (!attached || !enabled || switchingUser || users.isUserSwitching) return
-            val snapshot =
-                extra.data.copy(
+            show(
+                shownData.copy(
                     lyrics = data.lyrics,
                     lyricLine = data.lyricLine,
                     lyricNext = data.lyricNext,
                 )
-            extra.data = snapshot
-            freeform.data = snapshot
+            )
         }
 
         private fun performAction(action: String) {
