@@ -43,7 +43,6 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.core.*
@@ -275,7 +274,11 @@ class SystemIconsPopupController(
         unregisterTorchCallback()
     }
 
-    fun showPopup(anchorView: View, atBottom: Boolean = false) {
+    /**
+     * Shows the popup at the bottom of the screen if [atBottom], or else below [anchorBottom], in
+     * pixels on the screen.
+     */
+    fun showPopup(anchorBottom: Int, atBottom: Boolean = false) {
         if (isShowing) {
             hidePopup()
             return
@@ -292,8 +295,7 @@ class SystemIconsPopupController(
             setContent {
                 PopupTheme {
                     PopupContent(
-                        onDismiss = { hidePopup(anchorView) },
-                        anchorView = anchorView,
+                        onDismiss = { hidePopup(animate = true) },
                         atBottom = showAtBottom
                     )
                 }
@@ -322,11 +324,9 @@ class SystemIconsPopupController(
                 x = 0
                 y = navBarHeight
             } else {
-                val location = IntArray(2)
-                anchorView.getLocationOnScreen(location)
                 gravity = Gravity.TOP or Gravity.END
                 x = 0
-                y = location[1] + anchorView.height
+                y = anchorBottom
             }
         }
 
@@ -347,15 +347,15 @@ class SystemIconsPopupController(
             ?.defaultDisplay?.let { windowManager.defaultDisplay }
     }
 
-    fun hidePopup(anchorView: View? = null) {
+    fun hidePopup(animate: Boolean = false) {
         val view = popupView
         if (!isShowing || view == null) return
-        if (anchorView != null) {
+        if (animate) {
             if (isDismissing) return
             isDismissing = true
             view.setContent {
                 PopupTheme {
-                    DismissAnimationContent(anchorView = anchorView, atBottom = showAtBottom) {
+                    DismissAnimationContent(atBottom = showAtBottom) {
                         actuallyHidePopup()
                     }
                 }
@@ -443,7 +443,7 @@ class SystemIconsPopupController(
     }
 
     @Composable
-    private fun PopupContent(onDismiss: () -> Unit, anchorView: View, atBottom: Boolean) {
+    private fun PopupContent(onDismiss: () -> Unit, atBottom: Boolean) {
         val scaleX = remember { Animatable(0.5f) }
         val scaleY = remember { Animatable(0.5f) }
         val alpha = remember { Animatable(0f) }
@@ -615,7 +615,6 @@ class SystemIconsPopupController(
 
     @Composable
     private fun DismissAnimationContent(
-        anchorView: View,
         atBottom: Boolean,
         onAnimationComplete: () -> Unit
     ) {

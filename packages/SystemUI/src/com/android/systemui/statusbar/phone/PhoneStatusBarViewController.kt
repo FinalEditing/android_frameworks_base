@@ -16,10 +16,6 @@
 package com.android.systemui.statusbar.phone
 
 import android.app.StatusBarManager.WINDOW_STATUS_BAR
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.Resources
 import android.provider.Settings
 import android.util.Log
@@ -29,10 +25,8 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.os.VibrationEffect
 import androidx.annotation.VisibleForTesting
 import com.android.systemui.Gefingerpoken
-import com.android.systemui.globalactions.GlobalActionsComponent
 import com.android.systemui.display.dagger.DisplayAware
 import com.android.systemui.plugins.DarkIconDispatcher
 import com.android.systemui.res.R
@@ -53,7 +47,6 @@ import com.android.systemui.statusbar.gesture.StatusBarLongPressGestureDetector
 import com.android.systemui.statusbar.layout.StatusBarContentInsetsProvider
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.statusbar.policy.ConfigurationController
-import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.window.StatusBarWindowControllerStore
 import com.android.systemui.statusbar.window.StatusBarWindowStateController
 import com.android.systemui.tuner.TunerService
@@ -98,7 +91,6 @@ private constructor(
     private val lazyShadeDisplaysRepository: Lazy<ShadeDisplaysRepository>,
     private val statusBarWindowControllerStore: StatusBarWindowControllerStore,
     private val tunerService: TunerService,
-    private val globalActionsComponent: Lazy<GlobalActionsComponent>,
     private val statusBarBrightnessGesture: StatusBarBrightnessGesture,
 ) : ViewController<PhoneStatusBarView>(view), TunerService.Tunable {
 
@@ -108,8 +100,6 @@ private constructor(
     private lateinit var startSideContainer: View
     private var startSideHoverListenerDisposableHandle: DisposableHandle? = null
     private lateinit var endSideContainer: View
-    /** The visible icons, which open the system icons popup and which it is placed under. */
-    private lateinit var systemIconsPopupAnchor: View
     private var endSideHoverListenerDisposableHandle: DisposableHandle? = null
 
     private val shadeInvocationSplitRatio: Float =
@@ -118,25 +108,6 @@ private constructor(
     private var extraStartDp = 0
     private var extraTopDp = 0
     private var extraEndDp = 0
-    private var isSystemIconsPopupEnabled = false
-
-    // System icons popup controller
-    private var systemIconsPopupController: SystemIconsPopupController? = null
-    private val vibrator = context.getSystemService(android.os.Vibrator::class.java)
-
-    private val systemPopupGestureReceiver =
-        object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action != ACTION_SHOW_SYSTEM_ICONS_POPUP) return
-
-                val atBottom = intent.getBooleanExtra(EXTRA_AT_BOTTOM, true)
-
-                systemIconsPopupController?.showPopup(
-                    systemIconsPopupAnchor,
-                    atBottom = atBottom,
-                )
-            }
-        }
 
     // Creates a [View.OnTouchListener] that only handles mouse click events.
     private fun createMouseClickListener(onClick: () -> Unit): View.OnTouchListener =
@@ -248,13 +219,6 @@ private constructor(
         tunerService.addTunable(this, STATUSBAR_EXTRA_PADDING_START)
         tunerService.addTunable(this, STATUSBAR_EXTRA_PADDING_TOP)
         tunerService.addTunable(this, STATUSBAR_EXTRA_PADDING_END)
-        tunerService.addTunable(this, STATUSBAR_SYSTEM_ICONS_POPUP_ENABLED)
-
-        context.registerReceiver(
-            systemPopupGestureReceiver,
-            IntentFilter(ACTION_SHOW_SYSTEM_ICONS_POPUP),
-            Context.RECEIVER_NOT_EXPORTED,
-        )
     }
 
     override fun onTuningChanged(key: String?, newValue: String?) {
@@ -265,10 +229,6 @@ private constructor(
                 extraTopDp = TunerService.parseInteger(newValue, 0)
             STATUSBAR_EXTRA_PADDING_END ->
                 extraEndDp = TunerService.parseInteger(newValue, 0)
-            STATUSBAR_SYSTEM_ICONS_POPUP_ENABLED -> {
-                isSystemIconsPopupEnabled = TunerService.parseIntegerSwitch(newValue, false)
-                updateSystemIconsPopupLongClickListener()
-            }
             else -> return
         }
 
@@ -277,22 +237,6 @@ private constructor(
 
     private fun addCursorSupportToIconContainers() {
         endSideContainer = mView.requireViewById(R.id.system_icons)
-        // The Compose icons replace the system_icons view, which is gone then.
-        systemIconsPopupAnchor =
-            if (SystemStatusIconsInCompose.isEnabled) {
-                mView.requireViewById(R.id.status_bar_end_side_content)
-            } else {
-                endSideContainer
-            }
-        
-        // Initialize the popup controller
-        systemIconsPopupController = SystemIconsPopupController(
-            context = context,
-            onShowPowerMenu = { globalActionsComponent.get().handleShowGlobalActionsMenu() }
-        )
-
-        updateSystemIconsPopupLongClickListener()
-
         endSideHoverListenerDisposableHandle?.dispose()
         val hoverListener =
             statusOverlayHoverListenerFactory.createDarkAwareListener(endSideContainer)
@@ -333,21 +277,6 @@ private constructor(
         startSideContainer.setOnHoverListener(hoverListener)
     }
 
-    private fun updateSystemIconsPopupLongClickListener() {
-        if (!::systemIconsPopupAnchor.isInitialized) return
-        if (isSystemIconsPopupEnabled) {
-            systemIconsPopupAnchor.setOnLongClickListener { toggleSystemIconsPopup() }
-            if (SystemStatusIconsInCompose.isEnabled) {
-                // StatusBarRoot detects the long press. A long clickable view would consume the
-                // touches and stop the shade from being dragged down from the icons.
-                systemIconsPopupAnchor.isLongClickable = false
-            }
-        } else {
-            systemIconsPopupAnchor.setOnLongClickListener(null)
-            systemIconsPopupController?.let { if (it.isShowing) it.hidePopup() }
-        }
-    }
-
     private fun statusBarTapToExpandShadeEnabled(): Boolean {
         return context.resources.getBoolean(R.bool.config_statusBarTapToExpandShade)
     }
@@ -360,34 +289,18 @@ private constructor(
         }
     }
 
-    private fun toggleSystemIconsPopup(): Boolean {
-        systemIconsPopupController?.let { controller ->
-            if (controller.isShowing) {
-                controller.hidePopup()
-            } else {
-                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-                controller.showPopup(systemIconsPopupAnchor)
-            }
-        }
-        return true
-    }
-
     @VisibleForTesting
     public override fun onViewDetached() {
         tunerService.removeTunable(this)
-        systemIconsPopupController?.destroy()
-        systemIconsPopupController = null
         removeDarkReceivers()
         startSideContainer.setOnHoverListener(null)
         endSideContainer.setOnHoverListener(null)
-        systemIconsPopupAnchor.setOnLongClickListener(null)
         progressProvider?.setReadyToHandleTransition(false)
         configurationController.removeCallback(configurationListener)
         startSideHoverListenerDisposableHandle?.dispose()
         startSideHoverListenerDisposableHandle = null
         endSideHoverListenerDisposableHandle?.dispose()
         endSideHoverListenerDisposableHandle = null
-        context.unregisterReceiver(systemPopupGestureReceiver)
     }
 
     init {
@@ -579,17 +492,12 @@ private constructor(
     }
 
     private companion object {
-        private const val ACTION_SHOW_SYSTEM_ICONS_POPUP =
-            "com.android.systemui.action.SHOW_SYSTEM_ICONS_POPUP"
-        private const val EXTRA_AT_BOTTOM = "at_bottom"
         private const val STATUSBAR_EXTRA_PADDING_START =
             "system:" + Settings.System.STATUSBAR_EXTRA_PADDING_START
         private const val STATUSBAR_EXTRA_PADDING_TOP =
             "system:" + Settings.System.STATUSBAR_EXTRA_PADDING_TOP
         private const val STATUSBAR_EXTRA_PADDING_END =
             "system:" + Settings.System.STATUSBAR_EXTRA_PADDING_END
-        private const val STATUSBAR_SYSTEM_ICONS_POPUP_ENABLED =
-            "system:" + Settings.System.STATUSBAR_SYSTEM_ICONS_POPUP_ENABLED
     }
 
     class Factory
@@ -620,7 +528,6 @@ private constructor(
         private val lazyShadeDisplaysRepository: Lazy<ShadeDisplaysRepository>,
         private val statusBarWindowControllerStore: StatusBarWindowControllerStore,
         private val tunerService: TunerService,
-        private val globalActionsComponent: Lazy<GlobalActionsComponent>,
         private val statusBarBrightnessGesture: StatusBarBrightnessGesture,
     ) {
         fun create(view: PhoneStatusBarView): PhoneStatusBarViewController {
@@ -648,7 +555,6 @@ private constructor(
                 lazyShadeDisplaysRepository,
                 statusBarWindowControllerStore,
                 tunerService,
-                globalActionsComponent,
                 statusBarBrightnessGesture,
             )
         }

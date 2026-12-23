@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onLayoutRectChanged
@@ -162,6 +163,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.view.SystemStatusIconsL
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModel.HomeStatusBarViewModelFactory
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.LargeScreenStatusBarViewModel
+import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.SystemIconsPopupViewModel
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.systemstatusicons.domain.interactor.SystemStatusIconBlocklistInteractor
@@ -214,6 +216,7 @@ constructor(
     @DisplayAware private val statusBarContentInsetsViewModel: StatusBarContentInsetsViewModel,
     private val shadeWindowRootView: WindowRootView,
     private val axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
+    private val systemIconsPopupViewModelFactory: SystemIconsPopupViewModel.Factory,
 ) {
     fun create(root: ViewGroup, andThen: (ViewGroup) -> Unit): ComposeView {
         val composeView = ComposeView(root.context)
@@ -258,6 +261,7 @@ constructor(
                                 statusBarRegionSamplingViewModelFactory =
                                     statusBarRegionSamplingViewModelFactory,
                                 axDynamicBarChipViewModel = axDynamicBarChipViewModel,
+                                systemIconsPopupViewModelFactory = systemIconsPopupViewModelFactory,
                                 onViewCreated = andThen,
                                 modifier = Modifier.sysUiResTagContainer(),
                             )
@@ -312,6 +316,7 @@ fun StatusBarRoot(
     eventAnimationInteractor: SystemStatusEventAnimationInteractor,
     statusBarRegionSamplingViewModelFactory: StatusBarRegionSamplingViewModel.Factory,
     axDynamicBarChipViewModel: AxDynamicBarChipViewModel,
+    systemIconsPopupViewModelFactory: SystemIconsPopupViewModel.Factory,
     onViewCreated: (ViewGroup) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -344,7 +349,6 @@ fun StatusBarRoot(
         }
     var touchableExclusionRegionDisposableHandle: DisposableHandle? = null
     var statusBarPositionInRoot by remember { mutableStateOf(Offset.Zero) }
-    val phoneStatusBarViewRef = remember { AtomicReference<PhoneStatusBarView?>(null) }
     val burnInProtectionRef = remember { AtomicReference<StatusBarBurnInProtection?>(null) }
 
     val touchSlop = LocalViewConfiguration.current.touchSlop
@@ -371,6 +375,14 @@ fun StatusBarRoot(
         )
         return
     }
+
+    val systemIconsPopupViewModel =
+        rememberViewModel("SystemIconsPopup") {
+            systemIconsPopupViewModelFactory.create(parent.context)
+        }
+    // Only read by the gestures below, never while composing.
+    val statusBarCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val systemIconsCoordinates = remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     Box(
         modifier =
@@ -571,7 +583,12 @@ fun StatusBarRoot(
                 if (SystemStatusIconsInCompose.isEnabled) {
                     phoneStatusBarView.requireViewById<View>(R.id.system_icons).visibility =
                         View.GONE
-                    addEndSideComposable(phoneStatusBarView, statusBarViewModel, islandBoundsState)
+                    addEndSideComposable(
+                        phoneStatusBarView,
+                        statusBarViewModel,
+                        islandBoundsState,
+                        systemIconsCoordinates,
+                    )
                 } else {
                     val statusIconContainer =
                         phoneStatusBarView.requireViewById<StatusIconContainer>(R.id.statusIcons)
@@ -624,11 +641,16 @@ fun StatusBarRoot(
                     .getAndSet(StatusBarBurnInProtection(context).apply { attach(phoneStatusBarView) })
                     ?.detach()
                 onViewCreated(phoneStatusBarView)
-                phoneStatusBarViewRef.set(phoneStatusBarView)
                 phoneStatusBarView
             },
             modifier =
-                Modifier.onPlaced { statusBarPositionInRoot = it.positionInRoot() }
+                Modifier.onPlaced {
+                        statusBarPositionInRoot = it.positionInRoot()
+                        statusBarCoordinates.value = it
+                        systemIconsPopupViewModel.onStatusBarPlaced(
+                            bottom = it.localToScreen(Offset(0f, it.size.height.toFloat())).y.toInt()
+                        )
+                    }
                     .thenIf(StatusBarEventForwardingModernization.isEnabled) {
                         Modifier.pointerInput(Unit) {
                             val isClickOnExpandedHeadline: (Offset) -> Boolean = { offset ->
@@ -645,9 +667,20 @@ fun StatusBarRoot(
                             }
 
                             val onLongPress: (Offset) -> Unit = { offset ->
-                                val isHandledByIcons =
-                                    phoneStatusBarViewRef.get()?.performSystemIconsLongClick(offset)
-                                if (isHandledByIcons != true && !isClickOnExpandedHeadline(offset)) {
+                                val areSystemIconsShown =
+                                    statusBarViewModel.systemInfoCombinedVis.value.baseVisibility
+                                        .visibility == View.VISIBLE
+                                if (
+                                    systemIconsPopupViewModel.isEnabled &&
+                                        areSystemIconsShown &&
+                                        isOnSystemIcons(
+                                            offset,
+                                            statusBarCoordinates.value,
+                                            systemIconsCoordinates.value,
+                                        )
+                                ) {
+                                    systemIconsPopupViewModel.onSystemIconsLongPressed()
+                                } else if (!isClickOnExpandedHeadline(offset)) {
                                     statusBarViewModel.onStatusBarLongPressed()
                                 }
                             }
@@ -666,7 +699,6 @@ fun StatusBarRoot(
             onRelease = {
                 touchableExclusionRegionDisposableHandle?.dispose()
                 burnInProtectionRef.getAndSet(null)?.detach()
-                phoneStatusBarViewRef.set(null)
             },
         )
 
@@ -1162,6 +1194,7 @@ private fun addEndSideComposable(
     phoneStatusBarView: PhoneStatusBarView,
     statusBarViewModel: HomeStatusBarViewModel,
     islandBoundsState: State<DynamicIslandIconState>,
+    systemIconsCoordinates: MutableState<LayoutCoordinates?>,
 ) {
     val endSideContainerView =
         phoneStatusBarView.requireViewById<View>(R.id.status_bar_end_side_container)
@@ -1189,7 +1222,8 @@ private fun addEndSideComposable(
                     modifier =
                         Modifier.widthIn(max = with(LocalDensity.current) { endSideWidth.toDp() })
                             .sysUiResTagContainer()
-                            .sysuiResTag("system_icons"),
+                            .sysuiResTag("system_icons")
+                            .onPlaced { systemIconsCoordinates.value = it },
                 )
               }
             }
@@ -1201,16 +1235,17 @@ private fun addEndSideComposable(
 }
 
 /**
- * RisingOS: opens the system icons popup if it is enabled and [offset] is on the system icons.
- * Returns whether the long press was handled.
+ * RisingOS: whether [offset] in the [statusBar] is on the [systemIcons], at any height of the status
+ * bar. The icons are in a compose view of their own, so the positions are compared in the window.
  */
-private fun PhoneStatusBarView.performSystemIconsLongClick(offset: Offset): Boolean {
-    if (!SystemStatusIconsInCompose.isEnabled) return false
-    val icons = requireViewById<View>(R.id.status_bar_end_side_content)
-    if (!icons.isShown || !icons.hasOnLongClickListeners()) return false
-    val bounds = Rect(0, 0, icons.width, icons.height)
-    offsetDescendantRectToMyCoords(icons, bounds)
-    return bounds.contains(offset.x.toInt(), offset.y.toInt()) && icons.performLongClick()
+private fun isOnSystemIcons(
+    offset: Offset,
+    statusBar: LayoutCoordinates?,
+    systemIcons: LayoutCoordinates?,
+): Boolean {
+    if (statusBar?.isAttached != true || systemIcons?.isAttached != true) return false
+    val bounds = systemIcons.boundsInWindow()
+    return !bounds.isEmpty && statusBar.localToWindow(offset).x in bounds.left..bounds.right
 }
 
 // Public for testing

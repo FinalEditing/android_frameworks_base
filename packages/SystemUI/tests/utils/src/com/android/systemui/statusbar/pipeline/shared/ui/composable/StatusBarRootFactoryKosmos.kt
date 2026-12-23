@@ -36,6 +36,7 @@ import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.defaultDispla
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.displayAwareHeadlineViewModelImplFactory
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.homeStatusBarViewBinder
 import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.largeScreenStatusBarViewModelFactory
+import com.android.systemui.statusbar.pipeline.shared.ui.viewmodel.systemIconsPopupViewModelFactory
 import com.android.systemui.statusbar.ui.viewmodel.statusBarRegionSamplingViewModelFactory
 import org.mockito.kotlin.mock
 
@@ -60,6 +61,7 @@ val Kosmos.statusBarRootFactory by Kosmos.Fixture {
         agentIconViewModel = agentIconViewModel,
         statusBarContentInsetsViewModel = statusBarContentInsetsViewModel,
         headlineViewModelFactory = displayAwareHeadlineViewModelImplFactory,
+        systemIconsPopupViewModelFactory = systemIconsPopupViewModelFactory,
     )
 }
 
@@ -91,6 +93,7 @@ fun Kosmos.StatusBarRoot(
         darkIconDispatcher = fakeDarkIconDispatcher,
         eventAnimationInteractor = systemStatusEventAnimationInteractor,
         statusBarRegionSamplingViewModelFactory = statusBarRegionSamplingViewModelFactory,
+        systemIconsPopupViewModelFactory = systemIconsPopupViewModelFactory,
         onViewCreated = onViewCreated,
         modifier = modifier,
     )
