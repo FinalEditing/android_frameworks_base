@@ -73,7 +73,11 @@ fun SystemStatusIcons(
                 modifier = modifier.sysuiResTag("statusIcons").semantics { isTraversalGroup = true },
             ) {
                 visibleIcons.forEach { iconViewModel ->
-                    item(key = iconViewModel.slotName) {
+                    item(
+                        key = iconViewModel.slotName,
+                        // Like in the legacy status bar, the traffic never displaces an icon.
+                        yieldsOnOverflow = iconViewModel is SystemStatusIconViewModel.NetworkTraffic,
+                    ) {
                         when (iconViewModel) {
                             is SystemStatusIconViewModel.Default ->
                                 iconViewModel.icon?.let {

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -80,15 +81,25 @@ fun EllipsizingRow(
                 object : EllipsizingRowScope {
                     val items = mutableListOf<ItemData>()
 
-                    override fun item(key: Any, content: @Composable () -> Unit) {
-                        items.add(ItemData(key, content))
+                    override fun item(
+                        key: Any,
+                        yieldsOnOverflow: Boolean,
+                        content: @Composable () -> Unit,
+                    ) {
+                        items.add(ItemData(key, yieldsOnOverflow, content))
                     }
                 }
 
             scopeImpl.content()
             scopeImpl.items.fastForEach { itemData ->
                 key(itemData.key) {
-                    Box(Modifier.animateOverflow(overflowColor, overflowDotSize)) {
+                    Box(
+                        Modifier.animateOverflow(
+                            overflowColor,
+                            overflowDotSize,
+                            itemData.yieldsOnOverflow,
+                        )
+                    ) {
                         itemData.content()
                     }
                 }
@@ -110,18 +121,30 @@ fun EllipsizingRow(
             allMeasurables
                 .fastMap { it to it.measure(childConstraints) }
                 .fastFilter { (_, placeable) -> placeable.width > 0 }
-        val measurables = measured.fastMap { it.first }
-        val allPlaceables = measured.fastMap { it.second }
 
         // Determine visibility and overflow based on available space.
-        val measureResult: MeasureResult =
+        fun measureItems(items: List<Pair<Measurable, Placeable>>): MeasureResult =
             measureIcons(
-                iconPlaceables = allPlaceables,
+                iconPlaceables = items.fastMap { it.second },
                 constraints = constraints,
                 spacingPx = spacingPx,
                 dotLayoutSpacePx = dotLayoutSpacePx,
                 fillDirection = fillDirection,
             )
+
+        val fullResult = measureItems(measured)
+        // Items that yield are left out before any other item collapses into the dot.
+        val shown =
+            if (fullResult.overflowTargetIndex != null) {
+                measured.fastFilter { (measurable, _) ->
+                    (measurable.parentData as? OverflowAnimationNode)?.yieldsOnOverflow != true
+                }
+            } else {
+                measured
+            }
+        val measureResult = if (shown.size == measured.size) fullResult else measureItems(shown)
+        val measurables = shown.fastMap { it.first }
+        val allPlaceables = shown.fastMap { it.second }
 
         // Define the layout boundaries.
         val layoutWidth = constraints.constrainWidth(measureResult.totalWidth)
@@ -391,10 +414,15 @@ internal object EllipsizingRowDefaults {
 }
 
 interface EllipsizingRowScope {
-    fun item(key: Any, content: @Composable () -> Unit)
+    /** If [yieldsOnOverflow], the item is hidden first when the items don't all fit. */
+    fun item(key: Any, yieldsOnOverflow: Boolean = false, content: @Composable () -> Unit)
 }
 
-internal data class ItemData(val key: Any, val content: @Composable () -> Unit)
+internal data class ItemData(
+    val key: Any,
+    val yieldsOnOverflow: Boolean,
+    val content: @Composable () -> Unit,
+)
 
 /**
  * A modifier that enables an item to participate in the overflow animation of an [EllipsizingRow].
@@ -408,24 +436,29 @@ internal data class ItemData(val key: Any, val content: @Composable () -> Unit)
 private fun Modifier.animateOverflow(
     overflowIndicatorColor: Color,
     overflowDotSize: TextUnit,
+    yieldsOnOverflow: Boolean,
 ): Modifier =
     this.then(
         OverflowAnimationElement(
             overflowIndicatorColor = overflowIndicatorColor,
             overflowDotSize = overflowDotSize,
+            yieldsOnOverflow = yieldsOnOverflow,
         )
     )
 
 private data class OverflowAnimationElement(
     val overflowIndicatorColor: Color,
     val overflowDotSize: TextUnit,
+    val yieldsOnOverflow: Boolean,
 ) : ModifierNodeElement<OverflowAnimationNode>() {
 
-    override fun create() = OverflowAnimationNode(overflowIndicatorColor, overflowDotSize)
+    override fun create() =
+        OverflowAnimationNode(overflowIndicatorColor, overflowDotSize, yieldsOnOverflow)
 
     override fun update(node: OverflowAnimationNode) {
         node.overflowIndicatorColor = overflowIndicatorColor
         node.overflowDotSize = overflowDotSize
+        node.yieldsOnOverflow = yieldsOnOverflow
     }
 
     /** For better tooling support in the Layout Inspector. */
@@ -433,6 +466,7 @@ private data class OverflowAnimationElement(
         name = "animateOverflow"
         properties["overflowIndicatorColor"] = overflowIndicatorColor
         properties["overflowDotSize"] = overflowDotSize
+        properties["yieldsOnOverflow"] = yieldsOnOverflow
     }
 }
 
@@ -446,6 +480,7 @@ private data class OverflowAnimationElement(
 private class OverflowAnimationNode(
     var overflowIndicatorColor: Color,
     var overflowDotSize: TextUnit,
+    var yieldsOnOverflow: Boolean,
 ) : Modifier.Node(), DrawModifierNode, ParentDataModifierNode {
 
     /** Tracks whether this item is currently designated as the overflow indicator. */
