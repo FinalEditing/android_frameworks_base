@@ -28,6 +28,7 @@ import com.android.systemui.statusbar.systemstatusicons.ethernet.ui.viewmodel.et
 import com.android.systemui.statusbar.systemstatusicons.headset.ui.viewmodel.headsetIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.hotspotIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.mobileSystemStatusIconsViewModel
+import com.android.systemui.statusbar.systemstatusicons.networktraffic.ui.viewmodel.networkTrafficIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.profile.ui.viewmodel.managedProfileIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.muteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.vibrateIconViewModel
@@ -51,6 +52,7 @@ val Kosmos.systemStatusIconsStartable by
             managedProfileIconViewModel = Provider { managedProfileIconViewModel },
             mobileSystemStatusIconsViewModel = Provider { mobileSystemStatusIconsViewModel },
             muteIconViewModel = Provider { muteIconViewModel },
+            networkTrafficIconViewModel = Provider { networkTrafficIconViewModel },
             nextAlarmIconViewModel = Provider { nextAlarmIconViewModel },
             ttyIconViewModel = Provider { ttyIconViewModel },
             vibrateIconViewModel = Provider { vibrateIconViewModel },

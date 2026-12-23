@@ -38,6 +38,7 @@ import com.android.systemui.statusbar.systemstatusicons.ethernet.ui.viewmodel.Et
 import com.android.systemui.statusbar.systemstatusicons.heaset.ui.viewmodel.HeadsetIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.HotspotIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.MobileSystemStatusIconsViewModel
+import com.android.systemui.statusbar.systemstatusicons.networktraffic.ui.viewmodel.NetworkTrafficIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.profile.ui.viewmodel.ManagedProfileIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.MuteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.VibrateIconViewModel
@@ -95,6 +96,7 @@ constructor(
     managedProfileIconViewModel: ManagedProfileIconViewModel,
     mobileSystemStatusIconsViewModel: MobileSystemStatusIconsViewModel,
     muteIconViewModel: MuteIconViewModel,
+    networkTrafficIconViewModel: NetworkTrafficIconViewModel,
     nextAlarmIconViewModel: NextAlarmIconViewModel,
     ttyIconViewModel: TtyIconViewModel,
     vibrateIconViewModel: VibrateIconViewModel,
@@ -157,6 +159,7 @@ constructor(
             managedProfileIconViewModel,
             mobileSystemStatusIconsViewModel,
             muteIconViewModel,
+            networkTrafficIconViewModel,
             nextAlarmIconViewModel,
             ttyIconViewModel,
             vibrateIconViewModel,

@@ -66,6 +66,9 @@ sealed interface SystemStatusIconViewModel {
         val stackedMobileIconViewModel: StackedMobileIconViewModel
     }
 
+    /** The RisingOS network traffic monitor, a text view that samples and shows itself. */
+    interface NetworkTraffic : SystemStatusIconViewModel
+
     /** Used for icons that come from an external process. */
     interface External : SystemStatusIconViewModel {
         val statusBarIcon: StatusBarIcon

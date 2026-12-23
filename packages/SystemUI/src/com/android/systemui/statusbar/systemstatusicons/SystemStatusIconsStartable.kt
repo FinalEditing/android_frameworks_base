@@ -29,6 +29,7 @@ import com.android.systemui.statusbar.systemstatusicons.ethernet.ui.viewmodel.Et
 import com.android.systemui.statusbar.systemstatusicons.heaset.ui.viewmodel.HeadsetIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.hotspot.ui.viewmodel.HotspotIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.mobile.ui.viewmodel.MobileSystemStatusIconsViewModel
+import com.android.systemui.statusbar.systemstatusicons.networktraffic.ui.viewmodel.NetworkTrafficIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.profile.ui.viewmodel.ManagedProfileIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.MuteIconViewModel
 import com.android.systemui.statusbar.systemstatusicons.ringer.ui.viewmodel.VibrateIconViewModel
@@ -57,6 +58,7 @@ constructor(
     private val managedProfileIconViewModel: Provider<ManagedProfileIconViewModel>,
     private val mobileSystemStatusIconsViewModel: Provider<MobileSystemStatusIconsViewModel>,
     private val muteIconViewModel: Provider<MuteIconViewModel>,
+    private val networkTrafficIconViewModel: Provider<NetworkTrafficIconViewModel>,
     private val nextAlarmIconViewModel: Provider<NextAlarmIconViewModel>,
     private val ttyIconViewModel: Provider<TtyIconViewModel>,
     private val vibrateIconViewModel: Provider<VibrateIconViewModel>,
@@ -81,6 +83,7 @@ constructor(
         scope.launch { managedProfileIconViewModel.get().activate() }
         scope.launch { mobileSystemStatusIconsViewModel.get().activate() }
         scope.launch { muteIconViewModel.get().activate() }
+        scope.launch { networkTrafficIconViewModel.get().activate() }
         scope.launch { nextAlarmIconViewModel.get().activate() }
         scope.launch { ttyIconViewModel.get().activate() }
         scope.launch { vibrateIconViewModel.get().activate() }
