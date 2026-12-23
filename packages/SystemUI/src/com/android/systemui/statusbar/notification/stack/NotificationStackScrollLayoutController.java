@@ -1103,10 +1103,8 @@ public class NotificationStackScrollLayoutController implements Dumpable {
             mView.requestChildrenUpdate();
             return kotlin.Unit.INSTANCE;
         });
-        if (!SceneContainerFlag.isEnabled()) {
-            mView.setMotoCompactPreviewListener(
-                    mKeyguardMediaController::setNotificationPreviewVisible);
-        }
+        mView.setMotoCompactPreviewListener(
+                mKeyguardMediaController::setNotificationPreviewVisible);
 
         mSensitiveNotificationProtectionController
                 .registerSensitiveStateListener(mSensitiveStateChangedListener);

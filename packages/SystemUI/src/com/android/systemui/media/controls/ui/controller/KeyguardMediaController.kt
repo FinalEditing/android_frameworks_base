@@ -219,7 +219,10 @@ constructor(
             if (field == value) return
             field = value
             mediaCarouselInteractor.isNotificationPreviewVisible.value = value
-            refreshMediaPosition(reason = "notification preview visibility changed")
+            // With the scene container the lockscreen media element follows the interactor.
+            if (!SceneContainerFlag.isEnabled) {
+                refreshMediaPosition(reason = "notification preview visibility changed")
+            }
         }
 
     /** single pane media container placed at the top of the notifications list */

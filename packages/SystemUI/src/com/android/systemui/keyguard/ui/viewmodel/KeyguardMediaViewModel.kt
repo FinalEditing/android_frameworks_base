@@ -51,14 +51,20 @@ constructor(
                 mediaCarouselInteractor.allowMediaOnLockscreen,
                 mediaCarouselInteractor.hasActiveMedia,
                 deviceEntryBypassInteractor.isBypassEnabled,
-                mediaCarouselInteractor.isNotificationPreviewVisible,
-            ) { allowMediaOnLockscreen, hasActiveMedia, isBypassEnabled, isPreviewVisible ->
-                allowMediaOnLockscreen && hasActiveMedia && !isBypassEnabled && !isPreviewVisible
+            ) { allowMediaOnLockscreen, hasActiveMedia, isBypassEnabled ->
+                allowMediaOnLockscreen && hasActiveMedia && !isBypassEnabled
             }
             .distinctUntilChanged()
 
     /** Whether the media notification can be visible on keyguard. */
     val isMediaVisible: Boolean by isMediaVisibleFlow.hydratedStateOf(initialValue = false)
+
+    /**
+     * Whether an open preview of the compact notifications covers the media. Kept apart from
+     * [isMediaVisible], which also decides the clock size.
+     */
+    val isCoveredByNotificationPreview: Boolean by
+        mediaCarouselInteractor.isNotificationPreviewVisible.hydratedStateOf()
 
     val shadeMode: ShadeMode
         get() = shadeModeInteractor.shadeMode

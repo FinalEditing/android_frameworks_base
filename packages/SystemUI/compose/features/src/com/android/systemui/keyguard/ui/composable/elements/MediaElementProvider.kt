@@ -88,7 +88,8 @@ constructor(
                 }
 
             val root = LocalView.current.rootView
-            val mediaVisible = viewModel.isMediaVisible
+            val mediaVisible =
+                viewModel.isMediaVisible && !viewModel.isCoveredByNotificationPreview
             DisposableEffect(root, mediaVisible) {
                 fun updateStacks(visible: Boolean) {
                     root.setTag(R.id.rising_stacks_media_visible, visible)
