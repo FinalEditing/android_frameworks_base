@@ -344,6 +344,7 @@ fun StatusBarRoot(
         }
     var touchableExclusionRegionDisposableHandle: DisposableHandle? = null
     var statusBarPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+    val phoneStatusBarViewRef = remember { AtomicReference<PhoneStatusBarView?>(null) }
     val burnInProtectionRef = remember { AtomicReference<StatusBarBurnInProtection?>(null) }
 
     val touchSlop = LocalViewConfiguration.current.touchSlop
@@ -623,6 +624,7 @@ fun StatusBarRoot(
                     .getAndSet(StatusBarBurnInProtection(context).apply { attach(phoneStatusBarView) })
                     ?.detach()
                 onViewCreated(phoneStatusBarView)
+                phoneStatusBarViewRef.set(phoneStatusBarView)
                 phoneStatusBarView
             },
             modifier =
@@ -642,21 +644,21 @@ fun StatusBarRoot(
                                         .contains(offset)
                             }
 
+                            val onLongPress: (Offset) -> Unit = { offset ->
+                                val isHandledByIcons =
+                                    phoneStatusBarViewRef.get()?.performSystemIconsLongClick(offset)
+                                if (isHandledByIcons != true && !isClickOnExpandedHeadline(offset)) {
+                                    statusBarViewModel.onStatusBarLongPressed()
+                                }
+                            }
+
                             if (Flags.scrollToTopFeature()) {
                                 detectTapGesturesStrict(
                                     onTap = { statusBarViewModel.onStatusBarTap(it.x) },
-                                    onLongPress = { offset ->
-                                        if (!isClickOnExpandedHeadline(offset)) {
-                                            statusBarViewModel.onStatusBarLongPressed()
-                                        }
-                                    },
+                                    onLongPress = onLongPress,
                                 )
                             } else {
-                                detectLongPressGesture { offset ->
-                                    if (!isClickOnExpandedHeadline(offset)) {
-                                        statusBarViewModel.onStatusBarLongPressed()
-                                    }
-                                }
+                                detectLongPressGesture(onLongPress = onLongPress)
                             }
                         }
                     }
@@ -664,6 +666,7 @@ fun StatusBarRoot(
             onRelease = {
                 touchableExclusionRegionDisposableHandle?.dispose()
                 burnInProtectionRef.getAndSet(null)?.detach()
+                phoneStatusBarViewRef.set(null)
             },
         )
 
@@ -1195,6 +1198,19 @@ private fun addEndSideComposable(
     phoneStatusBarView.findViewById<ViewGroup>(R.id.status_bar_end_side_content).apply {
         addView(systemStatusIconsComposeView)
     }
+}
+
+/**
+ * RisingOS: opens the system icons popup if it is enabled and [offset] is on the system icons.
+ * Returns whether the long press was handled.
+ */
+private fun PhoneStatusBarView.performSystemIconsLongClick(offset: Offset): Boolean {
+    if (!SystemStatusIconsInCompose.isEnabled) return false
+    val icons = requireViewById<View>(R.id.status_bar_end_side_content)
+    if (!icons.isShown || !icons.hasOnLongClickListeners()) return false
+    val bounds = Rect(0, 0, icons.width, icons.height)
+    offsetDescendantRectToMyCoords(icons, bounds)
+    return bounds.contains(offset.x.toInt(), offset.y.toInt()) && icons.performLongClick()
 }
 
 // Public for testing

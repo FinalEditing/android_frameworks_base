@@ -53,6 +53,7 @@ import com.android.systemui.statusbar.gesture.StatusBarLongPressGestureDetector
 import com.android.systemui.statusbar.layout.StatusBarContentInsetsProvider
 import com.android.systemui.statusbar.policy.Clock
 import com.android.systemui.statusbar.policy.ConfigurationController
+import com.android.systemui.statusbar.systemstatusicons.SystemStatusIconsInCompose
 import com.android.systemui.statusbar.window.StatusBarWindowControllerStore
 import com.android.systemui.statusbar.window.StatusBarWindowStateController
 import com.android.systemui.tuner.TunerService
@@ -107,6 +108,8 @@ private constructor(
     private lateinit var startSideContainer: View
     private var startSideHoverListenerDisposableHandle: DisposableHandle? = null
     private lateinit var endSideContainer: View
+    /** The visible icons, which open the system icons popup and which it is placed under. */
+    private lateinit var systemIconsPopupAnchor: View
     private var endSideHoverListenerDisposableHandle: DisposableHandle? = null
 
     private val shadeInvocationSplitRatio: Float =
@@ -129,7 +132,7 @@ private constructor(
                 val atBottom = intent.getBooleanExtra(EXTRA_AT_BOTTOM, true)
 
                 systemIconsPopupController?.showPopup(
-                    endSideContainer,
+                    systemIconsPopupAnchor,
                     atBottom = atBottom,
                 )
             }
@@ -274,6 +277,13 @@ private constructor(
 
     private fun addCursorSupportToIconContainers() {
         endSideContainer = mView.requireViewById(R.id.system_icons)
+        // The Compose icons replace the system_icons view, which is gone then.
+        systemIconsPopupAnchor =
+            if (SystemStatusIconsInCompose.isEnabled) {
+                mView.requireViewById(R.id.status_bar_end_side_content)
+            } else {
+                endSideContainer
+            }
         
         // Initialize the popup controller
         systemIconsPopupController = SystemIconsPopupController(
@@ -324,11 +334,16 @@ private constructor(
     }
 
     private fun updateSystemIconsPopupLongClickListener() {
-        if (!::endSideContainer.isInitialized) return
+        if (!::systemIconsPopupAnchor.isInitialized) return
         if (isSystemIconsPopupEnabled) {
-            endSideContainer.setOnLongClickListener { toggleSystemIconsPopup() }
+            systemIconsPopupAnchor.setOnLongClickListener { toggleSystemIconsPopup() }
+            if (SystemStatusIconsInCompose.isEnabled) {
+                // StatusBarRoot detects the long press. A long clickable view would consume the
+                // touches and stop the shade from being dragged down from the icons.
+                systemIconsPopupAnchor.isLongClickable = false
+            }
         } else {
-            endSideContainer.setOnLongClickListener(null)
+            systemIconsPopupAnchor.setOnLongClickListener(null)
             systemIconsPopupController?.let { if (it.isShowing) it.hidePopup() }
         }
     }
@@ -351,7 +366,7 @@ private constructor(
                 controller.hidePopup()
             } else {
                 vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-                controller.showPopup(endSideContainer)
+                controller.showPopup(systemIconsPopupAnchor)
             }
         }
         return true
@@ -365,7 +380,7 @@ private constructor(
         removeDarkReceivers()
         startSideContainer.setOnHoverListener(null)
         endSideContainer.setOnHoverListener(null)
-        endSideContainer.setOnLongClickListener(null)
+        systemIconsPopupAnchor.setOnLongClickListener(null)
         progressProvider?.setReadyToHandleTransition(false)
         configurationController.removeCallback(configurationListener)
         startSideHoverListenerDisposableHandle?.dispose()
