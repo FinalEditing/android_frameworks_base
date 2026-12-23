@@ -136,7 +136,7 @@ constructor(
                         LockscreenElement(
                             RisingLockscreenKeys.ClockStyle,
                             Modifier.fillUpperRegionPadding()
-                                .padding(top = risingClockTopPadding(context)),
+                                .padding(top = risingClockTopPadding()),
                         )
                     }
                 }
@@ -206,7 +206,7 @@ constructor(
                     Modifier.fillMaxSize()
                         .padding(
                             top =
-                                if (isRisingClockShown) risingClockTopPadding(context)
+                                if (isRisingClockShown) risingClockTopPadding()
                                 else dimensionResource(R.dimen.keyguard_clock_top_margin)
                         ),
             ) {

@@ -16,7 +16,6 @@
 
 package com.android.systemui.rising.scene.lockscreen
 
-import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -24,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -56,7 +56,8 @@ internal fun Modifier.fillUpperRegionPadding(): Modifier {
  * Knock Lock app measure from 1.25 status bar heights below the top of the screen.
  */
 @Composable
-internal fun risingClockTopPadding(context: Context): Dp {
+internal fun risingClockTopPadding(): Dp {
+    val context = LocalContext.current
     val statusBarHeight = context.resources.getDimensionPixelSize(R.dimen.status_bar_height)
     val top = (statusBarHeight * 1.25f).toInt() - Utils.getStatusBarHeaderHeightKeyguard(context)
     return with(LocalDensity.current) { top.coerceAtLeast(0).toDp() }
