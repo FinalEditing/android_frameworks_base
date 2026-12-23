@@ -23,6 +23,8 @@ import com.android.systemui.lifecycle.Activatable
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.MobileIconsState
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.StackedMobileIconViewModel
+import com.android.systemui.statusbar.systemstatusicons.networktraffic.shared.model.NetworkTrafficModel
+import kotlinx.coroutines.DisposableHandle
 
 data class IconSpecs(@DimenRes val heightRes: Int = R.dimen.status_bar_composable_icon_height)
 
@@ -66,8 +68,20 @@ sealed interface SystemStatusIconViewModel {
         val stackedMobileIconViewModel: StackedMobileIconViewModel
     }
 
-    /** The RisingOS network traffic monitor, a text view that samples and shows itself. */
-    interface NetworkTraffic : SystemStatusIconViewModel
+    /** The RisingOS network traffic monitor. */
+    interface NetworkTraffic : SystemStatusIconViewModel {
+        /**
+         * The traffic to show, or null if there is none to show at the moment. This should be
+         * implemented as a hydrated value.
+         */
+        val traffic: NetworkTrafficModel?
+
+        /**
+         * Adds a status bar that shows the traffic, until the returned handle is disposed. The
+         * traffic is only sampled while [isShown] is true for one of them.
+         */
+        fun addHost(isShown: () -> Boolean): DisposableHandle
+    }
 
     /** Used for icons that come from an external process. */
     interface External : SystemStatusIconViewModel {
