@@ -107,8 +107,12 @@ fun NotificationIconsEllipsizingRow(
         object : EllipsizingRowScope {
             val items = mutableListOf<ItemData>()
 
-            override fun item(key: Any, content: @Composable () -> Unit) {
-                items.add(ItemData(key, content))
+            override fun item(
+                key: Any,
+                yieldsOnOverflow: Boolean,
+                content: @Composable () -> Unit,
+            ) {
+                items.add(ItemData(key, yieldsOnOverflow, content))
             }
         }
     }
