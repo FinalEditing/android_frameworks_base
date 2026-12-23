@@ -18,6 +18,7 @@ package com.android.systemui.rising.scene.lockscreen
 
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,6 +99,7 @@ constructor(
                                 setClockSwitchingAllowed(false)
                                 clipChildren = false
                                 clipToPadding = false
+                                addOnAttachStateChangeListener(unclipHostListener)
                                 onDynamicClockLayoutChanged = { requestLayout() }
                                 layoutParams =
                                     ViewGroup.LayoutParams(
@@ -117,6 +119,19 @@ constructor(
             )
         }
     }
+
+    /** Lets a scaled, rotated or full-screen clock draw outside the view that hosts it. */
+    private val unclipHostListener =
+        object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                (view.parent as? ViewGroup)?.apply {
+                    clipChildren = false
+                    clipToPadding = false
+                }
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {}
+        }
 
     @Composable
     private fun BindClock(clock: ClockStyle) {

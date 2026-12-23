@@ -58,6 +58,8 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.res.R
 import com.android.systemui.rising.scene.RisingLockscreenKeys
 import com.android.systemui.rising.scene.lockscreen.RisingLockscreenClockInteractor
+import com.android.systemui.rising.scene.lockscreen.fillUpperRegionPadding
+import com.android.systemui.rising.scene.lockscreen.risingClockTopPadding
 import com.android.systemui.shade.ShadeDisplayAware
 import dagger.Lazy
 import javax.inject.Inject
@@ -114,7 +116,8 @@ constructor(
                 if (isRisingClockShown) {
                     LockscreenElement(
                         RisingLockscreenKeys.ClockStyle,
-                        Modifier.padding(top = clockTopPadding),
+                        Modifier.fillUpperRegionPadding()
+                            .padding(top = risingClockTopPadding(context)),
                     )
                 }
                 if (!risingReplacesStockClock) Row(
@@ -181,7 +184,11 @@ constructor(
                 verticalArrangement = Arrangement.Top,
                 modifier =
                     Modifier.fillMaxSize()
-                        .padding(top = dimensionResource(R.dimen.keyguard_clock_top_margin)),
+                        .padding(
+                            top =
+                                if (isRisingClockShown) risingClockTopPadding(context)
+                                else dimensionResource(R.dimen.keyguard_clock_top_margin)
+                        ),
             ) {
                 LockscreenElement(
                     RisingLockscreenKeys.FaceUnlockIcon,
@@ -195,7 +202,10 @@ constructor(
                 )
                 if (isRisingClockShown) {
                     // The RisingOS clock sits at the top, like KeyguardClockStyleSection.
-                    LockscreenElement(RisingLockscreenKeys.ClockStyle)
+                    LockscreenElement(
+                        RisingLockscreenKeys.ClockStyle,
+                        Modifier.fillUpperRegionPadding(),
+                    )
                     RisingBelowClockElements()
                 }
                 Column(

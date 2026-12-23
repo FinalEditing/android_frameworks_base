@@ -22,6 +22,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -74,6 +76,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.NestedScenes
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.lockscreen.LocalUpperRegionPadding
 import com.android.systemui.rising.scene.lockscreen.RisingLockscreenClockInteractor
 import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.ShadeDisplayAware
@@ -247,7 +250,7 @@ constructor(
                 if (Flags.unifiedShadeDimensions()) {
                     val layoutDirection = LocalLayoutDirection.current
                     with(ShadeDimens.Notifications) {
-                        Modifier.padding(
+                        PaddingValues(
                             start =
                                 margins.calculateStartPadding(layoutDirection) +
                                     contentPaddingHorizontal,
@@ -257,7 +260,7 @@ constructor(
                         )
                     }
                 } else {
-                    Modifier.padding(
+                    PaddingValues(
                         horizontal =
                             dimensionResource(R.dimen.notification_side_paddings_single) +
                                 dimensionResource(R.dimen.notification_panel_margin_horizontal)
@@ -284,10 +287,14 @@ constructor(
                         )
                     }
                 },
-                modifier = narrowPadding.then(modifier),
+                modifier = Modifier.padding(narrowPadding).then(modifier),
                 debugName = "NarrowLayout - Clocks",
             ) {
-                scene(NarrowScenes.LargeClock) { LockscreenElement(Region.Clock.Large) }
+                scene(NarrowScenes.LargeClock) {
+                    CompositionLocalProvider(LocalUpperRegionPadding provides narrowPadding) {
+                        LockscreenElement(Region.Clock.Large)
+                    }
+                }
                 scene(NarrowScenes.SmallClock) {
                     val isRisingClockShown by
                         risingClockInteractor.isRisingClockShown.collectAsStateWithLifecycle()
@@ -295,7 +302,11 @@ constructor(
                         // RisingOS: the RisingOS clocks take the top of the screen, so the
                         // notifications sit at the bottom, just above the lock icon.
                         Column(Modifier.fillMaxSize()) {
-                            LockscreenElement(Region.Clock.Small)
+                            CompositionLocalProvider(
+                                LocalUpperRegionPadding provides narrowPadding
+                            ) {
+                                LockscreenElement(Region.Clock.Small)
+                            }
                             MediaCarousel(Modifier.align(Alignment.Start))
                             Spacer(Modifier.weight(1f))
                             Notifications(
