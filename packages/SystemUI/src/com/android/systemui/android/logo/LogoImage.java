@@ -33,6 +33,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
@@ -127,8 +128,6 @@ public abstract class LogoImage extends ImageView implements DarkReceiver,
     private OmniJawsClient mWeatherClient;
     private OmniJawsClient.WeatherInfo mWeatherInfo;
     private boolean mWeatherClientInitialized = false;
-    private int mLogoSize;
-    private boolean mLogoSizeInitialized = false;
     private final Runnable mWeatherRetryRunnable = () -> {
         if (mShowLogo && isLogoVisible() && mLogoStyle == LOGO_STYLE_WEATHER) {
             updateLogo();
@@ -235,7 +234,6 @@ public abstract class LogoImage extends ImageView implements DarkReceiver,
         Dependency.get(UserTracker.class).addCallback(
                 mUserChangedCallback, mContext.getMainExecutor());
         Dependency.get(DarkIconDispatcher.class).addDarkReceiver(this);
-        initializeLogoSize();
 
         if (mUserUnlocked) {
             initializeWeatherClient();
@@ -263,14 +261,6 @@ public abstract class LogoImage extends ImageView implements DarkReceiver,
         mHandler.removeCallbacks(mWeatherRetryRunnable);
 
         mCustomImageDrawable = null;
-    }
-
-    private void initializeLogoSize() {
-        if (!mLogoSizeInitialized) {
-            mLogoSize = (int) mContext.getResources()
-                    .getDimension(R.dimen.status_bar_system_icons_height);
-            mLogoSizeInitialized = true;
-        }
     }
 
     private void initializeWeatherClient() {
@@ -495,11 +485,27 @@ public abstract class LogoImage extends ImageView implements DarkReceiver,
             return;
         }
 
-        initializeLogoSize();
         clearColorFilter();
         setImageTintList(null);
-        setImageDrawable(drawable);
+        setImageDrawable(fitToStatusBar(drawable));
         setVisibility(View.VISIBLE);
+    }
+
+    // The images of the weather icon packs are much larger than the bundled logos and would fill
+    // the whole height of the status bar.
+    private Drawable fitToStatusBar(Drawable drawable) {
+        final int size = mContext.getResources()
+                .getDimensionPixelSize(R.dimen.status_bar_system_icons_height);
+        final int width = drawable.getIntrinsicWidth();
+        final int height = drawable.getIntrinsicHeight();
+        final int largest = Math.max(width, height);
+        if (width <= 0 || height <= 0 || largest <= size) {
+            return drawable;
+        }
+        final LayerDrawable sized = new LayerDrawable(new Drawable[] { drawable });
+        sized.setLayerSize(0, Math.round((float) width * size / largest),
+                Math.round((float) height * size / largest));
+        return sized;
     }
 
     public void updateSettings() {
