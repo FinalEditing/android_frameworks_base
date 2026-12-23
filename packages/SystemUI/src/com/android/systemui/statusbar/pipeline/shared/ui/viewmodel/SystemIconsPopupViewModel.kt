@@ -20,9 +20,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.UserHandle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
+import android.view.Display
 import com.android.systemui.globalactions.GlobalActionsComponent
 import com.android.systemui.lifecycle.HydratedActivatable
 import com.android.systemui.statusbar.phone.SystemIconsPopupController
@@ -75,16 +77,28 @@ constructor(
             }
         }
 
+    /**
+     * The status bars of other displays have a window context that can't add the popup, and the
+     * gesture of the window manager has to open it only once.
+     */
+    private val isSupported = context.displayId == Display.DEFAULT_DISPLAY
+
     override suspend fun onActivated() {
+        if (!isSupported) return
         tunerService.addTunable(tunable, POPUP_ENABLED)
-        context.registerReceiver(
+        // The window manager sends it to the current user, who may not be the one of SystemUI.
+        context.registerReceiverAsUser(
             gestureReceiver,
+            UserHandle.ALL,
             IntentFilter(ACTION_SHOW_POPUP),
+            /* broadcastPermission= */ null,
+            /* scheduler= */ null,
             Context.RECEIVER_NOT_EXPORTED,
         )
     }
 
     override suspend fun onDeactivated() {
+        if (!isSupported) return
         tunerService.removeTunable(tunable)
         context.unregisterReceiver(gestureReceiver)
         popup.destroy()

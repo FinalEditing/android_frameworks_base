@@ -196,6 +196,15 @@ class SystemIconsPopupController(
         }
     }
 
+    /** Reads what may have changed while no receiver was registered; extra dim has none at all. */
+    private fun refreshToggleStates() {
+        wifiEnabledState.value = wifiManagerRef?.isWifiEnabled ?: false
+        bluetoothEnabledState.value = bluetoothAdapterRef?.isEnabled ?: false
+        airplaneModeState.value = readAirplaneModeOn()
+        extraDimState.value =
+            try { colorDisplayManagerRef?.isReduceBrightColorsActivated ?: false } catch (e: Exception) { false }
+    }
+
     private var toggleReceiversRegistered = false
     private val toggleStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, intent: Intent?) {
@@ -287,6 +296,7 @@ class SystemIconsPopupController(
         showAtBottom = atBottom
         registerScreenOffReceiver()
         registerToggleStateReceivers()
+        refreshToggleStates()
         registerTorchCallback()
         lifecycleOwner = CustomLifecycleOwner()
         popupView = ComposeView(context).apply {
