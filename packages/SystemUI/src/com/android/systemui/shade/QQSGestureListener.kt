@@ -85,7 +85,7 @@ class QQSGestureListener @Inject constructor(
                         !centralSurfaces.isBouncerShowing()) &&
                 !falsingManager.isFalseDoubleTap
         ) {
-            powerManager.goToSleep(e.getEventTime())
+            powerManager.goToSleep(e.eventTime, PowerManager.GO_TO_SLEEP_REASON_DOUBLE_TAP, 0)
             return true
         }
         return false
