@@ -140,7 +140,7 @@ internal fun installDialogState(
                 appIcon = stage.appIcon,
                 message = text(R.string.message_external_source_blocked),
                 primary = stage.unknownSourcePackageName?.let { source ->
-                    action(R.string.external_sources_settings) { listener.sendUnknownAppsIntent(source) }
+                    action(R.string.external_sources_settings) { listener.sendUnknownAppsIntent(source, false) }
                 },
                 secondary = cancel,
             )
