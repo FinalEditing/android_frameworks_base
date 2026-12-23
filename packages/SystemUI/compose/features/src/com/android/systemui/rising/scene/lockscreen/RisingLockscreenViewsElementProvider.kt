@@ -75,6 +75,7 @@ constructor(
     private val dialogFactory: SystemUIDialogFactory,
     private val dynamicBarExpansion: AxDynamicBarKeyguardExpansion,
     private val aodBurnInViewModel: AodBurnInViewModel,
+    private val appWidgetsState: RisingAppWidgetsState,
 ) : LockscreenElementProvider {
     override val elements: List<BaseLockscreenElement> by lazy {
         listOf(
@@ -177,6 +178,14 @@ constructor(
                 val padding = (16 * resources.displayMetrics.density).toInt()
                 setPadding(padding, 0, padding, 0)
                 clipToPadding = true
+                // As on the legacy lockscreen, which also keeps space below for the notifications.
+                val reserved = (96 * resources.displayMetrics.density).toInt()
+                maximumHeightFor = { available ->
+                    minOf(
+                        (resources.displayMetrics.heightPixels * 0.45f).toInt(),
+                        available - reserved,
+                    )
+                }
             }
         private val controller =
             KeyguardWidgetHostController(
@@ -202,7 +211,13 @@ constructor(
             controller.attach()
         }
 
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            appWidgetsState.heightPx = if (appWidgets.visibility == VISIBLE) appWidgets.height else 0
+        }
+
         fun release() {
+            appWidgetsState.heightPx = 0
             controller.detach()
         }
     }

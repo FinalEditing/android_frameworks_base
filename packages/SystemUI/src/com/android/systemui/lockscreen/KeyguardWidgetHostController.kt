@@ -348,8 +348,11 @@ class WidgetViewport(context: Context) : ScrollView(context) {
     var onConfigurationChanged: (() -> Unit)? = null
     var maximumHeight = 0
         set(value) { if (field != value) { field = value; requestLayout() } }
+    /** Derives the maximum height from the height the parent offers, instead of [maximumHeight]. */
+    var maximumHeightFor: ((availableHeight: Int) -> Int)? = null
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maximumHeight.coerceAtLeast(0), MeasureSpec.AT_MOST))
+        val maximum = maximumHeightFor?.invoke(MeasureSpec.getSize(heightMeasureSpec)) ?: maximumHeight
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maximum.coerceAtLeast(0), MeasureSpec.AT_MOST))
     }
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN &&

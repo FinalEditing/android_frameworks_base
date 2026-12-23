@@ -39,9 +39,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.Dp
@@ -53,10 +58,12 @@ import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.PropertyTransformationBuilder
 import com.android.compose.animation.scene.TransitionBuilder
+import com.android.compose.modifiers.thenIf
 import com.android.systemui.Flags
 import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.shared.model.ClockSize
+import com.android.systemui.keyguard.ui.viewmodel.KeyguardClockViewModel
 import com.android.systemui.keyguard.ui.viewmodel.LockscreenUpperRegionViewModel
 import com.android.systemui.keyguard.ui.viewmodel.LockscreenUpperRegionViewModel.Decision
 import com.android.systemui.lifecycle.rememberViewModel
@@ -78,6 +85,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenSc
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.NestedScenes
 import com.android.systemui.res.R
 import com.android.systemui.rising.scene.lockscreen.LocalUpperRegionPadding
+import com.android.systemui.rising.scene.lockscreen.RisingAppWidgetsState
 import com.android.systemui.rising.scene.lockscreen.RisingLockscreenClockInteractor
 import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.ShadeDisplayAware
@@ -94,6 +102,8 @@ constructor(
     @param:KeyguardBlueprintLog private val blueprintLog: LogBuffer,
     private val viewModelFactory: LockscreenUpperRegionViewModel.Factory,
     private val risingClockInteractor: RisingLockscreenClockInteractor,
+    private val keyguardClockViewModel: KeyguardClockViewModel,
+    private val appWidgetsState: RisingAppWidgetsState,
 ) : LockscreenElementProvider {
     private val logger = Logger(blueprintLog, "LockscreenUpperRegionElementProvider")
     override val elements: List<LockscreenElement> by lazy { listOf(UpperRegionElement()) }
@@ -125,9 +135,10 @@ constructor(
         protected fun LockscreenScope<ContentScope>.Notifications(
             aodAlignment: Alignment,
             modifier: Modifier = Modifier,
+            showAodNotifications: Boolean = true,
         ) {
             Box(modifier = Modifier.shadeContentWidth().then(modifier)) {
-                AODNotifications(Modifier.align(aodAlignment))
+                if (showAodNotifications) AODNotifications(Modifier.align(aodAlignment))
                 // Make the Notification section overlap with the AOD icons, to avoid jumps while
                 // animating them in.
                 AnimatedVisibility(viewModel.isNotificationStackActive) {
@@ -323,16 +334,21 @@ constructor(
         ) {
             val areNotificationsAboveClock by
                 risingClockInteractor.areNotificationsAboveClock.collectAsStateWithLifecycle()
+            val isDateWeatherBelowClock by
+                keyguardClockViewModel.shouldDateWeatherBeBelowSmallClock
+                    .collectAsStateWithLifecycle()
             val stockClockBottom =
                 dimensionResource(R.dimen.keyguard_clock_top_margin) +
                     dimensionResource(clocksR.dimen.small_clock_height)
             val notificationsMargin = dimensionResource(R.dimen.keyguard_status_view_bottom_margin)
+            var clockRegionHeightPx by remember { mutableIntStateOf(0) }
 
             Box(Modifier.fillMaxSize()) {
                 Column {
                     Box(
                         Modifier.padding(bottom = notificationsMargin)
                             .heightIn(min = stockClockBottom)
+                            .onSizeChanged { clockRegionHeightPx = it.height }
                     ) {
                         CompositionLocalProvider(
                             LocalUpperRegionPadding provides upperRegionPadding
@@ -343,12 +359,37 @@ constructor(
                     if (!areNotificationsAboveClock) {
                         MediaCarousel(Modifier.align(Alignment.Start))
                         Notifications(aodAlignment = Alignment.TopStart)
+                    } else {
+                        // Only the notification stack moves up; AOD keeps the clock readable.
+                        AODNotifications(Modifier.align(Alignment.Start))
                     }
                 }
                 if (areNotificationsAboveClock) {
-                    Column(Modifier.padding(top = stockClockBottom + notificationsMargin)) {
+                    val top =
+                        stockClockBottom +
+                            notificationsMargin +
+                            if (isDateWeatherBelowClock) {
+                                dimensionResource(clocksR.dimen.date_weather_view_height)
+                            } else {
+                                0.dp
+                            }
+                    // The app widgets end the clock region, and the notifications end above them.
+                    val appWidgetsHeightPx = appWidgetsState.heightPx
+                    val maxHeight =
+                        with(LocalDensity.current) {
+                            (clockRegionHeightPx - appWidgetsHeightPx).toDp() - top
+                        }
+                    val isLimited = appWidgetsHeightPx > 0 && maxHeight >= MIN_NOTIFICATIONS_HEIGHT
+                    Column(
+                        Modifier.padding(top = top).thenIf(isLimited) {
+                            Modifier.heightIn(max = maxHeight)
+                        }
+                    ) {
                         MediaCarousel(Modifier.align(Alignment.Start))
-                        Notifications(aodAlignment = Alignment.TopStart)
+                        Notifications(
+                            aodAlignment = Alignment.TopStart,
+                            showAodNotifications = false,
+                        )
                     }
                 }
             }
@@ -677,5 +718,8 @@ constructor(
 
     companion object {
         const val CLOCK_CENTERING_DURATION_MILLIS = 1000
+
+        /** Less than this is no room for notifications between the clock and the app widgets. */
+        private val MIN_NOTIFICATIONS_HEIGHT = 96.dp
     }
 }
