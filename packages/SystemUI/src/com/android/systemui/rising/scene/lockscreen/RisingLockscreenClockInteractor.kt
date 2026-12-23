@@ -51,6 +51,16 @@ constructor(
             }
             .stateIn(applicationScope, SharingStarted.Eagerly, false)
 
+    /** Whether the notifications start over the RisingOS clock instead of below it. */
+    val areNotificationsAboveClock: StateFlow<Boolean> =
+        combine(
+                isRisingClockShown,
+                secureSettings.intSetting(Settings.Secure.LOCK_SCREEN_NOTIFICATIONS_ABOVE_CLOCK, 0),
+            ) { isClockShown, aboveClock ->
+                isClockShown && aboveClock != 0
+            }
+            .stateIn(applicationScope, SharingStarted.Eagerly, false)
+
     /** Whether a clock style replaces the clock plugin (the stock clock is then not drawn). */
     val replacesStockClock: StateFlow<Boolean> = keyguardClockInteractor.isCustomClockEnabled
 }

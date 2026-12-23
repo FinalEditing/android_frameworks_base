@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -113,14 +114,33 @@ constructor(
                         horizontal = dimensionResource(R.dimen.below_clock_padding_start)
                     ),
                 )
+                // The dynamic clock turns into the stock one on AOD, in the same place. Everything
+                // else goes below them, like DynamicClockLayout does.
+                val isDynamicClock = isRisingClockShown && !risingReplacesStockClock
                 if (isRisingClockShown) {
-                    LockscreenElement(
-                        RisingLockscreenKeys.ClockStyle,
-                        Modifier.fillUpperRegionPadding()
-                            .padding(top = risingClockTopPadding(context)),
-                    )
+                    Box {
+                        if (isDynamicClock) {
+                            with(LocalDensity.current) {
+                                LockscreenElement(
+                                    Clock.Small,
+                                    Modifier.padding(top = clockTopPadding)
+                                        .padding(horizontal = clockXPadding)
+                                        .widthIn(min = clockBounds.width.toDp())
+                                        .heightIn(
+                                            min = clockBounds.height.toDp(),
+                                            max = dimensionResource(clocksR.dimen.small_clock_height),
+                                        ),
+                                )
+                            }
+                        }
+                        LockscreenElement(
+                            RisingLockscreenKeys.ClockStyle,
+                            Modifier.fillUpperRegionPadding()
+                                .padding(top = risingClockTopPadding(context)),
+                        )
+                    }
                 }
-                if (!risingReplacesStockClock) Row(
+                if (!risingReplacesStockClock && !isDynamicClock) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = clockTopPadding),
                 ) {
@@ -144,7 +164,7 @@ constructor(
                     }
                 }
 
-                if (shouldDateWeatherBeBelowSmallClock) {
+                if (shouldDateWeatherBeBelowSmallClock || isDynamicClock) {
                     LockscreenElement(
                         Smartspace.DWA.SmallClock.Row,
                         Modifier.padding(horizontal = smartspaceXPadding),

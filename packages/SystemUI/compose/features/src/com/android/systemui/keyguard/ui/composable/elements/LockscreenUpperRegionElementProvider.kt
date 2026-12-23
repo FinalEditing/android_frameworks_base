@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -54,6 +54,7 @@ import com.android.compose.animation.scene.ElementContentScope
 import com.android.compose.animation.scene.PropertyTransformationBuilder
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.systemui.Flags
+import com.android.systemui.customization.clocks.R as clocksR
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.keyguard.shared.model.ClockSize
 import com.android.systemui.keyguard.ui.viewmodel.LockscreenUpperRegionViewModel
@@ -299,27 +300,55 @@ constructor(
                     val isRisingClockShown by
                         risingClockInteractor.isRisingClockShown.collectAsStateWithLifecycle()
                     if (isRisingClockShown) {
-                        // RisingOS: the RisingOS clocks take the top of the screen, so the
-                        // notifications sit at the bottom, just above the lock icon.
-                        Column(Modifier.fillMaxSize()) {
-                            CompositionLocalProvider(
-                                LocalUpperRegionPadding provides narrowPadding
-                            ) {
-                                LockscreenElement(Region.Clock.Small)
-                            }
-                            MediaCarousel(Modifier.align(Alignment.Start))
-                            Spacer(Modifier.weight(1f))
-                            Notifications(
-                                aodAlignment = Alignment.BottomStart,
-                                modifier = Modifier.fillMaxHeight(RISING_NOTIFICATIONS_HEIGHT),
-                            )
-                        }
+                        RisingSmallClockLayout(narrowPadding)
                     } else {
                         Column {
                             LockscreenElement(Region.Clock.Small)
                             MediaCarousel(Modifier.align(Alignment.Start))
                             Notifications(aodAlignment = Alignment.TopStart)
                         }
+                    }
+                }
+            }
+        }
+
+        /**
+         * RisingOS: the notifications start below the clock and the widgets under it or, with
+         * "notifications above clock", where the stock clock ends, like
+         * DefaultNotificationStackScrollLayoutSection places them.
+         */
+        @Composable
+        private fun LockscreenScope<ContentScope>.RisingSmallClockLayout(
+            upperRegionPadding: PaddingValues
+        ) {
+            val areNotificationsAboveClock by
+                risingClockInteractor.areNotificationsAboveClock.collectAsStateWithLifecycle()
+            val stockClockBottom =
+                dimensionResource(R.dimen.keyguard_clock_top_margin) +
+                    dimensionResource(clocksR.dimen.small_clock_height)
+            val notificationsMargin = dimensionResource(R.dimen.keyguard_status_view_bottom_margin)
+
+            Box(Modifier.fillMaxSize()) {
+                Column {
+                    Box(
+                        Modifier.padding(bottom = notificationsMargin)
+                            .heightIn(min = stockClockBottom)
+                    ) {
+                        CompositionLocalProvider(
+                            LocalUpperRegionPadding provides upperRegionPadding
+                        ) {
+                            LockscreenElement(Region.Clock.Small)
+                        }
+                    }
+                    if (!areNotificationsAboveClock) {
+                        MediaCarousel(Modifier.align(Alignment.Start))
+                        Notifications(aodAlignment = Alignment.TopStart)
+                    }
+                }
+                if (areNotificationsAboveClock) {
+                    Column(Modifier.padding(top = stockClockBottom + notificationsMargin)) {
+                        MediaCarousel(Modifier.align(Alignment.Start))
+                        Notifications(aodAlignment = Alignment.TopStart)
                     }
                 }
             }
@@ -650,6 +679,3 @@ constructor(
         const val CLOCK_CENTERING_DURATION_MILLIS = 1000
     }
 }
-
-/** RisingOS: the share of the upper region the notifications take under a RisingOS clock. */
-private const val RISING_NOTIFICATIONS_HEIGHT = 0.35f

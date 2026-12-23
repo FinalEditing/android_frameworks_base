@@ -218,6 +218,7 @@ constructor(
         set(value) {
             if (field == value) return
             field = value
+            mediaCarouselInteractor.isNotificationPreviewVisible.value = value
             refreshMediaPosition(reason = "notification preview visibility changed")
         }
 

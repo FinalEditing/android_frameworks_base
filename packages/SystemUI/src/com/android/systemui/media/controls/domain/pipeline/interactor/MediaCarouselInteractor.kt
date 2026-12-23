@@ -47,6 +47,7 @@ import java.io.PrintWriter
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -95,6 +96,9 @@ constructor(
 
     val allowMediaOnLockscreen: StateFlow<Boolean> =
         mediaPipelineRepository.allowMediaPlayerOnLockscreen
+
+    /** RisingOS: whether a compact lockscreen notification is open, which hides the media. */
+    val isNotificationPreviewVisible = MutableStateFlow(false)
 
     internal val isOnLockscreen: Flow<Boolean> =
         combine(

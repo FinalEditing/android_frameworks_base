@@ -51,8 +51,9 @@ constructor(
                 mediaCarouselInteractor.allowMediaOnLockscreen,
                 mediaCarouselInteractor.hasActiveMedia,
                 deviceEntryBypassInteractor.isBypassEnabled,
-            ) { allowMediaOnLockscreen, hasActiveMedia, isBypassEnabled ->
-                allowMediaOnLockscreen && hasActiveMedia && !isBypassEnabled
+                mediaCarouselInteractor.isNotificationPreviewVisible,
+            ) { allowMediaOnLockscreen, hasActiveMedia, isBypassEnabled, isPreviewVisible ->
+                allowMediaOnLockscreen && hasActiveMedia && !isBypassEnabled && !isPreviewVisible
             }
             .distinctUntilChanged()
 
