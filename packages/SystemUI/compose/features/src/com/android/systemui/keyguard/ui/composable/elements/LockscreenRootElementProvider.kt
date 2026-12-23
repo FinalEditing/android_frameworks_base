@@ -17,6 +17,8 @@
 package com.android.systemui.keyguard.ui.composable.elements
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
@@ -65,6 +67,7 @@ import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenEl
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementProvider
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenScope.Companion.LockscreenElement
+import com.android.systemui.rising.scene.RisingLockscreenKeys
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.wallpapers.data.repository.WallpaperFocalAreaRepository
@@ -210,6 +213,7 @@ constructor(
                         ambientIconGapPx = ambientIconGapPx,
                         indicationAreaTopPx = indicationAreaTop.toInt(),
                     )
+                    IndependentInfoWidgets()
                 }
             }
         }
@@ -441,6 +445,19 @@ private fun LockscreenScope<ContentScope>.LockscreenSceneLayout(
                 constraints.maxHeight - batteryChargingButtonPlaceable.height,
             )
         }
+    }
+}
+
+/** RisingOS: the freely placed info widgets, over the whole lock screen. */
+@Composable
+private fun LockscreenScope<ContentScope>.IndependentInfoWidgets() {
+    val isBlurredWallpaperOnShadeSupported = booleanResource(R.bool.config_supportBlurredWallpaper)
+    // Hidden with the other lock screen elements when an overlay is shown above.
+    val isHidden =
+        contentScope.isIdleWithBouncer() ||
+            (isBlurredWallpaperOnShadeSupported && contentScope.isIdleWithOverlay())
+    Box(Modifier.fillMaxSize().thenIf(isHidden) { Modifier.graphicsLayer { alpha = 0f } }) {
+        LockscreenElement(RisingLockscreenKeys.IndependentInfoWidgets)
     }
 }
 

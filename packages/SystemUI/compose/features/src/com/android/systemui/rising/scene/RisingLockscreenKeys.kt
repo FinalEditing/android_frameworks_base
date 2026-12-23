@@ -59,6 +59,9 @@ object RisingLockscreenKeys {
     /** Lock screen info widgets below the clock. */
     val InfoWidgets = upperRegionMovable("RisingInfoWidgets")
 
+    /** Info widgets placed freely over the whole lock screen, instead of below the clock. */
+    val IndependentInfoWidgets = ElementKey("RisingIndependentInfoWidgets")
+
     /** Lock screen widgets (shortcut buttons) and the app widgets under them. */
     val Widgets = upperRegionMovable("RisingLockscreenWidgets")
 

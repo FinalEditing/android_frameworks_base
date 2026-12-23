@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
+import com.android.systemui.rising.scene.RisingLockscreenKeys
 
 fun TransitionBuilder.lockscreenToOccludedTransition(durationScale: Double = 1.0) {
     spec = tween(durationMillis = 633, easing = Easings.Linear)
@@ -31,6 +32,7 @@ fun TransitionBuilder.lockscreenToOccludedTransition(durationScale: Double = 1.0
 
     fractionRange(easing = Easings.EmphasizedDecelerate) {
         translate(LockscreenElementKeys.Region.Upper, y = -40.dp)
+        translate(RisingLockscreenKeys.IndependentInfoWidgets, y = -40.dp)
         translate(LockscreenElementKeys.Notifications.Stack, y = -40.dp)
     }
 }

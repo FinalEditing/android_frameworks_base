@@ -27,6 +27,7 @@ import com.android.systemui.communal.ui.compose.Communal
 import com.android.systemui.communal.ui.compose.TransitionDuration
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
+import com.android.systemui.rising.scene.RisingLockscreenKeys
 
 /** Scene transition from lockscreen to communal when triggered by a user interaction. */
 fun TransitionBuilder.lockscreenToCommunalUserTransition() {
@@ -61,6 +62,7 @@ private fun TransitionBuilder.lockscreenToCommunalTransition() {
         // Lockscreen depth push: scale individual regions instead of the entire Root.
         // This prevents the Status Bar from moving downwards.
         scaleDraw(LockscreenElementKeys.Region.Upper, scaleX = 0.9f, scaleY = 0.9f)
+        scaleDraw(RisingLockscreenKeys.IndependentInfoWidgets, scaleX = 0.9f, scaleY = 0.9f)
         scaleDraw(LockscreenElementKeys.Region.Lower, scaleX = 0.9f, scaleY = 0.9f)
         scaleDraw(LockscreenElementKeys.LockIcon, scaleX = 0.9f, scaleY = 0.9f)
         scaleDraw(LockscreenElementKeys.AmbientIndicationArea, scaleX = 0.9f, scaleY = 0.9f)
@@ -70,6 +72,7 @@ private fun TransitionBuilder.lockscreenToCommunalTransition() {
         // Lockscreen fade out: fade individual regions instead of the entire Root.
         // This prevents the Status Bar from flickering in the lockscreen -> hub transition process.
         fade(LockscreenElementKeys.Region.Upper)
+        fade(RisingLockscreenKeys.IndependentInfoWidgets)
         fade(LockscreenElementKeys.Region.Lower)
         fade(LockscreenElementKeys.AmbientIndicationArea)
         fade(LockscreenElementKeys.BatteryChargingButton)

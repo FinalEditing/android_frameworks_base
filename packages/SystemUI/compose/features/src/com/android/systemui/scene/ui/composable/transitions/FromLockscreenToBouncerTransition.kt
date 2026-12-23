@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
+import com.android.systemui.rising.scene.RisingLockscreenKeys
 import com.android.systemui.scene.ui.viewmodel.ToBouncerTransitionViewModel
 
 fun TransitionBuilder.lockscreenToBouncerTransition(
@@ -15,6 +16,7 @@ fun TransitionBuilder.lockscreenToBouncerTransition(
 
     fractionRange(end = 0.3f, easing = Easings.PredictiveBack) {
         fade(LockscreenElementKeys.Region.Upper)
+        fade(RisingLockscreenKeys.IndependentInfoWidgets)
         fade(LockscreenElementKeys.LockIcon)
         fade(LockscreenElementKeys.AmbientIndicationArea)
         fade(LockscreenElementKeys.Region.Lower)
