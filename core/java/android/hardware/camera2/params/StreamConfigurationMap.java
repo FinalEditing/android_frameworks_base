@@ -182,8 +182,6 @@ public final class StreamConfigurationMap {
      *        and thus needs a separate list of slow high-resolution output sizes
      * @throws NullPointerException if any of the arguments except highSpeedVideoConfigurations
      *         were {@code null} or any subelements were {@code null}
-     *
-     * @hide
      */
     @android.annotation.Hide
     public StreamConfigurationMap(
@@ -249,8 +247,6 @@ public final class StreamConfigurationMap {
      *        and thus needs a separate list of slow high-resolution output sizes
      * @throws NullPointerException if any of the arguments except highSpeedVideoConfigurations
      *         were {@code null} or any subelements were {@code null}
-     *
-     * @hide
      */
     @android.annotation.Hide
     public StreamConfigurationMap(
