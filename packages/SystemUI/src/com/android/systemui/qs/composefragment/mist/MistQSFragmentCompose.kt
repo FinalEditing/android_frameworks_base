@@ -652,8 +652,14 @@ constructor(
                         // Cannot pass the element modifier in because the top element has a `testTag`
                         // and this would overwrite it.
                         Element(QuickQuickSettings.rootElementKey, Modifier) {
-                            // The Shade scene draws QQS, see SceneQqs.
-                            if (!sceneHosted) QuickQuickSettingsElement()
+                            if (sceneHosted) {
+                                // The Shade scene draws QQS, see SceneQqs. This one still has to be
+                                // as big as QS: the layout animates its size between both, and a
+                                // smaller layout is centered, which would move QS away.
+                                Spacer(Modifier.fillMaxSize())
+                            } else {
+                                QuickQuickSettingsElement()
+                            }
                         }
                     }
                 }
