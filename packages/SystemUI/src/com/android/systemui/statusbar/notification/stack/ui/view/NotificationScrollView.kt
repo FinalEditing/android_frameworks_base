@@ -126,6 +126,12 @@ interface NotificationScrollView {
     /** sets the current expand fraction */
     fun setExpandFraction(expandFraction: Float)
 
+    /**
+     * Sets how far the shade is open for the MIUI animation of the Modular Quick Settings, which
+     * brings the notifications in from the top corner the shade was pulled from.
+     */
+    fun setMiuiShadeExpansion(expansion: Float, enabled: Boolean, fromLeft: Boolean)
+
     /** sets the current QS expand fraction */
     fun setQsExpandFraction(expandFraction: Float)
 

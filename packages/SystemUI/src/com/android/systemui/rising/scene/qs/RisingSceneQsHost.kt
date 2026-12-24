@@ -85,6 +85,10 @@ interface RisingSceneQsContent {
     val animatesQsExpansion: Boolean
         get() = false
 
+    /** Whether the panel opens with the MIUI animation. Backed by snapshot state. */
+    val usesMiuiAnimation: Boolean
+        get() = false
+
     /** Whether a finger is moving the panel. */
     fun setPanelTracking(tracking: Boolean) {}
 
@@ -230,6 +234,15 @@ constructor(
      */
     val notificationsSwipe = MutableStateFlow(0f)
 
+    /** What the MIUI animation of the notification list follows, like the one of the tiles. */
+    val miuiShadeExpansion = MutableStateFlow(MiuiShadeExpansion())
+
+    data class MiuiShadeExpansion(
+        val expansion: Float = 0f,
+        val enabled: Boolean = false,
+        val fromLeft: Boolean = false,
+    )
+
     private val QQS_SCENE = SceneKey("RisingQqs")
 
     private val SPLIT = 0.4f
@@ -237,6 +250,7 @@ constructor(
     private var qsShown = false
     private var qqsShown = false
     private var panelSwiping = false
+    private var pulledFromLeft = false
 
     /** The state of the scene container, which knows how far the shade is open. */
     private var sceneState: SceneTransitionLayoutState? = null
@@ -313,6 +327,7 @@ constructor(
                         qsFraction(transitionState),
                         swipeFraction(transitionState),
                         isTracking(transitionState),
+                        content.usesMiuiAnimation,
                     )
                 }
                 .collect { updateExpansion() }
@@ -345,7 +360,9 @@ constructor(
 
     /** Which half of the screen the shade was pulled from, kept until it is closed again. */
     private fun latchPullSide() {
-        if (!qsShown && !qqsShown) (content as? QS)?.setQsExpansionFromLeft(lastTouchFromLeft)
+        if (qsShown || qqsShown) return
+        pulledFromLeft = lastTouchFromLeft
+        (content as? QS)?.setQsExpansionFromLeft(pulledFromLeft)
     }
 
     private fun isTracking(state: TransitionState): Boolean =
@@ -482,6 +499,16 @@ constructor(
                 // Shared with the tiles of the other panels, so it can't stay at 0 when closed.
                 squishinessFraction = if (shown) open else 1f,
             )
+            miuiShadeExpansion.value =
+                MiuiShadeExpansion(
+                    expansion = if (shown) open else 0f,
+                    // An unlocked lockscreen switches the status bar state when the finger is
+                    // lifted, which would start or stop the animation halfway.
+                    enabled =
+                        content.usesMiuiAnimation &&
+                            state?.isTransitioningFromOrTo(Scenes.Lockscreen) != true,
+                    fromLeft = pulledFromLeft,
+                )
             val swipe = if (shown) state?.let(::swipeFraction) else null
             if (swipe != null || panelSwiping) {
                 panelSwiping = swipe != null

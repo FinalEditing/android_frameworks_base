@@ -106,6 +106,11 @@ constructor(
                         updateViewPosition()
                     }
                 }
+                launch {
+                    host.miuiShadeExpansion.collect {
+                        view.setMiuiShadeExpansion(it.expansion, it.enabled, it.fromLeft)
+                    }
+                }
             }
 
             launch { viewModel.shelfWidthFraction.collectTraced { view.setShelfWidthFraction(it) } }

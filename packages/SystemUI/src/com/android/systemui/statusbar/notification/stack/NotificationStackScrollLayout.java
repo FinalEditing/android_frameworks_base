@@ -6687,6 +6687,7 @@ public class NotificationStackScrollLayout
         }
     }
 
+    @Override
     public void setMiuiShadeExpansion(float expansion, boolean enabled, boolean fromLeft) {
         boolean allowed = enabled && mStatusBarState == StatusBarState.SHADE
                 && !mAmbientState.isDozing() && mAmbientState.getFractionToShade() == 0f;

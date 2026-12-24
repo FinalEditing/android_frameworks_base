@@ -436,6 +436,9 @@ constructor(
                 !isSeparateShade &&
                 viewModel.statusBarState != StatusBarState.KEYGUARD
 
+    override val usesMiuiAnimation: Boolean
+        get() = useMiuiQsAnimation()
+
     override fun setPanelTracking(tracking: Boolean) {
         axQsViewModel.isSceneTracking = tracking
     }
