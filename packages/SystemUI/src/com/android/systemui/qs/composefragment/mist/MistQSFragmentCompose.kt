@@ -452,6 +452,8 @@ constructor(
 
     @Composable
     override fun ContentScope.SceneQqs(modifier: Modifier) {
+        // Content, which also asks for it, isn't active while only QQS is on screen.
+        MiuiQsAnimationBoost(miuiQsMotionController)
         val blurSupported by
             windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
         val blurEnabled = notificationShadeBlur() && blurSupported
