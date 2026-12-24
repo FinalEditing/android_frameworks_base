@@ -3,9 +3,14 @@ package com.android.systemui.scene.ui.composable.transitions
 import com.android.compose.animation.Easings
 import com.android.compose.animation.scene.TransitionBuilder
 import com.android.systemui.notifications.ui.composable.Notifications
+import com.android.systemui.qs.flags.MistQsMode
 
 fun TransitionBuilder.goneToQuickSettingsTransition(durationScale: Double = 1.0) {
-    toQuickSettingsSceneTransition(durationScale = durationScale)
+    toQuickSettingsSceneTransition(
+        durationScale = durationScale,
+        // RisingOS: like in the legacy shade, the Modular style opens Quick Settings directly.
+        areNotificationsPassingBy = !MistQsMode.isEnabled,
+    )
 
     // In transitions from scenes that already contain notifications (e.g. Lockscreen -> QS or
     // Shade -> QS), StackPlaceholder is present in both scenes and animates smoothly.

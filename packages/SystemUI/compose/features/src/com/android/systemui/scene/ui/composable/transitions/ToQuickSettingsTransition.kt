@@ -28,7 +28,14 @@ import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
 
-fun TransitionBuilder.toQuickSettingsSceneTransition(durationScale: Double = 1.0) {
+/**
+ * @param areNotificationsPassingBy whether the notifications move over the whole screen, from its top
+ *   edge to their place below Quick Settings. If false, they stay below the screen.
+ */
+fun TransitionBuilder.toQuickSettingsSceneTransition(
+    durationScale: Double = 1.0,
+    areNotificationsPassingBy: Boolean = true,
+) {
     spec = tween(durationMillis = (DefaultDuration * durationScale).inWholeMilliseconds.toInt())
 
     val translationY = ShadeHeader.Dimensions.CollapsedHeightForTransitions
@@ -58,7 +65,11 @@ fun TransitionBuilder.toQuickSettingsSceneTransition(durationScale: Double = 1.0
         Elements.QuickSettingsContent,
         y = -ShadeHeader.Dimensions.ExpandedHeight - BrightnessSliderDimensions.Default.thumbHeight,
     )
-    translate(Notifications.Elements.NotificationScrim, Edge.Top, false)
+    if (areNotificationsPassingBy) {
+        translate(Notifications.Elements.NotificationScrim, Edge.Top, false)
+    } else {
+        translate(Notifications.Elements.NotificationScrim, Edge.Bottom)
+    }
     translate(StockQuickSettingsScenes.Edit.rootElementKey, Edge.Top, true)
 
     // We need to make sure that tiles are transitioned-in in some way so that they are not visible
