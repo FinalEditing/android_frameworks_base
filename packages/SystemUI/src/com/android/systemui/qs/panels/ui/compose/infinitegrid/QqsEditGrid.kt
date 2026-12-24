@@ -20,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.systemui.qs.panels.domain.interactor.QqsTilesInteractor
 import com.android.systemui.qs.panels.ui.compose.EditTileListState
@@ -35,6 +37,7 @@ fun QqsEditGrid(
     releaseIfUnused: (TileSpec) -> Unit,
     onStopEditing: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp,
 ) {
     val scrollState = androidx.compose.foundation.rememberScrollState()
 
@@ -70,6 +73,7 @@ fun QqsEditGrid(
         listState = listState,
         allTiles = qqsScopedTiles,
         modifier = modifier,
+        bottomContentPadding = bottomContentPadding,
         scrollState = scrollState,
         onStopEditing = onStopEditing,
         onEditAction = editAction@{ action ->

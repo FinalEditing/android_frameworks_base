@@ -130,6 +130,13 @@ import com.android.systemui.qs.shared.model.groupAndSort
 import com.android.systemui.res.R
 import kotlinx.coroutines.launch
 
+/** The space the floating QQS and QS tabs take at the bottom: 56dp, 32dp and a gap. */
+val TilePickerTabsReserve = 56.dp + 32.dp + 8.dp
+
+/**
+ * @param bottomContentPadding the space at the end of the list for what floats over it. The list
+ *   itself always reaches the bottom of the screen.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullScreenTilePicker(
@@ -146,6 +153,7 @@ fun FullScreenTilePicker(
     onControlDragStart: (QSControl, QSControlSpan, Offset, DpSize) -> Unit = { _, _, _, _ -> },
     columns: Int = 4,
     modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp,
 ) {
     val scrollState = rememberScrollState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -184,7 +192,8 @@ fun FullScreenTilePicker(
                 Box(
                     modifier = Modifier
                         .wrapContentWidth()
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        .padding(bottom = bottomContentPadding),
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Snackbar(
@@ -240,10 +249,10 @@ fun FullScreenTilePicker(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(top = innerPadding.calculateTopPadding())
         ) {
             Column(
-                modifier = modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize()
             ) {
                 Text(
                     text = "Hold a tile to add it to Quick Settings",
@@ -342,7 +351,11 @@ fun FullScreenTilePicker(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(32.dp).navigationBarsPadding())
+                        Spacer(
+                            modifier =
+                                Modifier.navigationBarsPadding()
+                                    .height(32.dp + bottomContentPadding)
+                        )
                     }
                 }
             }

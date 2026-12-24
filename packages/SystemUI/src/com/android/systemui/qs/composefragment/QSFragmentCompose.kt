@@ -260,6 +260,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUITileContainer
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUIExpandBar
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUiInsideTileArea
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUiEditScreen
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.TilePickerTabsReserve
 import com.android.systemui.qs.panels.shared.model.QSControl
 import com.android.systemui.qs.panels.ui.compose.LocalQSControlRenderer
 import com.android.systemui.qs.panels.ui.compose.QSControlContent
@@ -665,6 +666,7 @@ constructor(
                                 if (editingQqsMode) {
                                     com.android.systemui.qs.panels.ui.compose.infinitegrid.QqsEditGrid(
                                         modifier = Modifier.fillMaxSize(),
+                                        bottomContentPadding = TilePickerTabsReserve,
                                         allTiles = availableTiles,
                                         qqsColumns = viewModel.quickQuickSettingsViewModel.columns,
                                         qqsTilesInteractor = viewModel.qqsTilesInteractor,
@@ -688,6 +690,7 @@ constructor(
                                 } else {
                                     FullScreenTilePicker(
                                         modifier = Modifier.fillMaxSize(),
+                                        bottomContentPadding = TilePickerTabsReserve,
                                         allTiles = availableTiles,
                                         insideSpecs = insideTiles,
                                         onClose = {

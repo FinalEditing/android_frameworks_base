@@ -106,6 +106,7 @@ import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUITileContainer
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUiEditScreen
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.OneUiInsideTileArea
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.QqsEditGrid
+import com.android.systemui.qs.panels.ui.compose.infinitegrid.TilePickerTabsReserve
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.neonGlowModifier
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.neonHaloModifier
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.rememberCustomLabelColors
@@ -116,8 +117,6 @@ import com.android.systemui.res.R
 import kotlinx.coroutines.flow.map
 
 private val OneUiGridSpacing = 20.dp
-/** The space the QQS and QS tabs of the tile picker take at the bottom: 56dp, 32dp and a gap. */
-private val PickerTabsReserve = 56.dp + 32.dp + 8.dp
 private const val OneUiCellSizeScale = 0.93f
 
 /**
@@ -596,7 +595,8 @@ private fun RisingOneUiTilePicker(
             if (editingQqs) {
                 // The tiles of the collapsed panel, shown in the shade above the notifications.
                 QqsEditGrid(
-                    modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = PickerTabsReserve),
+                    modifier = Modifier.fillMaxSize(),
+                    bottomContentPadding = TilePickerTabsReserve,
                     allTiles = availableTiles,
                     qqsColumns = 4,
                     qqsTilesInteractor = styleViewModel.qqsTilesInteractor,
@@ -614,7 +614,8 @@ private fun RisingOneUiTilePicker(
                     onStopEditing = styleViewModel::closeTilePicker,
                 )
             } else FullScreenTilePicker(
-                modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = PickerTabsReserve),
+                modifier = Modifier.fillMaxSize(),
+                bottomContentPadding = TilePickerTabsReserve,
                 allTiles = availableTiles,
                 insideSpecs = insideTiles,
                 onClose = styleViewModel::closeTilePicker,

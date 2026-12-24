@@ -192,6 +192,7 @@ fun QqsDefaultEditTileGrid(
     listState: EditTileListState,
     allTiles: List<EditTileViewModel>,
     modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp,
     scrollState: ScrollState = rememberScrollState(),
     onStopEditing: () -> Unit = {},
     onEditAction: (QqsEditAction) -> Unit = {},
@@ -264,6 +265,7 @@ fun QqsDefaultEditTileGrid(
                         listState = listState,
                         selectionState = selectionState,
                         innerPadding = innerPadding,
+                        bottomContentPadding = bottomContentPadding,
                         scrollState = scrollState,
                         onEditAction = onEditAction,
                     ) {
@@ -298,6 +300,7 @@ private fun QqsEditModeScrollableColumn(
     listState: EditTileListState,
     selectionState: MutableSelectionState,
     innerPadding: PaddingValues,
+    bottomContentPadding: Dp,
     scrollState: ScrollState,
     onEditAction: (QqsEditAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -324,6 +327,7 @@ private fun QqsEditModeScrollableColumn(
         content()
 
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.systemBars))
+        Spacer(Modifier.height(bottomContentPadding))
     }
 }
 
