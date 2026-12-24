@@ -6,8 +6,11 @@
 package org.lunaris.clockmaker
 
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
 import android.graphics.Bitmap
@@ -38,6 +41,17 @@ internal object ClockGlassWallpaper {
     private val listeners = mutableSetOf<Runnable>()
     private var generation = 0
     private var manager: WallpaperManager? = null
+    private var unlockReceiverRegistered = false
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (Intent.ACTION_USER_UNLOCKED == intent.action) {
+                main.post {
+                    reset()
+                    listeners.toList().forEach { it.run() }
+                }
+            }
+        }
+    }
     private val galleryUri = Uri.parse("content://org.lunaris.lockstyles.clockglass/wallpaper")
     private var galleryResolver: ContentResolver? = null
     private val galleryChanged = object : ContentObserver(main) {
@@ -70,6 +84,13 @@ internal object ClockGlassWallpaper {
                 app.contentResolver.registerContentObserver(galleryUri, true, galleryChanged, UserHandle.USER_ALL)
                 galleryResolver = app.contentResolver
             }.onFailure { Log.w("ClockGlass", "Cannot watch gallery wallpaper", it) }
+        }
+        if (!unlockReceiverRegistered) {
+            runCatching {
+                app.registerReceiverAsUser(unlockReceiver, UserHandle.ALL,
+                    IntentFilter(Intent.ACTION_USER_UNLOCKED), null, main)
+                unlockReceiverRegistered = true
+            }.onFailure { Log.w("ClockGlass", "Cannot watch user unlock", it) }
         }
         listeners.add(listener)
     }
