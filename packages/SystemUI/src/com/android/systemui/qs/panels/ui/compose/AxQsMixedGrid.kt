@@ -420,7 +420,7 @@ internal fun ContentScope.AxQsMixedGrid(
                         sliderStyle =
                             axQsViewModel.sliderStyle(layout, value.control),
                         entranceProgress = {
-                            viewModel.quickQuickSettingsViewModel.squishinessViewModel.squishiness.value
+                            viewModel.squishiness
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -462,7 +462,7 @@ internal fun ContentScope.AxQsMixedGrid(
                         sliderStyle =
                             axQsViewModel.sliderStyle(layout, value.control),
                         entranceProgress = {
-                            viewModel.quickQuickSettingsViewModel.squishinessViewModel.squishiness.value
+                            viewModel.squishiness
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -507,7 +507,7 @@ internal fun ContentScope.AxQsMixedGrid(
                         axQsViewModel.panelMode == AxQsPanelMode.SEPARATE &&
                             !viewModel.isInSplitShade -> viewModel.panelExpansionFraction
                         qqs || sharedLayout || splitShade ->
-                            viewModel.quickQuickSettingsViewModel.squishinessViewModel.squishiness.value
+                            viewModel.squishiness
                         else ->
                             minOf(viewModel.panelExpansionFraction, viewModel.expansionState.progress)
                     }
@@ -545,7 +545,7 @@ internal fun ContentScope.AxQsMixedGrid(
                     !viewModel.isInSplitShade &&
                     viewModel.statusBarState == StatusBarState.SHADE
                 ) viewModel.panelExpansionFraction
-                else viewModel.quickQuickSettingsViewModel.squishinessViewModel.squishiness.value
+                else viewModel.squishiness
             },
             swipeProgress = panelSwipeProgress,
             swipeFromQs = panelSwipeFromQs,

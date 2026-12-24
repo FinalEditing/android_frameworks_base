@@ -449,7 +449,7 @@ constructor(
         }
     }
 
-    private val constrainedSquishinessFraction: Float
+    val constrainedSquishinessFraction: Float
         get() = squishinessFraction.constrainSquishiness()
 
     /**

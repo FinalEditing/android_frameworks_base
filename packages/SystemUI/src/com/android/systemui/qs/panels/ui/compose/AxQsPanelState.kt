@@ -36,6 +36,8 @@ interface AxQsPanelState {
     val mediaViewModelFactory: MediaViewModel.Factory
     val expansionState: QSFragmentComposeViewModel.QSExpansionState
     val panelExpansionFraction: Float
+    /** How far the tiles have come in. Also read while drawing. */
+    val squishiness: Float
     val isEditing: Boolean
     val isInSplitShade: Boolean
     val isQsExpanded: Boolean
@@ -66,6 +68,9 @@ fun QSFragmentComposeViewModel.asAxQsPanelState(): AxQsPanelState {
 
         override val panelExpansionFraction
             get() = vm.panelExpansionFraction
+
+        override val squishiness
+            get() = vm.constrainedSquishinessFraction
 
         override val isEditing
             get() = vm.isEditing
