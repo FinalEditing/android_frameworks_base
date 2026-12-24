@@ -496,8 +496,9 @@ constructor(
                 qsExpansionFraction = if (qsShown) state?.let(::qsFraction) ?: 1f else 0f,
                 panelExpansionFraction = if (shown) open else 0f,
                 headerTranslation = 0f,
-                // Shared with the tiles of the other panels, so it can't stay at 0 when closed.
-                squishinessFraction = if (shown) open else 1f,
+                // Starts halfway, like in the legacy shade. Shared with the tiles of the other
+                // panels, so it has to be 1 when closed.
+                squishinessFraction = if (shown) 0.5f + 0.5f * open else 1f,
             )
             miuiShadeExpansion.value =
                 MiuiShadeExpansion(
