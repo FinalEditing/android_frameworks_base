@@ -1787,11 +1787,19 @@ public class Typeface {
 
     @android.annotation.Hide
     public static void changeFont() {
-        synchronized (sDynamicCacheLock) {
-            sDynamicTypefaceCache.evictAll();
+        String fontFamily = FontController.getCurrentFontFamily();
+        synchronized (SYSTEM_FONT_MAP_LOCK) {
+            if (fontFamily.equals(sAppliedFontName)) {
+                return;
+            }
+            sAppliedFontName = fontFamily;
         }
 
-        String fontFamily = FontController.getCurrentFontFamily();
+        // Entries are keyed by native pointers that may be reused once a font is replaced.
+        clearTypefaceCachesForTestingPurpose();
+        synchronized (sStyledCacheLock) {
+            sStyledTypefaceCache.clear();
+        }
 
         sFontName = fontFamily;
 
@@ -1837,6 +1845,8 @@ public class Typeface {
         }
     }
 
+    @GuardedBy("SYSTEM_FONT_MAP_LOCK")
+    private static String sAppliedFontName;
     private static Typeface sOriginalDefault;
     private static Typeface sOriginalDefaultBold;
 
@@ -1897,6 +1907,9 @@ public class Typeface {
         synchronized (SYSTEM_FONT_MAP_LOCK) {
             sSystemFontMap.clear();
             sSystemFontMap.putAll(systemFontMap);
+            sAppliedFontName = null;
+            sOriginalDefault = null;
+            sOriginalDefaultBold = null;
 
             // Currently only the single element (0th index, i.e. sans-serif) is supported.
             if (FrozenTextFlags.defaultFontCustomization()
