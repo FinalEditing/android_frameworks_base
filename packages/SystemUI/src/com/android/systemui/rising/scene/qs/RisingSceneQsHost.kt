@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.android.compose.animation.scene.Back
 import com.android.compose.animation.scene.ContentScope
+import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.SceneKey
 import com.android.compose.animation.scene.SceneTransitionLayout
 import com.android.compose.animation.scene.SceneTransitionLayoutState
@@ -125,22 +126,23 @@ constructor(
     private val attachedViewModel = MutableStateFlow<QSFragmentComposeViewModel?>(null)
 
     /**
-     * Whether the sections, the OneUI tile container or the tile picker are being edited. The scene
-     * framework only knows about the edit mode of EditModeViewModel.
+     * Whether anything is being edited: the tiles, the sections, the OneUI tile container or the
+     * tile picker. The scene framework only knows about the first one.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val isEditingLayout: Flow<Boolean> =
+    private val isEditing: Flow<Boolean> =
         attachedViewModel
             .flatMapLatest { viewModel ->
                 if (viewModel == null) {
                     flowOf(false)
                 } else {
                     combine(
+                        viewModel.containerViewModel.editModeViewModel.isEditingFlow,
                         viewModel.sectionEditModeViewModel.isEditingSections,
                         viewModel.isEditingOneUi,
                         viewModel.showTilePicker,
-                    ) { sections, oneUi, picker ->
-                        sections || oneUi || picker
+                    ) { tiles, sections, oneUi, picker ->
+                        tiles || sections || oneUi || picker
                     }
                 }
             }
@@ -197,9 +199,12 @@ constructor(
     fun quickSettingsActions(
         actions: Flow<Map<UserAction, UserActionResult>>
     ): Flow<Map<UserAction, UserActionResult>> =
-        combine(actions, split, isEditingLayout) { all, split, isEditingLayout ->
-            // Like Google's edit mode: "back" and "swipe up" must not leave QS while editing.
-            if (isEditingLayout) return@combine all - setOf(Back, Swipe.Up)
+        combine(actions, split, isEditing) { all, split, isEditing ->
+            // "Back" and "swipe up" must not leave QS while editing. Google still closes it with a
+            // swipe from the bottom edge, but these editors can't move out with the finger.
+            if (isEditing) {
+                return@combine all - setOf(Back, Swipe.Up, Swipe.Up(fromSource = Edge.Bottom))
+            }
             if (!split.isSplit) return@combine all
             buildMap<UserAction, UserActionResult> {
                 putAll(all)

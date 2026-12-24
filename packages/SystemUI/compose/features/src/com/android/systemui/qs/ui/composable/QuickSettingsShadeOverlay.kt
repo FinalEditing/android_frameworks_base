@@ -131,6 +131,7 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.scene.ui.composable.OverlayPanel
 import com.android.systemui.scene.ui.composable.ShadeDimens
+import com.android.systemui.scene.ui.viewmodel.SceneContainerArea
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.OverlayShadeHeader
@@ -170,9 +171,13 @@ constructor(
 
     override val userActions: Flow<Map<UserAction, UserActionResult>> =
         combine(actionsViewModel.actions, risingQsStyleViewModel.isEditing) { actions, isEditing ->
-            // RisingOS: like in Google's edit mode, "back" and "swipe up" must not close the shade
-            // while the OneUI layout is being edited.
-            if (isEditing) actions - setOf(Back, Swipe.Up) else actions
+            // RisingOS: "back" and "swipe up" must not close the shade while the OneUI layout is
+            // being edited, not even from the bottom edge: its editors can't move out with it.
+            if (isEditing) {
+                actions - setOf(Back, Swipe.Up, Swipe.Up(fromSource = SceneContainerArea.BottomEdge))
+            } else {
+                actions
+            }
         }
 
     override val alwaysCompose: Boolean = DualShadeFlag.isEnabled
