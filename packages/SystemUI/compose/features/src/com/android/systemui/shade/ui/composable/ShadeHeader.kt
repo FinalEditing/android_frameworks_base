@@ -221,7 +221,25 @@ fun ContentScope.CollapsedShadeHeader(
     modifier: Modifier = Modifier,
 ) {
     val cutoutLocation = LocalDisplayCutout.current().location
-    val horizontalPadding = ShadeHeader.Dimensions.MinHorizontalPadding
+    val minHorizontalPadding = ShadeHeader.Dimensions.MinHorizontalPadding
+    val roundedCornerPadding = dimensionResource(R.dimen.rounded_corner_content_padding)
+    val privacyDotPadding =
+        if (LocalContext.current.resources.getBoolean(R.bool.config_enablePrivacyDot)) {
+            dimensionResource(R.dimen.ongoing_appops_dot_min_padding)
+        } else {
+            0.dp
+        }
+    val startPadding =
+        maxOf(
+            roundedCornerPadding + dimensionResource(R.dimen.status_bar_padding_start),
+            minHorizontalPadding,
+        )
+    val endPadding =
+        maxOf(
+            maxOf(roundedCornerPadding, privacyDotPadding) +
+                dimensionResource(R.dimen.status_bar_padding_end),
+            minHorizontalPadding,
+        )
 
     val useExpandedTextFormat by
         remember(cutoutLocation) {
@@ -243,7 +261,7 @@ fun ContentScope.CollapsedShadeHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier =
-                    Modifier.padding(horizontal = horizontalPadding)
+                    Modifier.padding(start = startPadding, end = minHorizontalPadding)
                         .layoutId(ShadeHeader.LayoutId.StartContent),
             ) {
                 if (StatusBarAgentIcon.isEnabled && agentIconViewModel != null) {
@@ -281,7 +299,7 @@ fun ContentScope.CollapsedShadeHeader(
                 Box(
                     modifier =
                         Modifier.fillMaxSize()
-                            .padding(horizontal = horizontalPadding)
+                            .padding(start = minHorizontalPadding, end = endPadding)
                             .layoutId(ShadeHeader.LayoutId.EndContent)
                 ) {
                     PrivacyChip(
@@ -296,7 +314,7 @@ fun ContentScope.CollapsedShadeHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier =
                         Modifier.element(ShadeHeader.Elements.CollapsedContentEnd)
-                            .padding(horizontal = horizontalPadding)
+                            .padding(start = minHorizontalPadding, end = endPadding)
                             .layoutId(ShadeHeader.LayoutId.EndContent),
                 ) {
                     if (isSplitShade) {
