@@ -202,7 +202,7 @@ constructor(
             source = repository.headerClockStyle,
         )
     @Suppress("DEPRECATION")
-    val isShadeTracking by
+    private val isLegacyShadeTracking by
         hydrator.hydratedStateOf(
             traceName = "isShadeTracking",
             initialValue = false,
@@ -211,6 +211,12 @@ constructor(
                     shadeTracking, qsTracking -> shadeTracking || qsTracking
                 },
         )
+
+    /** Set while a finger moves the panel in the scene container, which has no legacy tracking. */
+    var isSceneTracking by mutableStateOf(false)
+
+    val isShadeTracking: Boolean
+        get() = isLegacyShadeTracking || isSceneTracking
     private val photoUserId by
         hydrator.hydratedStateOf(
             traceName = "photoUserId",

@@ -740,6 +740,8 @@
     <dimen name="custom_qs_tile_height">72dp</dimen>
     <dimen name="qs_brightness_slider_height">56dp</dimen>
     <dimen name="qs_tile_margin_vertical">@dimen/qs_tile_margin_horizontal</dimen>
+    <!-- Space between the tiles of the "Stock Android" Quick Settings style -->
+    <dimen name="qs_stock_tile_margin">8dp</dimen>
     <dimen name="qs_brightness_margin_top">8dp</dimen>
     <dimen name="brightness_dialog_expanded_width">364dp</dimen>
     <dimen name="brightness_dialog_margin_end">24dp</dimen>

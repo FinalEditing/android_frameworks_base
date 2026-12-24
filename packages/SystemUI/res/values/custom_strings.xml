@@ -630,4 +630,8 @@
     <string name="vehicle_motion_cues_notification_title">Motion cues on</string>
     <string name="vehicle_motion_cues_notification_text">Vehicle motion detected. Tap to turn off for this trip.</string>
     <string name="vehicle_motion_cues_notification_action">Turn off for this trip</string>
+
+    <!-- RisingOS: The buttons at the bottom of the OneUI notification panel of Dual Shade -->
+    <string name="rising_notification_panel_settings">Notification settings</string>
+    <string name="rising_notification_panel_clear">Clear</string>
 </resources>

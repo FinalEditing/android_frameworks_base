@@ -41,6 +41,7 @@ import com.android.systemui.qs.panels.domain.interactor.QSSectionsInteractor
 import com.android.systemui.qs.panels.shared.model.InfiniteGridLayoutType
 import com.android.systemui.qs.panels.shared.model.PaginatedGridLayoutType
 import com.android.systemui.qs.panels.shared.model.PanelsLog
+import com.android.systemui.qs.panels.shared.model.StockGridLayoutType
 import com.android.systemui.qs.panels.shared.model.QSFragmentComposeClippingTableLog
 import com.android.systemui.qs.panels.shared.model.QSPagerLog
 import com.android.systemui.qs.panels.shared.model.QSPagerTableLog
@@ -48,6 +49,7 @@ import com.android.systemui.qs.panels.ui.compose.GridLayout
 import com.android.systemui.qs.panels.ui.compose.PaginatableGridLayout
 import com.android.systemui.qs.panels.ui.compose.PaginatedGridLayout
 import com.android.systemui.qs.panels.ui.compose.infinitegrid.InfiniteGridLayout
+import com.android.systemui.qs.panels.ui.compose.stock.StockGridLayout
 import com.android.systemui.qs.panels.ui.viewmodel.IconTilesViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.IconTilesViewModelImpl
 import com.android.systemui.res.R
@@ -78,7 +80,7 @@ interface PanelsModuleBase {
 
     @Binds
     @PaginatedBaseLayoutType
-    fun bindPaginatedBaseGridLayout(impl: InfiniteGridLayout): PaginatableGridLayout
+    fun bindPaginatedBaseGridLayout(impl: StockGridLayout): PaginatableGridLayout
 
     @Binds
     @IntoMap
@@ -156,6 +158,12 @@ interface PanelsModuleBase {
         @IntoSet
         fun provideGridLayout(gridLayout: InfiniteGridLayout): Pair<GridLayoutType, GridLayout> {
             return Pair(InfiniteGridLayoutType, gridLayout)
+        }
+
+        @Provides
+        @IntoSet
+        fun provideStockGridLayout(gridLayout: StockGridLayout): Pair<GridLayoutType, GridLayout> {
+            return Pair(StockGridLayoutType, gridLayout)
         }
 
         @Provides

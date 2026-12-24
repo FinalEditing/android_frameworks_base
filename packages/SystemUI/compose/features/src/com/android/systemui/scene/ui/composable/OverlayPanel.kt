@@ -63,6 +63,7 @@ import com.android.mechanics.compose.modifier.motionDriver
 import com.android.mechanics.compose.modifier.rememberMotionDriverState
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.shade.shadeBackgroundColor
 import com.android.systemui.scene.ui.composable.OverlayPanel.Colors
 import com.android.systemui.scene.ui.composable.OverlayPanel.rememberPanelExpansionMotion
 import com.android.systemui.shade.ui.ShadeColors.shadePanel
@@ -86,6 +87,8 @@ fun ContentScope.OverlayPanel(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     header: @Composable () -> Unit,
+    // RisingOS: applied to the panel, but not to the scrim behind it.
+    panelModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val panelAlignment =
@@ -95,6 +98,7 @@ fun ContentScope.OverlayPanel(
             else -> Alignment.TopCenter
         }
     val isFullWidth = ShadeDimens.IsFullWidth
+    val panelBackground = shadeBackgroundColor(isBlurSupported = enableTransparency)
     val panelSpec = rememberPanelExpansionMotion(isFullWidth = isFullWidth)
 
     val panelMargins =
@@ -109,7 +113,7 @@ fun ContentScope.OverlayPanel(
         OverlayScrim(showBackgroundColor = enableTransparency, onClicked = onScrimClicked)
 
         Box(
-            modifier = Modifier.fillMaxSize().then(panelMargins),
+            modifier = panelModifier.fillMaxSize().then(panelMargins),
             contentAlignment = panelAlignment,
         ) {
             VerticalExpandContainer(
@@ -117,9 +121,10 @@ fun ContentScope.OverlayPanel(
                 panelSpec = panelSpec,
                 panelWidth = dimensions?.width ?: dimensionResource(R.dimen.overlay_panel_width),
                 enableTransparency = enableTransparency,
-                addShadow = addShadow,
+                addShadow = addShadow && panelBackground.alpha > 0f,
                 onBackgroundPlaced = onBackgroundPlaced,
                 header = header.takeIf { isFullWidth },
+                panelBackground = panelBackground,
                 content = content,
             )
         }
@@ -146,12 +151,13 @@ fun ContentScope.VerticalExpandContainer(
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
     header: @Composable (() -> Unit)? = null,
+    panelBackground: Color = Colors.panelBackground(enableTransparency),
     content: @Composable () -> Unit,
 ) {
     val panelCornerRadiusPx = with(LocalDensity.current) { panelSpec.radius.toPx() }
 
     Panel(
-        enableTransparency = enableTransparency,
+        background = panelBackground,
         spec = panelSpec,
         modifier =
             Modifier.overscroll(verticalOverscrollEffect)
@@ -223,7 +229,7 @@ fun ContentScope.VerticalExpandContainer(
 
 @Composable
 private fun ContentScope.Panel(
-    enableTransparency: Boolean,
+    background: Color,
     spec: VerticalExpandContainerSpec,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)?,
@@ -233,7 +239,7 @@ private fun ContentScope.Panel(
         modifier =
             modifier
                 .disableSwipesWhenScrolling()
-                .verticalExpandContainerBackground(Colors.panelBackground(enableTransparency), spec)
+                .verticalExpandContainerBackground(background, spec)
                 .consumePanelTaps()
     ) {
         Column {

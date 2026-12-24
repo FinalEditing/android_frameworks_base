@@ -16,11 +16,17 @@
 
 package com.android.systemui.rising.scene.shade
 
+import androidx.compose.ui.unit.LayoutDirection
+import com.android.compose.animation.scene.Edge
 import com.android.compose.animation.scene.Swipe
+import com.android.compose.animation.scene.SwipeSource
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.qs.flags.MistQsMode
+import com.android.systemui.qs.panels.data.repository.AxQsSettingsRepository
+import com.android.systemui.qs.panels.shared.model.AxQsPanelMode
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.scene.ui.viewmodel.SceneContainerArea
 import com.android.systemui.shade.shared.model.ShadeMode
@@ -29,7 +35,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import lineageos.providers.LineageSettings
 
@@ -37,9 +43,8 @@ import lineageos.providers.LineageSettings
  * Quick pulldown for the scene container: a one finger swipe down on the status bar opens Quick
  * Settings directly instead of the notification shade.
  *
- * The legacy shade used a quarter of the width; the scene container splits gestures into the start
- * and end halves of the display (the same split Dual Shade uses), so the side options map to those
- * halves.
+ * The side options need the scene container to tell two areas of the display apart, like it does for
+ * Dual Shade. [QuickPulldownMode.splitRatio] says where one ends and the other starts.
  */
 @SysUISingleton
 class QuickPulldownInteractor
@@ -47,11 +52,25 @@ class QuickPulldownInteractor
 constructor(
     @Application applicationScope: CoroutineScope,
     lineageSystemSettingsRepository: LineageSystemSettingsRepository,
+    qsSettings: AxQsSettingsRepository,
 ) {
     val mode: StateFlow<QuickPulldownMode> =
-        lineageSystemSettingsRepository
-            .intSetting(LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN, 0)
-            .map { QuickPulldownMode.fromSetting(it) }
+        combine(
+                lineageSystemSettingsRepository.intSetting(
+                    LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN,
+                    0,
+                ),
+                qsSettings.panelMode,
+                qsSettings.quickPanelOnLeft,
+            ) { setting, panelMode, isQsOnLeft ->
+                when {
+                    // The split of the Modular style: each half opens its own panel.
+                    !MistQsMode.isEnabled || panelMode != AxQsPanelMode.SEPARATE ->
+                        QuickPulldownMode.fromSetting(setting)
+                    isQsOnLeft -> QuickPulldownMode.LeftHalf
+                    else -> QuickPulldownMode.RightHalf
+                }
+            }
             .stateIn(applicationScope, SharingStarted.Eagerly, QuickPulldownMode.Off)
 
     /**
@@ -72,20 +91,50 @@ constructor(
                     listOf(SceneContainerArea.EndHalf, SceneContainerArea.TopEdgeEndHalf)
                 QuickPulldownMode.Start ->
                     listOf(SceneContainerArea.StartHalf, SceneContainerArea.TopEdgeStartHalf)
-                QuickPulldownMode.Anywhere -> return listOf(Swipe.Down to toQs)
+                QuickPulldownMode.LeftHalf ->
+                    listOf(
+                        PhysicalArea(SceneContainerArea.Resolved.LeftHalf),
+                        PhysicalArea(SceneContainerArea.Resolved.TopEdgeLeftHalf),
+                    )
+                QuickPulldownMode.RightHalf ->
+                    listOf(
+                        PhysicalArea(SceneContainerArea.Resolved.RightHalf),
+                        PhysicalArea(SceneContainerArea.Resolved.TopEdgeRightHalf),
+                    )
+                QuickPulldownMode.Anywhere ->
+                    return listOf(Swipe.Down to toQs, Swipe.Down(fromSource = Edge.Top) to toQs)
             }
-        return areas.map { area -> Swipe.Down(fromSource = area) to toQs }
+        return areas.map { area -> Swipe.Down(fromSource = area) to toQs } +
+            // The split areas replace Edge.Top, which two fingers open Quick Settings from.
+            listOf(SceneContainerArea.TopEdgeStartHalf, SceneContainerArea.TopEdgeEndHalf).map {
+                Swipe.Down(fromSource = it, pointerCount = 2) to toQs
+            }
+    }
+
+    /** An area on a fixed side of the display, also in right-to-left languages. */
+    private data class PhysicalArea(private val area: SceneContainerArea.Resolved) : SwipeSource {
+        override fun resolve(layoutDirection: LayoutDirection) = area
     }
 }
 
-/** Values of [LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN]. */
-enum class QuickPulldownMode {
+/**
+ * Values of [LineageSettings.System.STATUS_BAR_QUICK_QS_PULLDOWN] and the split of the Modular
+ * style.
+ *
+ * @param splitRatio where the display is split into two areas, as a fraction of its width from the
+ *   start side, or null if one finger does the same everywhere.
+ */
+enum class QuickPulldownMode(val splitRatio: Float? = null) {
     Off,
-    /** "Right" in the setting; the end side in RTL is mirrored like the legacy shade. */
-    End,
-    /** "Left" in the setting. */
-    Start,
-    Anywhere;
+    /** "Right" in the setting: the last quarter, mirrored in RTL like the legacy shade. */
+    End(splitRatio = 0.75f),
+    /** "Left" in the setting: the first quarter. */
+    Start(splitRatio = 0.25f),
+    Anywhere,
+    /** The Modular split with Quick Settings on the left, in any layout direction. */
+    LeftHalf(splitRatio = 0.5f),
+    /** The Modular split with Quick Settings on the right, in any layout direction. */
+    RightHalf(splitRatio = 0.5f);
 
     companion object {
         fun fromSetting(value: Int): QuickPulldownMode =

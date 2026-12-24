@@ -18,6 +18,8 @@
 
 package com.android.systemui.qs.composefragment.mist
 
+import kotlinx.coroutines.CoroutineScope
+import com.android.systemui.rising.scene.qs.RisingSceneQsContent
 import com.android.systemui.qs.composefragment.SceneKeys
 
 import android.annotation.SuppressLint
@@ -194,21 +196,8 @@ import com.android.systemui.qs.panels.ui.compose.AxQsControlPreview
 import com.android.systemui.qs.panels.ui.compose.AxQsMixedGrid
 import com.android.systemui.qs.panels.ui.compose.axQsScrollEdgeFade
 import com.android.systemui.qs.panels.ui.compose.axSharedQsEntrance
-import com.android.systemui.qs.panels.ui.compose.LocalAxBrightnessSliderHaptic
-import com.android.systemui.qs.panels.ui.compose.LocalAxFullColorDualTargetTiles
-import com.android.systemui.qs.panels.ui.compose.LocalAxQsTileStyle
-import com.android.systemui.qs.panels.ui.compose.LocalAxTileAnimationStyle
-import com.android.systemui.qs.panels.ui.compose.LocalAxTileHaptic
-import com.android.systemui.qs.panels.ui.compose.LocalAxVolumeSliderHaptic
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsBluetoothTileStyle
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsCosTileBackground
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsGradientSettings
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsIconOnlyActiveColor
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsSliderStrokeStyle
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsSliderStrokeWidth
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsTileStrokeStyle
-import com.android.systemui.qs.panels.ui.compose.LocalLunarisQsTileStrokeWidth
 import com.android.systemui.qs.panels.ui.compose.LocalQsScrollGestureStart
+import com.android.systemui.qs.panels.ui.compose.ProvideAxQsLocals
 import com.android.systemui.qs.panels.ui.compose.LunarisSplitQsPage
 import com.android.systemui.qs.panels.ui.compose.LunarisSplitQsPager
 import com.android.systemui.qs.panels.ui.compose.LocalMiuiQsMotionController
@@ -216,24 +205,16 @@ import com.android.systemui.qs.panels.ui.compose.MiuiQsMotionController
 import com.android.systemui.qs.panels.ui.compose.MiuiQsAnimationBoost
 import com.android.systemui.qs.panels.ui.compose.miuiQsMotionBounds
 import com.android.systemui.qs.panels.ui.compose.rememberMiuiQsPanelMotion
-import com.android.systemui.qs.panels.ui.compose.LocalShowQsSliderPercentage
-import com.android.systemui.qs.panels.ui.compose.AxQsSliderDrag
-import com.android.systemui.qs.panels.ui.compose.LocalBrightnessDrag
-import com.android.systemui.qs.panels.ui.compose.LocalFluidSliderAnimation
-import com.android.systemui.qs.panels.ui.compose.LocalSmoothVolumeSlider
-import com.android.systemui.qs.panels.ui.compose.LocalVolumeDrag
 import com.android.systemui.qs.panels.domain.interactor.EditTilesResetInteractor
 import com.android.systemui.qs.panels.ui.edit.AxQsEditUi
 import com.android.systemui.qs.panels.ui.edit.LunariQsPanelSettings
 import com.android.systemui.qs.panels.ui.viewmodel.AxMediaViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.AxQsViewModel
-import com.android.systemui.qs.panels.ui.viewmodel.LocalLunarisFlashlightSliderViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.LunarisFlashlightSliderViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.ToolbarViewModel
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import android.media.AudioManager
 import com.android.settingslib.volume.shared.model.AudioStream
-import com.android.systemui.qs.tiles.ringer.LocalRingerSliderViewModel
 import com.android.systemui.qs.tiles.ringer.RingerSliderViewModel
 import com.android.systemui.volume.panel.component.volume.slider.ui.viewmodel.AudioStreamSliderViewModel
 
@@ -257,7 +238,7 @@ constructor(
     private val flashlightSliderViewModel: LunarisFlashlightSliderViewModel,
     private val audioStreamSliderViewModelFactory: AudioStreamSliderViewModel.Factory,
     private val dialogTransitionAnimator: DialogTransitionAnimator,
-) : LifecycleFragment(), QS, Dumpable {
+) : LifecycleFragment(), QS, Dumpable, RisingSceneQsContent {
 
     private val toolbarViewModel: ToolbarViewModel by lazy { toolbarViewModelFactory.create() }
     private val volumeSliderViewModel: AudioStreamSliderViewModel by lazy {
@@ -432,6 +413,59 @@ constructor(
         return frame
     }
 
+    private var sceneHosted = false
+
+    override val sceneViewModel: QSFragmentComposeViewModel
+        get() = viewModel
+
+    override fun attachToScene(scope: CoroutineScope) {
+        sceneHosted = true
+        viewModel = qsFragmentComposeViewModelFactory.create(scope)
+        scope.launch { viewModel.activate() }
+        scope.launch { toolbarViewModel.activate() }
+        scope.launch { axQsViewModel.activate() }
+    }
+
+    /**
+     * The shared layout and the split have no QQS to QS animation, and QS is always expanded on the
+     * keyguard.
+     */
+    override val animatesQsExpansion: Boolean
+        get() =
+            !sharedLayoutActive &&
+                !isSeparateShade &&
+                viewModel.statusBarState != StatusBarState.KEYGUARD
+
+    override fun setPanelTracking(tracking: Boolean) {
+        axQsViewModel.isSceneTracking = tracking
+    }
+
+    @Composable
+    override fun SceneQs(modifier: Modifier) {
+        CompositionLocalProvider(LocalMiuiQsMotionController provides miuiQsMotionController) {
+            Content(modifier)
+        }
+    }
+
+    @Composable
+    override fun ContentScope.SceneQqs(modifier: Modifier) {
+        val blurSupported by
+            windowRootViewBlurInteractor.isBlurCurrentlySupported.collectAsStateWithLifecycle()
+        val blurEnabled = notificationShadeBlur() && blurSupported
+        PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
+            ProvideAxQsLocals(
+                axQsViewModel,
+                ringerSliderViewModel,
+                flashlightSliderViewModel,
+                LocalBlurEnabled provides blurEnabled,
+                LocalAxBlurEnabled provides blurEnabled,
+                LocalMiuiQsMotionController provides miuiQsMotionController,
+            ) {
+                QuickQuickSettingsElement(modifier.panelEntrance())
+            }
+        }
+    }
+
     @Composable
     private fun Content(modifier: Modifier = Modifier) {
         MiuiQsAnimationBoost(miuiQsMotionController)
@@ -464,33 +498,12 @@ constructor(
                                 }
                             }
                 ) {
-                    CompositionLocalProvider(
+                    ProvideAxQsLocals(
+                        axQsViewModel,
+                        ringerSliderViewModel,
+                        flashlightSliderViewModel,
                         LocalBlurEnabled provides blurEnabled,
                         LocalAxBlurEnabled provides blurEnabled,
-                        LocalAxQsTileStyle provides axQsViewModel.tileStyle,
-                        LocalAxTileAnimationStyle provides axQsViewModel.tileAnimationStyle,
-                        LocalAxTileHaptic provides axQsViewModel.tileHapticEnabled,
-                        LocalAxBrightnessSliderHaptic provides
-                            axQsViewModel.brightnessSliderHapticEnabled,
-                        LocalAxVolumeSliderHaptic provides axQsViewModel.volumeSliderHapticEnabled,
-                        LocalAxFullColorDualTargetTiles provides
-                            axQsViewModel.fullColorDualTargetTiles,
-                        LocalLunarisQsBluetoothTileStyle provides axQsViewModel.bluetoothTileStyle,
-                        LocalLunarisQsGradientSettings provides axQsViewModel.gradientSettings,
-                        LocalLunarisQsTileStrokeStyle provides axQsViewModel.tileStrokeStyle,
-                        LocalLunarisQsTileStrokeWidth provides axQsViewModel.tileStrokeWidth.dp,
-                        LocalLunarisQsSliderStrokeStyle provides axQsViewModel.sliderStrokeStyle,
-                        LocalLunarisQsSliderStrokeWidth provides axQsViewModel.sliderStrokeWidth.dp,
-                        LocalLunarisQsCosTileBackground provides axQsViewModel.cosTileBackground,
-                        LocalLunarisQsIconOnlyActiveColor provides
-                            axQsViewModel.iconOnlyActiveColor,
-                        LocalShowQsSliderPercentage provides axQsViewModel.showSliderPercentage,
-                        LocalSmoothVolumeSlider provides axQsViewModel.smoothVolumeSlider,
-                        LocalFluidSliderAnimation provides axQsViewModel.fluidSliderAnimation,
-                        LocalBrightnessDrag provides remember { AxQsSliderDrag<Int>() },
-                        LocalVolumeDrag provides remember { AxQsSliderDrag<Float>() },
-                        LocalRingerSliderViewModel provides ringerSliderViewModel,
-                        LocalLunarisFlashlightSliderViewModel provides flashlightSliderViewModel,
                         LocalQsTilePagerGestureStart provides
                             { canSwipeToNotifications ->
                                 containerView
@@ -517,21 +530,8 @@ constructor(
      */
     @Composable
     private fun CollapsableQuickSettingsSTL() {
-        val separateShade = isSeparateShade
         val miuiAnimation = useMiuiQsAnimation()
-        val miuiHeaderMotion =
-            if (miuiAnimation) {
-                rememberMiuiQsPanelMotion(
-                    expansion = { viewModel.panelExpansionFraction },
-                    visible = { viewModel.isQsVisibleAndAnyShadeExpanded },
-                    swiping = { panelSwipeActive },
-                    fromLeft = { qsGestureFromLeft },
-                    resetSequence = { miuiAnimationResetSequence },
-                )
-            } else null
-        val sharedLayout =
-            axQsViewModel.useSharedQsLayout && !viewModel.isInSplitShade &&
-                LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
+        val sharedLayout = useSharedLayout()
         val currentSharedLayout by rememberUpdatedState(sharedLayout)
         val sharedQsTransitioning by remember {
             derivedStateOf { viewModel.expansionState.progress in 0.001f..0.999f }
@@ -627,21 +627,8 @@ constructor(
             }
         }
 
-        val qqsSquishiness by
-            viewModel.quickQuickSettingsViewModel.squishinessViewModel.squishiness
-                .collectAsStateWithLifecycle()
-
         Box(
-            Modifier.fillMaxSize().miuiQsMotionBounds(miuiHeaderMotion)
-                .thenIf(sceneState.shouldComposeLiveAxQs()) {
-                    when {
-                        miuiAnimation -> Modifier
-                        separateShade ->
-                            Modifier.axSharedQsEntrance { viewModel.panelExpansionFraction }
-                        sharedLayout -> Modifier.axSharedQsEntrance { qqsSquishiness }
-                        else -> Modifier.axQsEntrance { qqsSquishiness }
-                    }
-                }
+            Modifier.fillMaxSize().panelEntrance(isLive = sceneState.shouldComposeLiveAxQs())
         ) {
             SceneTransitionLayout(
                 state = sceneState,
@@ -664,7 +651,10 @@ constructor(
                         LaunchedEffect(Unit) { viewModel.onQQSOpen() }
                         // Cannot pass the element modifier in because the top element has a `testTag`
                         // and this would overwrite it.
-                        Element(QuickQuickSettings.rootElementKey, Modifier) { QuickQuickSettingsElement() }
+                        Element(QuickQuickSettings.rootElementKey, Modifier) {
+                            // The Shade scene draws QQS, see SceneQqs.
+                            if (!sceneHosted) QuickQuickSettingsElement()
+                        }
                     }
                 }
 
@@ -690,6 +680,40 @@ constructor(
             }
 
         }
+    }
+
+    /** Whether QQS and QS are one layout, whose first rows are QQS. */
+    @Composable
+    private fun useSharedLayout(): Boolean =
+        axQsViewModel.useSharedQsLayout && !viewModel.isInSplitShade &&
+            LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
+
+    /** How QQS and QS come in while the shade opens, when they are not being edited. */
+    @Composable
+    private fun Modifier.panelEntrance(isLive: Boolean = true): Modifier {
+        val miuiAnimation = useMiuiQsAnimation()
+        val miuiMotion =
+            if (miuiAnimation) {
+                rememberMiuiQsPanelMotion(
+                    expansion = { viewModel.panelExpansionFraction },
+                    visible = { viewModel.isQsVisibleAndAnyShadeExpanded },
+                    swiping = { panelSwipeActive },
+                    fromLeft = { qsGestureFromLeft },
+                    resetSequence = { miuiAnimationResetSequence },
+                )
+            } else null
+        val squishiness by
+            viewModel.quickQuickSettingsViewModel.squishinessViewModel.squishiness
+                .collectAsStateWithLifecycle()
+        val entrance =
+            when {
+                miuiAnimation || !isLive -> Modifier
+                isSeparateShade ->
+                    Modifier.axSharedQsEntrance { viewModel.panelExpansionFraction }
+                useSharedLayout() -> Modifier.axSharedQsEntrance { squishiness }
+                else -> Modifier.axQsEntrance { squishiness }
+            }
+        return this.miuiQsMotionBounds(miuiMotion).then(entrance)
     }
 
     override fun setPanelView(notificationPanelView: QS.HeightListener?) {
@@ -1036,7 +1060,7 @@ constructor(
 
     @Composable
     private fun ContentScope.QuickQuickSettingsElement(modifier: Modifier = Modifier) {
-        val qqsPadding = viewModel.qqsHeaderHeight
+        val qqsPadding = (if (sceneHosted) 0 else viewModel.qqsHeaderHeight)
         val separateMediaVisible =
             isSeparateShade &&
                 axQsViewModel.showNotificationMedia &&
@@ -1130,7 +1154,7 @@ constructor(
                     }
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
+            if (!sceneHosted) Spacer(modifier = Modifier.weight(1f))
         }
     }
 

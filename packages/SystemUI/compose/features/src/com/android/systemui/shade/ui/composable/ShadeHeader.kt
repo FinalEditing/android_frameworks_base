@@ -132,6 +132,7 @@ import com.android.systemui.shade.ui.viewmodel.ShadeHeaderViewModel
 import com.android.systemui.statusbar.phone.StatusBarLocation
 import com.android.systemui.statusbar.phone.domain.interactor.IsAreaDark
 import com.android.systemui.statusbar.pipeline.battery.ui.composable.BatteryWithPercent
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.rememberSystemIconColor
 import com.android.systemui.statusbar.pipeline.mobile.StatusBarMobileIconKairos
 import com.android.systemui.statusbar.pipeline.mobile.ui.MobileViewLogger
 import com.android.systemui.statusbar.pipeline.mobile.ui.view.ModernShadeCarrierGroupMobileView
@@ -794,6 +795,20 @@ object ShadeHeaderMotionTestKeys {
 }
 
 /**
+ * RisingOS: the large clock above the OneUI notification panel of Dual Shade, as in OneUI. The date
+ * is in the notifications chip of the header above it.
+ */
+@Composable
+fun ContentScope.RisingNotificationsShadeClock(
+    viewModel: ShadeHeaderViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        ExpandedHeaderClock(viewModel = viewModel, textColor = ShadeHeader.Colors.textColor)
+    }
+}
+
+/**
  * The clock of the expanded header. A RisingOS header clock style replaces the stock clock (and its
  * date, see [ExpandedShadeHeader]); otherwise the stock clock is drawn in the custom clock color, if
  * one is set.
@@ -961,14 +976,19 @@ private fun BatteryInfo(
         rememberViewModel(traceName = "BatteryWithPercent") {
             viewModel.batteryViewModelFactory.create()
         }
+    // RisingOS: on the shade itself (no chip), draw the battery as the RisingOS shade header did,
+    // without the protection outline and in the custom system icon color, if one is set.
+    val isOnShade = chipHighlightModel == null
+    val systemIconColor = rememberSystemIconColor()
     BatteryWithPercent(
         viewModel = batteryViewModel,
         isDarkProvider = { isDarkProvider },
         showIcon = showIcon,
         showPercent = batteryViewModel.isBatteryPercentSettingEnabled,
         showEstimate = useExpandedFormat,
-        showProtection = true,
+        showProtection = !isOnShade,
         textColor = textColor,
+        customColor = if (isOnShade) systemIconColor else null,
         modifier =
             modifier.sysuiResTag(ShadeHeader.TestTags.BatteryTestTag).thenIf(onClick != null) {
                 Modifier.clickable {

@@ -29,7 +29,7 @@ import com.android.systemui.qs.footerActionsViewModelFactory
 import com.android.systemui.qs.panels.domain.interactor.tileSquishinessInteractor
 import com.android.systemui.qs.panels.ui.viewmodel.mediaInRowInLandscapeViewModelFactory
 import com.android.systemui.qs.panels.ui.viewmodel.qsShadeComponentsViewModelFactory
-import com.android.systemui.qs.panels.ui.viewmodel.quickQuickSettingsViewModelFactory
+import com.android.systemui.qs.panels.ui.viewmodel.stockQuickQuickSettingsViewModelFactory
 import com.android.systemui.qs.ui.viewmodel.quickSettingsContainerViewModelFactory
 import com.android.systemui.scene.domain.interactor.sceneInteractor
 import com.android.systemui.shade.domain.interactor.shadeModeInteractor
@@ -42,7 +42,7 @@ val Kosmos.shadeSceneContentViewModel: ShadeSceneContentViewModel by Fixture {
         mainDispatcher = testDispatcher,
         shadeHeaderViewModelFactory = shadeHeaderViewModelFactory,
         qsContainerViewModelFactory = quickSettingsContainerViewModelFactory,
-        quickQuickSettingsViewModel = quickQuickSettingsViewModelFactory,
+        quickQuickSettingsViewModel = stockQuickQuickSettingsViewModelFactory,
         mediaCarouselInteractor = mediaCarouselInteractor,
         shadeModeInteractor = shadeModeInteractor,
         footerActionsViewModelFactory = footerActionsViewModelFactory,

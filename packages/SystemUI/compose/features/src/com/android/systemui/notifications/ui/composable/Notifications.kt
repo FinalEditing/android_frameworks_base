@@ -314,6 +314,7 @@ fun ContentScope.ScrollingNotificationPanel(
     modifier: Modifier = Modifier,
     shouldFillMaxHeight: Boolean = false,
     shouldDrawScrimBackground: Boolean = true,
+    isScrimTinted: Boolean = true,
     useVerticalOverscrollEffect: Boolean = true,
     isActivated: Boolean = true,
     contentScrollState: ScrollState =
@@ -374,6 +375,7 @@ fun ContentScope.ScrollingNotificationPanel(
         shouldContentFillMaxSize = shouldFillMaxHeight,
         shouldScrimBackgroundFillMaxHeight = false,
         shouldDrawScrimBackground = shouldDrawScrimBackground,
+        isScrimTinted = isScrimTinted,
         useVerticalOverscrollEffect = useVerticalOverscrollEffect,
         isActivated = isActivated,
         contentScrollState = contentScrollState,
@@ -400,6 +402,7 @@ fun ContentScope.NestedScrollingNotificationPanel(
     shouldContentFillMaxSize: Boolean,
     shouldScrimBackgroundFillMaxHeight: Boolean,
     shouldDrawScrimBackground: Boolean = true,
+    isScrimTinted: Boolean = true,
     animatedScrimCornerRadius: (() -> Dp)? = null,
     useVerticalOverscrollEffect: Boolean = true,
     isActivated: Boolean = true,
@@ -742,7 +745,9 @@ fun ContentScope.NestedScrollingNotificationPanel(
         },
         background = {
             // NotificationPanel background
-            val scrimBackgroundColor = LocalAndroidColorScheme.current.surfaceEffect0
+            val scrimBackgroundColor =
+                if (isScrimTinted) LocalAndroidColorScheme.current.surfaceEffect0
+                else Color.Transparent
             val scrimCornerRadius = dimensionResource(R.dimen.notification_scrim_corner_radius)
             Box(
                 modifier =

@@ -42,6 +42,7 @@ import com.android.systemui.navigation.domain.interactor.NavigationInteractor
 import com.android.systemui.power.domain.interactor.PowerInteractor
 import com.android.systemui.qs.panels.ui.viewmodel.AnimateQsTilesViewModel
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.shade.QuickPulldownInteractor
 import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.domain.interactor.NavigationBarVisibilityInteractor
 import com.android.systemui.scene.domain.interactor.OnBootTransitionInteractor
@@ -52,6 +53,7 @@ import com.android.systemui.scene.shared.model.TransitionKeys
 import com.android.systemui.scene.ui.composable.Overlay
 import com.android.systemui.shade.ShadeDisplayAware
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+import com.android.systemui.shade.shared.model.ShadeMode
 import com.android.systemui.statusbar.core.StatusBarForDesktop
 import com.android.systemui.statusbar.domain.interactor.RemoteInputInteractor
 import com.android.systemui.statusbar.notification.domain.interactor.NotificationContainerInteractor
@@ -98,6 +100,7 @@ constructor(
     lockscreenNotificationsShadeViewModelFactory: LockscreenNotificationsShadeViewModel.Factory,
     navigationInteractor: NavigationInteractor,
     private val bouncerInteractor: Lazy<BouncerInteractor>,
+    quickPulldownInteractor: QuickPulldownInteractor,
 ) : HydratedActivatable() {
 
     /** The scene that should be rendered. */
@@ -155,7 +158,21 @@ constructor(
      * entire top edge as a single swipe source.
      */
     val useSplitEdgeGestureDetection: Boolean
-        get() = shadeModeInteractor.isDualShade
+        get() = shadeModeInteractor.isDualShade || quickPulldownSplitRatio != null
+
+    private val quickPulldownMode by quickPulldownInteractor.mode.hydratedStateOf()
+
+    /**
+     * RisingOS: where the top edge is split for the quick pulldown of the single shade, or null to
+     * use the split of the Dual Shade. Only the scenes the shade is pulled from while unlocked have
+     * actions for it.
+     */
+    val quickPulldownSplitRatio: Float?
+        get() =
+            quickPulldownMode.splitRatio.takeIf {
+                shadeModeInteractor.shadeMode is ShadeMode.Single &&
+                    (currentScene == Scenes.Gone || currentScene == Scenes.Occluded)
+            }
 
     /** The height of the status bar, in pixels. */
     val statusBarHeightPx: Int by

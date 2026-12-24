@@ -21,7 +21,7 @@ import com.android.systemui.display.domain.interactor.shadeDisplayTypeRepository
 import com.android.systemui.haptics.msdl.tileHapticsViewModelFactory
 import com.android.systemui.kosmos.Kosmos
 import com.android.systemui.qs.panels.data.repository.qsBrightnessSliderSettingsRepository
-import com.android.systemui.qs.panels.domain.interactor.quickQuickSettingsRowInteractor
+import com.android.systemui.qs.panels.domain.interactor.qqsTilesInteractor
 import com.android.systemui.qs.pipeline.domain.interactor.currentTilesInteractor
 
 val Kosmos.quickQuickSettingsViewModelFactory by
@@ -31,14 +31,13 @@ val Kosmos.quickQuickSettingsViewModelFactory by
                 return QuickQuickSettingsViewModel(
                     currentTilesInteractor,
                     qsColumnsViewModelFactory,
-                    quickQuickSettingsRowInteractor,
                     mediaInRowInLandscapeViewModelFactory,
                     tileSquishinessViewModel,
-                    iconTilesViewModel,
                     tileHapticsViewModelFactory,
                     brightnessSliderViewModelFactory,
                     qsBrightnessSliderSettingsRepository,
                     shadeDisplayTypeRepository,
+                    qqsTilesInteractor,
                 )
             }
         }

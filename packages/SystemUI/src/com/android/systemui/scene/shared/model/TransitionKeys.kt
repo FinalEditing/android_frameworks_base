@@ -46,4 +46,7 @@ object TransitionKeys {
      * A scene transition that happens on a mouse click or tap event, as opposed to a swipe event.
      */
     val ClickTriggeredTransition = TransitionKey("ClickTriggeredTransition")
+
+    /** RisingOS: a sideways swipe between the two panels of the Modular split. */
+    val ModularPanelSwipe = TransitionKey("ModularPanelSwipe")
 }

@@ -16,6 +16,8 @@
 
 package com.android.systemui.qs.composefragment
 
+import kotlinx.coroutines.CoroutineScope
+import com.android.systemui.rising.scene.qs.RisingSceneQsContent
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
@@ -319,7 +321,7 @@ constructor(
     @Background private val backgroundDispatcher: CoroutineDispatcher,
     @ShadeDisplayAware private val configurationController: ConfigurationController,
     private val miniPlayerViewModelFactory: MiniPlayerViewModel.Factory,
-) : LifecycleFragment(), QS, Dumpable {
+) : LifecycleFragment(), QS, Dumpable, RisingSceneQsContent {
 
     private val scrollListener = MutableStateFlow<QS.ScrollListener?>(null)
     private val collapsedMediaVisibilityChangedListener =
@@ -420,6 +422,35 @@ constructor(
             FrameLayout.LayoutParams.MATCH_PARENT,
         )
         return frame
+    }
+
+    private var sceneHosted = false
+
+    override val sceneViewModel: QSFragmentComposeViewModel
+        get() = viewModel
+
+    override fun attachToScene(scope: CoroutineScope) {
+        sceneHosted = true
+        viewModel = qsFragmentComposeViewModelFactory.create(scope)
+        scope.launch { viewModel.activate() }
+    }
+
+    @Composable
+    override fun SceneQs(modifier: Modifier) {
+        Content(modifier)
+    }
+
+    @Composable
+    override fun ContentScope.SceneQqs(modifier: Modifier) {
+        val appearance = rememberCustomLabelColors()
+        CompositionLocalProvider(
+            LocalQSControlRenderer provides rememberQSControlRenderer(),
+            LocalQsAppearance provides appearance,
+        ) {
+            PlatformTheme(isDarkTheme = if (notificationShadeBlur()) isSystemInDarkTheme() else true) {
+                QuickQuickSettingsElement(modifier)
+            }
+        }
     }
 
     @Composable
@@ -1169,7 +1200,7 @@ constructor(
 
     @Composable
     private fun ContentScope.QuickQuickSettingsElement(modifier: Modifier = Modifier) {
-        val qqsPadding = viewModel.qqsHeaderHeight
+        val qqsPadding = if (sceneHosted) 0 else viewModel.qqsHeaderHeight
         val bottomPadding = viewModel.qqsBottomPadding
         val sectionConfigs by viewModel.sectionEditModeViewModel.sectionConfigs.collectAsStateWithLifecycle(
             initialValue = SectionConfig.getDefaultConfigs()
@@ -1286,7 +1317,7 @@ constructor(
                     }
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
+            if (!sceneHosted) Spacer(modifier = Modifier.weight(1f))
         }
     }
 

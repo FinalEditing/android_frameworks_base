@@ -23,7 +23,7 @@ import com.android.systemui.brightness.ui.compose.BrightnessSlider
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.notifications.ui.composable.Notifications
 import com.android.systemui.qs.shared.ui.QuickSettings.Elements
-import com.android.systemui.qs.ui.composable.QuickSettingsScene
+import com.android.systemui.qs.ui.composable.StockQuickSettingsScenes
 import com.android.systemui.shade.ui.composable.Shade
 import com.android.systemui.shade.ui.composable.ShadeHeader
 import kotlin.time.Duration.Companion.milliseconds
@@ -59,7 +59,7 @@ fun TransitionBuilder.toQuickSettingsSceneTransition(durationScale: Double = 1.0
         y = -ShadeHeader.Dimensions.ExpandedHeight - BrightnessSliderDimensions.Default.thumbHeight,
     )
     translate(Notifications.Elements.NotificationScrim, Edge.Top, false)
-    translate(QuickSettingsScene.Companion.InternalScenes.Edit.rootElementKey, Edge.Top, true)
+    translate(StockQuickSettingsScenes.Edit.rootElementKey, Edge.Top, true)
 
     // We need to make sure that tiles are transitioned-in in some way so that they are not visible
     // at 0% progress otherwise interruption scenarios may miss-behave

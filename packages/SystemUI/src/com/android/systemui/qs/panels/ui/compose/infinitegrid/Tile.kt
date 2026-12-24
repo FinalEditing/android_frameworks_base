@@ -111,7 +111,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.trace
-import com.android.app.tracing.coroutines.launchTraced as launch
 import com.android.compose.animation.Expandable
 import com.android.compose.animation.bounceable
 import com.android.compose.animation.rememberExpandableController
@@ -153,7 +152,6 @@ import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tunable.qsTileRevealTunableAsState
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
-import kotlinx.coroutines.CoroutineScope
 
 private const val TEST_TAG_SMALL = "qs_tile_small"
 private const val TEST_TAG_LARGE = "qs_tile_large"
@@ -190,7 +188,6 @@ private val TileViewModel.traceName
  * tile content (false for large tiles).
  * @param squishiness The float value representing the current squishiness factor of the tile, used
  * for animations.
- * @param coroutineScope The [CoroutineScope] to launch coroutines for animations.
  * @param tileHapticsViewModelFactoryProvider A provider for creating a [TileHapticsViewModel]
  * instance, used for haptic feedback.
  * @param interactionSource An optional [MutableInteractionSource] to track user interactions with
@@ -210,7 +207,6 @@ fun ContentScope.Tile(
     iconOnly: Boolean,
     spanRows: Int = 1,
     squishiness: () -> Float,
-    coroutineScope: CoroutineScope,
     bounceableInfo: BounceableInfo?,
     tileHapticsViewModelFactory: TileHapticsViewModel.Factory,
     interactionSource: MutableInteractionSource? = null,
@@ -386,14 +382,6 @@ fun ContentScope.Tile(
                         hapticsViewModel?.setTileInteractionState(
                             TileHapticsViewModel.TileInteractionState.CLICKED
                         )
-                        coroutineScope.launch {
-                            val detailsVisible =
-                                QsDetailedView.isEnabled &&
-                                    detailsViewModel?.onTileClicked(tile.spec) == true
-                            if (!detailsVisible && !bounceContainer) {
-                                tile.mainClick(expandable)
-                            }
-                        }
                         if (uiState.isToggleable && iconOnly) {
                             requestToggleTextFeedback(tile.spec)
                         }

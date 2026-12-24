@@ -80,8 +80,10 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.android.compose.PlatformSliderDefaults
+import com.android.compose.animation.scene.Back
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.animation.scene.ElementKey
+import com.android.compose.animation.scene.Swipe
 import com.android.compose.animation.scene.UserAction
 import com.android.compose.animation.scene.UserActionResult
 import com.android.compose.animation.scene.content.state.TransitionState
@@ -94,9 +96,9 @@ import com.android.internal.jank.Cuj
 import com.android.internal.jank.InteractionJankMonitor
 import com.android.systemui.Flags
 import com.android.systemui.blur.ui.composable.blur
-import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.BrightnessSliderDimensions
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.brightness.ui.compose.stock.BrightnessSliderContainer
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
@@ -122,8 +124,7 @@ import com.android.systemui.qs.ui.viewmodel.QuickSettingsContainerViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayActionsViewModel
 import com.android.systemui.qs.ui.viewmodel.QuickSettingsShadeOverlayContentViewModel
 import com.android.systemui.res.R
-import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettings
-import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettingsEditors
+import com.android.systemui.rising.scene.qs.RisingOneUiQuickSettingsShade
 import com.android.systemui.rising.scene.qs.RisingQsStyle
 import com.android.systemui.rising.scene.qs.RisingQsStyleViewModel
 import com.android.systemui.scene.shared.model.Overlays
@@ -146,6 +147,7 @@ import dagger.Lazy
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 @SysUISingleton
@@ -166,7 +168,12 @@ constructor(
         actionsViewModelFactory.create()
     }
 
-    override val userActions: Flow<Map<UserAction, UserActionResult>> = actionsViewModel.actions
+    override val userActions: Flow<Map<UserAction, UserActionResult>> =
+        combine(actionsViewModel.actions, risingQsStyleViewModel.isEditing) { actions, isEditing ->
+            // RisingOS: like in Google's edit mode, "back" and "swipe up" must not close the shade
+            // while the OneUI layout is being edited.
+            if (isEditing) actions - setOf(Back, Swipe.Up) else actions
+        }
 
     override val alwaysCompose: Boolean = DualShadeFlag.isEnabled
 
@@ -176,6 +183,23 @@ constructor(
 
     @Composable
     override fun ContentScope.Content(modifier: Modifier) {
+        if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
+            RisingOneUiQuickSettingsShade(
+                contentViewModelFactory = contentViewModelFactory,
+                containerViewModelFactory = quickSettingsContainerViewModelFactory,
+                styleViewModel = risingQsStyleViewModel,
+                notificationStackScrollView = notificationStackScrollView.get(),
+                notificationsPlaceholderViewModelFactory = notificationsPlaceholderViewModelFactory,
+                modifier = modifier,
+            )
+        } else {
+            StockContent(modifier)
+        }
+    }
+
+    /** Google's Quick Settings panel. */
+    @Composable
+    private fun ContentScope.StockContent(modifier: Modifier) {
         val coroutineScope = rememberCoroutineScope()
         val contentViewModel =
             rememberViewModel("QuickSettingsShadeOverlayContent", key = coroutineScope) {
@@ -267,17 +291,7 @@ constructor(
                 QuickSettingsContainer(
                     contentViewModel = contentViewModel,
                     containerViewModel = quickSettingsContainerViewModel,
-                    risingQsStyleViewModel = risingQsStyleViewModel,
                 )
-            }
-            if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
-                RisingOneUiQuickSettingsEditors(
-                    containerViewModel = quickSettingsContainerViewModel,
-                    styleViewModel = risingQsStyleViewModel,
-                )
-                DisposableEffectWithLifecycle(Unit) {
-                    onDispose { risingQsStyleViewModel.stopEditing() }
-                }
             }
             SnoozableHeadsUpPlaceholder(
                 tag = "QSShadeOverlay",
@@ -309,7 +323,6 @@ private fun useBrightnessMirrorInOverlay(): Boolean {
 private fun ContentScope.QuickSettingsContainer(
     contentViewModel: QuickSettingsShadeOverlayContentViewModel,
     containerViewModel: QuickSettingsContainerViewModel,
-    risingQsStyleViewModel: RisingQsStyleViewModel,
     modifier: Modifier = Modifier,
 ) {
     val isEditing = containerViewModel.editModeViewModel.isEditing
@@ -442,7 +455,6 @@ private fun ContentScope.QuickSettingsContainer(
                     isTransparencyEnabled = contentViewModel.isTransparencyEnabled,
                     volumeSliderViewModel = contentViewModel.volumeSliderViewModel,
                     audioDetailsViewModelFactory = contentViewModel.audioDetailsViewModelFactory,
-                    risingQsStyleViewModel = risingQsStyleViewModel,
                     modifier = Modifier.sysuiResTag("quick_settings_panel"),
                 )
             }
@@ -460,7 +472,6 @@ private fun ContentScope.QuickSettingsLayout(
     isTransparencyEnabled: Boolean,
     volumeSliderViewModel: AudioStreamSliderViewModel?,
     audioDetailsViewModelFactory: AudioDetailsViewModel.Factory,
-    risingQsStyleViewModel: RisingQsStyleViewModel,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -630,24 +641,12 @@ private fun ContentScope.QuickSettingsLayout(
                 }
             },
             tiles = {
-                if (risingQsStyleViewModel.style == RisingQsStyle.OneUi) {
-                    // In the narrower Dual Shade panel the OneUI style keeps Google's frame
-                    // (header, toolbar, brightness, media) and only lays out the tiles.
-                    RisingOneUiQuickSettings(
-                        containerViewModel = qsContainerViewModel,
-                        styleViewModel = risingQsStyleViewModel,
-                        scrollState = rememberScrollState(),
-                        isFullyExpanded = layoutState.transitionState is TransitionState.Idle,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    GridAnchor()
-                    TileGrid(
-                        viewModel = qsContainerViewModel.tileGridViewModel,
-                        modifier = Modifier.fillMaxWidth(),
-                        enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
-                    )
-                }
+                GridAnchor()
+                TileGrid(
+                    viewModel = qsContainerViewModel.tileGridViewModel,
+                    modifier = Modifier.fillMaxWidth(),
+                    enableRevealEffect = TileRevealFlag.isEnabledInDualShade,
+                )
             },
         )
     }
@@ -835,7 +834,7 @@ private fun FadingHorizontalDivider(visible: Boolean, modifier: Modifier = Modif
 }
 
 @Composable
-private fun NightLightButton(
+internal fun NightLightButton(
     viewModel: QuickSettingsShadeOverlayContentViewModel,
     modifier: Modifier = Modifier,
 ) {

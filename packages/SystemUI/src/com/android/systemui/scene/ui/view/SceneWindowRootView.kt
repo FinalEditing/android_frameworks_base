@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.android.systemui.Flags
 import com.android.systemui.Flags.blackScreenOnSceneContainerStartFix
 import com.android.systemui.keyguard.ui.viewmodel.AuthRippleScrimViewModel
+import com.android.systemui.rising.scene.qs.RisingSceneQsHost
 import com.android.systemui.scene.shared.model.SceneContainerConfig
 import com.android.systemui.scene.shared.model.SceneDataSourceDelegator
 import com.android.systemui.scene.ui.composable.Overlay
@@ -105,6 +106,9 @@ class SceneWindowRootView(context: Context, attrs: AttributeSet?) : WindowRootVi
             return wasLastValidEventHandled
         }
 
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            RisingSceneQsHost.lastTouchFromLeft = ev.x < width * 0.5f
+        }
         motionEventHandler?.onMotionEvent(ev)
         return super.dispatchTouchEvent(ev).also {
             // Save the handled state to use if subsequent events are dropped.

@@ -86,7 +86,7 @@ constructor(
     }
 
     private fun restartIfModeChanged(userId: Int) {
-        if (MistQsMode.isEnabled != MistQsMode.readEnabled(userTracker.userContext, userId)) {
+        if (MistQsMode.hasChanged(userTracker.userContext, userId)) {
             restarter.restartSystemUI("Quick Settings design setting changed")
         }
     }

@@ -49,7 +49,7 @@ constructor(
     private val tileModels by tilesInteractor.currentTiles.hydratedStateOf()
 
     val tileViewModels: List<TileViewModel>
-        get() = tileModels.map { TileViewModel(it.tile, it.spec, null) }
+        get() = tileModels.map { TileViewModel(it.tile, it.spec, it.expandable) }
 
     val tiles: StateFlow<List<TileModel>>
         get() = tilesInteractor.currentTiles

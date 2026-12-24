@@ -35,16 +35,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.android.compose.animation.scene.ContentScope
-import com.android.systemui.shade.ui.ShadeColors
+import com.android.systemui.rising.scene.shade.shadeBackgroundColor
 
 /** Scrim for QS/Shade, this will fill the max size, so it should be inside a Box like layout. */
 @Composable
 fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modifier = Modifier) {
     val transparency = rememberQsBackgroundTransparency()
+    val background = shadeBackgroundColor(isBlurSupported = isTransparencyEnabled)
     // This is the background for the whole scene, as the elements don't necessarily provide
     // a background that extends to the edges.
     Spacer(
@@ -52,9 +51,10 @@ fun ContentScope.ShadePanelScrim(isTransparencyEnabled: Boolean, modifier: Modif
             modifier
                 .element(Shade.Elements.BackgroundScrim)
                 .fillMaxSize()
-                .background(color = scrimColor(isTransparencyEnabled).let {
-                    it.copy(alpha = it.alpha * (100 - transparency) / 100f)
-                })
+                .background(
+                    color =
+                        background.copy(alpha = background.alpha * (100 - transparency) / 100f)
+                )
     )
 }
 
@@ -87,17 +87,4 @@ internal fun rememberQsBackgroundTransparency(): Int {
         }
     }
     return transparency
-}
-
-@Composable
-private fun scrimColor(isTransparencyEnabled: Boolean): Color {
-    // Read configuration to invalidate on changes
-    LocalConfiguration.current
-    return Color(
-        ShadeColors.shadePanel(
-            context = LocalContext.current,
-            blurSupported = isTransparencyEnabled,
-            withScrim = true,
-        )
-    )
 }

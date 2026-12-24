@@ -82,7 +82,7 @@ class QuickQuickSettingsViewModelTest : SysuiTestCase() {
         }
 
     private val underTest =
-        kosmos.quickQuickSettingsViewModelFactory.create().apply { activateIn(kosmos.testScope) }
+        kosmos.stockQuickQuickSettingsViewModelFactory.create().apply { activateIn(kosmos.testScope) }
 
     @Before
     fun setUp() {

@@ -126,7 +126,6 @@ constructor(
             }
 
         val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
-        val scope = rememberCoroutineScope()
         
         val effectiveColumns = if (isCompactMode) 4 else columns
         val spans by remember(sizedTiles) { derivedStateOf { sizedTiles.fastMap { it.width } } }
@@ -164,7 +163,6 @@ constructor(
                         spanRows = spanRows,
                         squishiness = { squishiness },
                         tileHapticsViewModelFactory = tileHapticsViewModelFactory,
-                        coroutineScope = scope,
                         bounceableInfo =
                             bounceables.bounceableInfo(
                                 sizedTile,
@@ -240,12 +238,6 @@ constructor(
                 }
             }
         val isLayoutModeEnabled = viewModel.isLayoutModeEnabled
-        val layoutTabViewModel =
-            rememberViewModel(traceName = "InfiniteGridLayout.EditTileGrid") {
-                viewModel.editModeLayoutTabViewModelFactory.create(
-                    isDualShade = shadeModeInteractor.isDualShade
-                )
-            }
         val columnsViewModel =
             rememberViewModel(traceName = "InfiniteGridLayout.EditTileGrid") {
                 viewModel.columnsWithMediaViewModelFactory.createWithoutMediaTracking()

@@ -67,6 +67,9 @@ import com.android.systemui.notifications.ui.viewmodel.NotificationsShadeOverlay
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenElementKeys
 import com.android.systemui.plugins.keyguard.ui.composable.elements.LockscreenMovableParentKeys
 import com.android.systemui.res.R
+import com.android.systemui.rising.scene.qs.RisingQsStyle
+import com.android.systemui.rising.scene.shade.RisingNotificationsShadeDependencies
+import com.android.systemui.rising.scene.shade.RisingOneUiNotificationsButtons
 import com.android.systemui.scene.session.ui.composable.SaveableSession
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.ui.composable.Overlay
@@ -75,6 +78,7 @@ import com.android.systemui.scene.ui.composable.ShadeDimens
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import com.android.systemui.shade.ui.composable.ChipHighlightModel
 import com.android.systemui.shade.ui.composable.OverlayShadeHeader
+import com.android.systemui.shade.ui.composable.RisingNotificationsShadeClock
 import com.android.systemui.statusbar.notification.shared.EmptyShadeInCompose
 import com.android.systemui.statusbar.notification.stack.ui.view.NotificationScrollView
 import dagger.Lazy
@@ -92,6 +96,7 @@ constructor(
     private val stackScrollView: Lazy<NotificationScrollView>,
     private val jankMonitor: InteractionJankMonitor,
     private val lockscreenElements: LockscreenElements,
+    private val risingDependencies: RisingNotificationsShadeDependencies,
 ) : Overlay {
     override val key = Overlays.NotificationsShade
 
@@ -164,6 +169,8 @@ constructor(
                 }
             }
         val shadeContainerState = remember { ContainerState() }
+        // RisingOS: the notification panel of the OneUI style.
+        val isOneUi = risingDependencies.style == RisingQsStyle.OneUi
 
         OverlayPanel(
             panelElement = NotificationsShade.Elements.Panel,
@@ -188,7 +195,7 @@ constructor(
                         viewModel = headerViewModel,
                         notificationsHighlight = ChipHighlightModel.Strong,
                         quickSettingsHighlight = headerViewModel.inactiveChipHighlight,
-                        showClock = !isFullWidth,
+                        showClock = !isFullWidth && !isOneUi,
                         modifier = Modifier.element(NotificationsShade.Elements.StatusBar),
                     )
                 }
@@ -212,7 +219,22 @@ constructor(
                         .semantics { paneTitle = accessibilityTitle }
                         .sysuiResTag("notifications_container")
             ) {
-                if (isFullWidth) {
+                if (isOneUi) {
+                    val headerViewModel =
+                        rememberViewModel("NotificationsShadeOverlayRisingClock") {
+                            viewModel.shadeHeaderViewModelFactory.create()
+                        }
+                    RisingNotificationsShadeClock(
+                        viewModel = headerViewModel,
+                        modifier =
+                            Modifier.padding(
+                                start = notificationStackPadding + 8.dp,
+                                end = notificationStackPadding,
+                                top = 8.dp,
+                                bottom = 4.dp,
+                            ),
+                    )
+                } else if (isFullWidth) {
                     Box(
                         Modifier.padding(
                             start = notificationStackPadding + 16.dp,
@@ -255,7 +277,11 @@ constructor(
                             .roundToPx()
                     },
                     shouldDrawScrimBackground = false,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier =
+                        Modifier.fillMaxWidth().thenIf(isOneUi) {
+                            // Leave room for the buttons below.
+                            Modifier.weight(1f, fill = false)
+                        },
                     scrollableContent = {
                         if (viewModel.showMedia) {
                             val mediaModifier =
@@ -331,6 +357,13 @@ constructor(
                         }
                     },
                 )
+                if (isOneUi) {
+                    RisingOneUiNotificationsButtons(
+                        dependencies = risingDependencies,
+                        stackScrollView = stackScrollView,
+                        modifier = Modifier.padding(horizontal = notificationStackPadding),
+                    )
+                }
             }
         }
     }

@@ -27,6 +27,7 @@ import com.android.systemui.scene.domain.interactor.LegacySceneInteractor
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
+import com.android.systemui.rising.scene.qs.RisingQsStyle
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
 import com.android.systemui.shade.domain.interactor.ShadeStatusBarComponentsInteractor
 import com.android.systemui.shade.shared.model.ShadeMode
@@ -287,6 +288,10 @@ constructor(
                         // currently the HSU.
                         hsuDisableNotifications() && isCurrentUserHeadlessSystemUser ->
                             VisibilityChange.DISAPPEAR_WITH_ANIMATION
+                        // RisingOS: the OneUI notification panel of Dual Shade has its own
+                        // "Notification settings" and "Clear" buttons.
+                        dualShade && RisingQsStyle.current == RisingQsStyle.OneUi ->
+                            VisibilityChange.DISAPPEAR_WITHOUT_ANIMATION
                         // Hide the footer when there are no notifications, unless it's Dual Shade.
                         !dualShade && !hasNotifications -> VisibilityChange.DISAPPEAR_WITH_ANIMATION
                         // Hide the footer until the user setup is complete, to prevent access

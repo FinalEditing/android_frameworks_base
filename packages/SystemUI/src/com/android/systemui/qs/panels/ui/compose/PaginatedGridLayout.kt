@@ -27,10 +27,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,11 +41,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.integerResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.ContentScope
-import com.android.compose.animation.scene.content.state.TransitionState
 import com.android.compose.modifiers.padding
 import com.android.systemui.common.ui.compose.PagerDots
 import com.android.systemui.compose.modifiers.sysuiResTag
@@ -59,7 +53,6 @@ import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.log.LogBuffer
 import com.android.systemui.log.core.LogLevel
 import com.android.systemui.log.table.TableLogBuffer
-import com.android.systemui.qs.composefragment.SceneKeys
 import com.android.systemui.qs.panels.dagger.PaginatedBaseLayoutType
 import com.android.systemui.qs.panels.shared.model.LogPagerState
 import com.android.systemui.qs.panels.shared.model.QSPagerLog
@@ -69,7 +62,6 @@ import com.android.systemui.qs.panels.ui.compose.Dimensions.InterPageSpacing
 import com.android.systemui.qs.panels.ui.compose.toolbar.EditModeButton
 import com.android.systemui.qs.panels.ui.viewmodel.PaginatedGridViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.TileViewModel
-import com.android.systemui.qs.panels.ui.viewmodel.SectionEditModeViewModel
 import com.android.systemui.qs.panels.ui.viewmodel.toolbar.EditModeButtonViewModel
 import com.android.systemui.qs.ui.composable.TileRevealFlag
 import com.android.systemui.res.R
@@ -83,7 +75,6 @@ constructor(
     @PaginatedBaseLayoutType private val delegateGridLayout: PaginatableGridLayout,
     @QSPagerLog private val logBuffer: LogBuffer,
     @QSPagerTableLog private val tableLogBuffer: TableLogBuffer,
-    private val sectionEditModeViewModel: SectionEditModeViewModel,
 ) : GridLayout by delegateGridLayout {
     @Composable
     override fun ContentScope.TileGrid(
@@ -187,12 +178,7 @@ constructor(
                 pagerState = pagerState,
                 showArrowsInPager = viewModel.showArrowsInPagerDots,
                 editButtonViewModelFactory = viewModel.editModeButtonViewModelFactory,
-                sectionEditModeViewModel = sectionEditModeViewModel,
-                isVisible = {
-                    with(layoutState.transitionState) {
-                        currentScene == SceneKeys.QuickSettings && this is TransitionState.Idle
-                    }
-                },
+                isVisible = { listening() && layoutState.isIdle() },
             )
         }
     }
@@ -209,7 +195,6 @@ private fun ContentScope.FooterBar(
     pagerState: PagerState,
     showArrowsInPager: Boolean,
     editButtonViewModelFactory: EditModeButtonViewModel.Factory,
-    sectionEditModeViewModel: SectionEditModeViewModel,
     isVisible: () -> Boolean = { true },
 ) {
     val editButtonViewModel =
@@ -245,12 +230,6 @@ private fun ContentScope.FooterBar(
         Row(Modifier.weight(1f)) {
             Spacer(modifier = Modifier.weight(1f))
             EditModeButton(viewModel = editButtonViewModel, isVisible = isVisible())
-            IconButton(onClick = { sectionEditModeViewModel.startEditingSections() }) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = stringResource(R.string.qs_section_edit_button)
-                )
-            }
         }
     }
 }

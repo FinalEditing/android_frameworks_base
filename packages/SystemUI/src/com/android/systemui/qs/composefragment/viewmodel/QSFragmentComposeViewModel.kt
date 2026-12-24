@@ -207,15 +207,6 @@ constructor(
         return containerViewModel.editModeViewModel.tilesForPicker
     }
 
-    fun addTileFromPicker(tile: EditTileViewModel) {
-        com.android.systemui.qs.panels.ui.compose.FloatingTileDragState.fallbackTiles[tile.tileSpec] = tile
-        sectionEditModeViewModel.addMainQSTile(
-            com.android.systemui.qs.panels.shared.model.FloatingTile(tile.tileSpec, com.android.systemui.qs.panels.shared.model.SectionType.TILES, 1, 1)
-        )
-        containerViewModel.editModeViewModel.addTile(tile.tileSpec)
-        closeTilePicker()
-    }
-
     var isQsExpanded by mutableStateOf(false)
 
     var isQsVisible by mutableStateOf(false)

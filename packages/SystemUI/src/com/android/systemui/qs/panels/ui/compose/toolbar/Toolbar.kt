@@ -83,6 +83,8 @@ fun Toolbar(
     viewModel: ToolbarViewModel,
     isFullyVisible: () -> Boolean,
     modifier: Modifier = Modifier,
+    // RisingOS: shown after the settings button, instead of the one that opens Google's edit mode.
+    editButton: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         val securityInfoCollapsed = viewModel.securityInfoShowCollapsed
@@ -98,6 +100,7 @@ fun Toolbar(
                         animatedContentScope = this@AnimatedContent,
                         viewModel = viewModel,
                         isFullyVisible = isFullyVisible,
+                        editButton = editButton,
                     )
                 } else {
                     SecurityInfo(
@@ -141,6 +144,8 @@ private fun SharedTransitionScope.StandardToolbarLayout(
     viewModel: ToolbarViewModel,
     isFullyVisible: () -> Boolean,
     modifier: Modifier = Modifier,
+    // RisingOS: shown after the settings button, instead of the one that opens Google's edit mode.
+    editButton: (@Composable () -> Unit)? = null,
 ) {
     Row(modifier) {
         // User switcher button
@@ -152,15 +157,19 @@ private fun SharedTransitionScope.StandardToolbarLayout(
         )
 
         // Edit mode button
-        val editModeButtonViewModel =
-            rememberViewModel("Toolbar") { viewModel.editModeButtonViewModelFactory.create() }
-        EditModeButton(editModeButtonViewModel, isVisible = isFullyVisible())
+        if (editButton == null) {
+            val editModeButtonViewModel =
+                rememberViewModel("Toolbar") { viewModel.editModeButtonViewModelFactory.create() }
+            EditModeButton(editModeButtonViewModel, isVisible = isFullyVisible())
+        }
 
         // Settings button
         IconButton(
             model = viewModel.settingsButtonViewModel,
             modifier = Modifier.sysuiResTag("settings_button_container"),
         )
+
+        editButton?.invoke()
 
         // Security info button
         SecurityInfo(

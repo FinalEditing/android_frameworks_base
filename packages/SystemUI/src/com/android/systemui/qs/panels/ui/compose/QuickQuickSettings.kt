@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,7 +51,6 @@ fun ContentScope.QuickQuickSettings(
     val sizedTiles = viewModel.tileViewModels
     val tiles = sizedTiles.fastMap { it.tile }
     val squishiness by viewModel.squishinessViewModel.squishiness.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxTiles = if (isLandscape) QQS_EDIT_GRID_COLUMNS else QQS_EDIT_GRID_MAX_TILES
@@ -80,7 +78,6 @@ fun ContentScope.QuickQuickSettings(
                     tile = it.tile,
                     iconOnly = true,
                     squishiness = { squishiness },
-                    coroutineScope = scope,
                     tileHapticsViewModelFactory = viewModel.tileHapticsViewModelFactory,
                     // There should be no QuickQuickSettings when the details view is enabled.
                     detailsViewModel = null,

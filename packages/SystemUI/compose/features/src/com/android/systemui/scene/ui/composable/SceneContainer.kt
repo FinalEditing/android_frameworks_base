@@ -315,6 +315,7 @@ private fun InternalSceneContainer(
         rememberSwipeSourceDetector(
             statusBarHeightPx = viewModel.statusBarHeightPx,
             useSplitEdgeGesture = viewModel.useSplitEdgeGestureDetection,
+            quickPulldownSplitRatio = viewModel.quickPulldownSplitRatio,
         )
 
     val aodOrDozing = viewModel.isAodOrDozing
@@ -478,11 +479,13 @@ private fun InternalSceneContainer(
 private fun rememberSwipeSourceDetector(
     statusBarHeightPx: Int,
     useSplitEdgeGesture: Boolean,
+    quickPulldownSplitRatio: Float?,
 ): SwipeSourceDetector {
     val layoutDirection = LocalLayoutDirection.current
     val localResources = LocalResources.current
     val ltrSplitRatio =
-        ResourcesCompat.getFloat(localResources, R.dimen.config_invocationGestureSplitRatio)
+        quickPulldownSplitRatio
+            ?: ResourcesCompat.getFloat(localResources, R.dimen.config_invocationGestureSplitRatio)
 
     return remember(statusBarHeightPx, useSplitEdgeGesture, layoutDirection, ltrSplitRatio) {
         val dynamicSizeEdgeDetector = DynamicSizeEdgeDetector { statusBarHeightPx }

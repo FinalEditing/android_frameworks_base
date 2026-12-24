@@ -18,25 +18,36 @@ package com.android.systemui.rising.scene.qs
 
 import android.content.Context
 import com.android.systemui.dagger.qualifiers.Application
+import com.android.systemui.qs.panels.domain.interactor.QqsTilesInteractor
 import com.android.systemui.qs.composefragment.OneUiTileStore
 import com.android.systemui.qs.flags.MistQsMode
 import com.android.systemui.qs.panels.ui.viewmodel.SectionEditModeViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** The RisingOS Quick Settings styles. */
+/** The Quick Settings styles, selected with [MistQsMode]. */
 enum class RisingQsStyle {
     /** The RisingOS default: the OneUI layout with sections and the OneUI tile container. */
     OneUi,
-    /** The Modular (Mist) style, selected with MistQsMode. */
-    Modular;
+    /** The Modular (Mist) style. */
+    Modular,
+    /** Google's Quick Settings, without changes. */
+    Stock;
 
     companion object {
         /** The style SystemUI was started with (MistQsMode restarts SystemUI when it changes). */
         val current: RisingQsStyle
-            get() = if (MistQsMode.isEnabled) Modular else OneUi
+            get() =
+                when {
+                    MistQsMode.isEnabled -> Modular
+                    MistQsMode.isStock -> Stock
+                    else -> OneUi
+                }
     }
 }
 
@@ -51,8 +62,10 @@ class RisingQsStyleViewModel
 constructor(
     @Application context: Context,
     val sectionEditModeViewModel: SectionEditModeViewModel,
-    /** For the Modular style, see [RisingModularQsDependencies]. */
-    val modular: RisingModularQsDependencies,
+    /** The tiles of the collapsed panel (QQS), edited on the QQS tab of the tile picker. */
+    val qqsTilesInteractor: QqsTilesInteractor,
+    /** Draws the QS fragment UI inside the scene container. */
+    val sceneQsHost: RisingSceneQsHost,
 ) {
     /**
      * The tiles inside the OneUI tile container, stored in the same preferences as the RisingOS
@@ -75,6 +88,29 @@ constructor(
         _isEditingOneUi.value = false
     }
 
+    private val _isTilePickerOpen = MutableStateFlow(false)
+    /** Whether the OneUI tile picker (the RisingOS "add tiles" screen) is shown. */
+    val isTilePickerOpen: StateFlow<Boolean> = _isTilePickerOpen.asStateFlow()
+
+    fun openTilePicker() {
+        _isTilePickerOpen.value = true
+    }
+
+    fun closeTilePicker() {
+        _isTilePickerOpen.value = false
+    }
+
+    /** Whether anything of the OneUI layout is being edited. */
+    val isEditing: Flow<Boolean> =
+        combine(
+                sectionEditModeViewModel.isEditingSections,
+                isEditingOneUi,
+                isTilePickerOpen,
+            ) { sections, oneUi, picker ->
+                sections || oneUi || picker
+            }
+            .distinctUntilChanged()
+
     private companion object {
         const val ONE_UI_PREFS = "qs_oneui_layout"
     }
@@ -82,6 +118,7 @@ constructor(
     /** Leaves every RisingOS edit mode, for example when the Quick Settings content goes away. */
     fun stopEditing() {
         _isEditingOneUi.value = false
+        _isTilePickerOpen.value = false
         sectionEditModeViewModel.stopEditingSections()
     }
 }

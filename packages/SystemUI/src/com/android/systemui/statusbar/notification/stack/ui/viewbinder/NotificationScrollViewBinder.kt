@@ -29,6 +29,7 @@ import com.android.systemui.dump.DumpManager
 import com.android.systemui.lifecycle.WindowLifecycleState
 import com.android.systemui.lifecycle.repeatWhenAttached
 import com.android.systemui.lifecycle.viewModel
+import com.android.systemui.rising.scene.qs.RisingSceneQsHost
 import com.android.systemui.scene.shared.flag.SceneContainerFlag
 import com.android.systemui.shade.shared.flag.DualShadeFlag
 import com.android.systemui.statusbar.notification.shared.NsslTouchDispatchFix
@@ -58,6 +59,7 @@ constructor(
     private val view: NotificationScrollView,
     private val viewModelFactory: NotificationScrollViewModel.Factory,
     private val risingStacksController: RisingStacksController? = null,
+    private val risingSceneQsHost: RisingSceneQsHost? = null,
 ) : FlowDumperImpl(dumpManager) {
 
     private val viewLeftOffset = MutableStateFlow(0).dumpValue("viewLeftOffset")
@@ -67,7 +69,7 @@ constructor(
         if (trueView.top != 0) {
             Log.w("NSSL", "Expected $trueView to have top==0")
         }
-        viewLeftOffset.value = trueView.left
+        viewLeftOffset.value = trueView.left + trueView.translationX.toInt()
     }
 
     fun bindWhileAttached(): DisposableHandle {
@@ -95,6 +97,15 @@ constructor(
                         viewLeftOffset = viewLeftOffset,
                     )
                     .collectTraced { view.setClippingShape(it) }
+            }
+
+            risingSceneQsHost?.let { host ->
+                launch {
+                    host.notificationsSwipe.collect { swipe ->
+                        view.asView().translationX = -view.asView().width * swipe
+                        updateViewPosition()
+                    }
+                }
             }
 
             launch { viewModel.shelfWidthFraction.collectTraced { view.setShelfWidthFraction(it) } }

@@ -45,8 +45,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import com.android.compose.animation.scene.ContentScope
 import com.android.compose.gesture.gesturesDisabled
 import com.android.compose.modifiers.thenIf
-import com.android.systemui.brightness.ui.compose.BrightnessSliderContainer
 import com.android.systemui.brightness.ui.compose.ContainerColors
+import com.android.systemui.brightness.ui.compose.stock.BrightnessSliderContainer
 import com.android.systemui.common.ui.composable.motionDriverOnCoordinates
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.headline.shared.StatusBarHeadline

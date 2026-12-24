@@ -16,22 +16,15 @@
 
 package com.android.systemui.qs.footer.ui.compose
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
@@ -52,8 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -66,7 +59,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.android.compose.animation.scene.ContentScope
 import com.android.compose.lifecycle.LaunchedEffectWithLifecycle
 import com.android.compose.theme.LocalAndroidColorScheme
 import com.android.compose.theme.colorAttr
@@ -79,42 +71,9 @@ import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsForegroundServicesButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsSecurityButtonViewModel
 import com.android.systemui.qs.footer.ui.viewmodel.FooterActionsViewModel
-import com.android.systemui.qs.shared.ui.QuickSettings
-import com.android.systemui.qs.ui.composable.QuickSettingsTheme
 import com.android.systemui.qs.ui.compose.borderOnFocus
 import com.android.systemui.res.R
 import kotlinx.coroutines.launch
-
-@Composable
-fun ContentScope.FooterActionsWithAnimatedVisibility(
-    viewModel: FooterActionsViewModel,
-    isCustomizing: Boolean,
-    customizingAnimationDuration: Int,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedVisibility(
-        visible = !isCustomizing,
-        enter =
-            expandVertically(
-                animationSpec = tween(customizingAnimationDuration),
-                initialHeight = { 0 },
-            ) + fadeIn(tween(customizingAnimationDuration)),
-        exit =
-            shrinkVertically(
-                animationSpec = tween(customizingAnimationDuration),
-                targetHeight = { 0 },
-            ) + fadeOut(tween(customizingAnimationDuration)),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        QuickSettingsTheme {
-            // This view has its own horizontal padding
-            // TODO(b/321716470) This should use a lifecycle tied to the scene.
-            Element(QuickSettings.Elements.FooterActions, Modifier) {
-                FooterActions(viewModel = viewModel)
-            }
-        }
-    }
-}
 
 /** The Quick Settings footer actions row. */
 @Composable

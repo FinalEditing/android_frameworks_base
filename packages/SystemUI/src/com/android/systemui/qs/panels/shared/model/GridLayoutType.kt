@@ -26,5 +26,8 @@ interface GridLayoutType
 /** Grid type representing a scrollable vertical grid. */
 data object InfiniteGridLayoutType : GridLayoutType
 
+/** Google's [InfiniteGridLayoutType], for the "Stock Android" Quick Settings style. */
+data object StockGridLayoutType : GridLayoutType
+
 /** Grid type for a paginated list of tiles. It will delegate to some other layout type. */
 data object PaginatedGridLayoutType : GridLayoutType

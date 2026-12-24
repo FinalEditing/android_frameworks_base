@@ -59,6 +59,7 @@ import com.android.systemui.statusbar.notification.stack.domain.interactor.notif
 import com.android.systemui.statusbar.ui.systemBarUtilsState
 import com.android.systemui.supervision.ui.composable.supervisionScene
 import com.android.systemui.util.compose.state.snapshotFlowBuilder
+import com.android.systemui.util.settings.fakeSettings
 import com.android.systemui.wallpapers.domain.interactor.wallpaperInteractorFaked
 import com.android.systemui.wallpapers.ui.viewmodel.wallpaperViewModel
 import com.android.systemui.window.domain.interactor.windowRootViewBlurInteractor
@@ -171,6 +172,7 @@ val Kosmos.sceneTransitionBlurViewModel by Fixture {
         shadeModeInteractor = shadeModeInteractor,
         desktopModeInteractor = desktopModeInteractor,
         shadeDisplaysInteractor = shadeDisplaysInteractor,
+        systemSettings = fakeSettings,
     )
 }
 

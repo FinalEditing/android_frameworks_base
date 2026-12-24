@@ -17,6 +17,7 @@
 package com.android.systemui.scene.ui.viewmodel
 
 import android.os.Build
+import android.os.UserHandle
 import android.util.Log
 import android.util.MathUtils.max
 import android.view.Display
@@ -52,6 +53,8 @@ import com.android.systemui.scene.shared.model.Overlays
 import com.android.systemui.scene.shared.model.Scenes
 import com.android.systemui.shade.domain.interactor.ShadeDisplaysInteractor
 import com.android.systemui.shade.domain.interactor.ShadeModeInteractor
+import com.android.systemui.util.settings.SettingsProxyExt.observerFlow
+import com.android.systemui.util.settings.SystemSettings
 import com.android.systemui.wallpapers.domain.interactor.WallpaperInteractor
 import com.android.systemui.window.domain.interactor.WindowRootViewBlurInteractor
 import com.android.systemui.window.logging.BlurLogger
@@ -66,6 +69,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -91,7 +95,33 @@ constructor(
     private val shadeModeInteractor: ShadeModeInteractor,
     private val desktopModeInteractor: DesktopModeInteractor,
     private val shadeDisplaysInteractor: ShadeDisplaysInteractor,
+    private val systemSettings: SystemSettings,
 ) : HydratedActivatable(true) {
+
+    /** The QS backdrop blur strength of the user, as a fraction of the shade blur. */
+    private val qsBackdropBlurFraction: Float by
+        systemSettings
+            .observerFlow(UserHandle.USER_ALL, QS_BACKDROP_BLUR_STRENGTH)
+            .onStart { emit(Unit) }
+            .map { readQsBackdropBlurFraction() }
+            .hydratedStateOf(readQsBackdropBlurFraction())
+
+    private fun readQsBackdropBlurFraction(): Float =
+        systemSettings
+            .getIntForUser(QS_BACKDROP_BLUR_STRENGTH, 100, UserHandle.USER_CURRENT)
+            .coerceIn(0, 100) / 100f
+
+    /** Blur of the shade behind QS and the notifications, scaled by the user's strength. */
+    private val shadeBlurRadius: Float
+        get() {
+            if (!isBlurredWallpaperOnShadeSupported) return 0f
+            // Like the legacy depth controller, the strength applies to the unlocked shade only.
+            return if (deviceEntryInteractor.isDeviceEntered.value) {
+                blurConfig.maxBlurRadiusPx * qsBackdropBlurFraction
+            } else {
+                blurConfig.maxBlurRadiusPx
+            }
+        }
 
     private val isShadeOnDefaultDisplay: Boolean
         get() = shadeDisplaysInteractor.displayId.value == Display.DEFAULT_DISPLAY
@@ -355,22 +385,13 @@ constructor(
                             blurConfig.minBlurRadiusPx
                         }
                     Scenes.QuickSettings,
-                    Scenes.Shade ->
-                        if (isBlurredWallpaperOnShadeSupported) {
-                            blurConfig.maxBlurRadiusPx
-                        } else {
-                            0f
-                        }
+                    Scenes.Shade -> shadeBlurRadius
                     else -> blurConfig.minBlurRadiusPx
                 }
 
             is OverlayKey ->
                 if (this == Overlays.NotificationsShade || this == Overlays.QuickSettingsShade) {
-                    if (isBlurredWallpaperOnShadeSupported) {
-                        blurConfig.maxBlurRadiusPx
-                    } else {
-                        0f
-                    }
+                    shadeBlurRadius
                 } else {
                     blurConfig.maxBlurRadiusPx
                 }
@@ -460,6 +481,7 @@ constructor(
         private const val BLUR_SCALE_SHADE_LAUNCHER = 0.05f
         private const val BLUR_SCALE_SHADE_APP = 0.025f
         private const val TAG = "SceneTransitionBlur"
+        private const val QS_BACKDROP_BLUR_STRENGTH = "qs_backdrop_blur_strength"
         private val isLoggable
             get() = Log.isLoggable(TAG, Log.VERBOSE) || Build.IS_ENG
     }

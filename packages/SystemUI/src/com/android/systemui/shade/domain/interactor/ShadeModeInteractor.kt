@@ -23,6 +23,7 @@ import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.qs.flags.MistQsMode
 import com.android.systemui.scene.domain.SceneFrameworkTableLog
 import com.android.systemui.shade.data.repository.ShadeConfigRepository
 import com.android.systemui.shade.shared.flag.DualShadeFlag
@@ -112,6 +113,10 @@ constructor(
     private val isDualShadeEnabled: Boolean
         get() {
             if (!DualShadeFlag.isEnabled) {
+                return false
+            }
+            // RisingOS: the Modular QS style has its own split, made of the single shade scenes.
+            if (MistQsMode.isEnabled) {
                 return false
             }
 

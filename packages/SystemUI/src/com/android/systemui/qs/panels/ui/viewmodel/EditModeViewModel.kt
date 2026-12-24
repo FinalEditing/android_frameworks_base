@@ -32,6 +32,7 @@ import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.dagger.qualifiers.Main
 import com.android.systemui.qs.QSEditEvent
+import com.android.systemui.qs.flags.MistQsMode
 import com.android.systemui.qs.panels.domain.interactor.EditTilesListInteractor
 import com.android.systemui.qs.panels.domain.interactor.GridLayoutTypeInteractor
 import com.android.systemui.qs.panels.domain.interactor.TilesAvailabilityInteractor
@@ -255,7 +256,7 @@ constructor(
             if (moved && position == POSITION_AT_END) specs.size - 1 else position,
         )
 
-        _explicitTiles.value = specs.toSet()
+        setExplicitTiles(specs)
         currentTilesInteractor.setTiles(specs)
     }
 
@@ -275,12 +276,19 @@ constructor(
     }
 
     fun setTiles(tileSpecs: List<TileSpec>) {
-        _explicitTiles.value = tileSpecs.toSet()
-        
+        setExplicitTiles(tileSpecs)
+
         val currentTiles = currentTilesInteractor.currentTilesSpecs
         currentTilesInteractor.setTiles(tileSpecs)
         applicationScope.launch(bgDispatcher) {
             calculateDiffsAndEmitUiEvents(currentTiles, tileSpecs)
+        }
+    }
+
+    /** The Stock editor always follows the real tiles, so that its reset is not undone. */
+    private fun setExplicitTiles(tileSpecs: List<TileSpec>) {
+        if (!MistQsMode.isStock) {
+            _explicitTiles.value = tileSpecs.toSet()
         }
     }
 
