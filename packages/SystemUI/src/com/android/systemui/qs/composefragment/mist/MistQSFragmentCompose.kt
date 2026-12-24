@@ -1180,7 +1180,11 @@ constructor(
         val qqsPadding = viewModel.qqsHeaderHeight
         // Same default paddings as the OneUI QS.
         val headerSpacerPx = if (isLandscape) (qqsPadding / 3).coerceAtLeast(8) else qqsPadding
-        val topSpacerPx = with(LocalDensity.current) { (if (isLandscape) 8.dp else 70.dp).roundToPx() }
+        val sceneExtraTop = if (sceneHosted) 12.dp else 0.dp
+        val topSpacerPx =
+            with(LocalDensity.current) {
+                ((if (isLandscape) 8.dp else 70.dp) + sceneExtraTop).roundToPx()
+            }
         val topPaddingPx = headerSpacerPx + topSpacerPx
         val collapsedHeaderOffset = 0
         val bottomPadding = viewModel.qqsBottomPadding
