@@ -459,6 +459,13 @@ public class Clock extends TextView implements
         setTextColor(lastDynamicColor);
     }
 
+    /** Sets the tint when the clock is hosted in compose, where it gets no dark changes. */
+    public void setDynamicColor(int color) {
+        lastDynamicColor = color;
+        if (useStaticColor) return;
+        setTextColor(color);
+    }
+
     public void setStaticColor(boolean enable) {
         useStaticColor = enable;
         if (!useStaticColor && lastDynamicColor != -1) {

@@ -940,18 +940,16 @@ private fun addCenterAndEndClockComposables(
         ),
         centeredArea.indexOfChild(centeredArea.requireViewById<View>(R.id.clock_center)),
     )
-    phoneStatusBarView.requireViewById<ViewGroup>(R.id.status_bar_end_side_content).apply {
-        addView(
+    phoneStatusBarView
+        .requireViewById<ViewGroup>(R.id.status_bar_end_side_content)
+        .addBeforeLogo(
             createPositionedClockView(
                 phoneStatusBarView.context,
                 ClockPosition.End,
                 clockViewModelFactory,
                 statusBarViewModel,
             ),
-            // The logo stays at the far end.
-            indexOfChild(requireViewById<View>(R.id.statusbar_logo_right)),
         )
-    }
 }
 
 private fun createPositionedClockView(
@@ -1018,10 +1016,15 @@ private fun StatusBarClock(
     val amPmStyle = statusBarViewModel.clockAmPmStyle
     val clockViewModel =
         rememberViewModel(traceName, key = amPmStyle) { clockViewModelFactory.create(amPmStyle) }
+    val options = rememberStatusBarClockOptions()
     WithAdaptiveTint(
         isDarkProvider = { bounds -> statusBarViewModel.areaDark.isDarkTheme(bounds) }
     ) { tint ->
-        Clock(clockViewModel = clockViewModel, textColor = tint, modifier = modifier)
+        if (options.isCustom) {
+            CustomStatusBarClock(chip = options.chip, tint = tint, modifier = modifier)
+        } else {
+            Clock(clockViewModel = clockViewModel, textColor = tint, modifier = modifier)
+        }
     }
 }
 
@@ -1232,12 +1235,13 @@ private fun addEndSideComposable(
         }
 
     phoneStatusBarView.findViewById<ViewGroup>(R.id.status_bar_end_side_content).apply {
-        // The logo stays at the far end.
-        addView(
-            systemStatusIconsComposeView,
-            indexOfChild(requireViewById<View>(R.id.statusbar_logo_right)),
-        )
+        addBeforeLogo(systemStatusIconsComposeView)
     }
+}
+
+/** Adds an end side view after the ones that are there, but keeps the logo at the very end. */
+private fun ViewGroup.addBeforeLogo(view: View) {
+    addView(view, indexOfChild(findViewById(R.id.statusbar_logo_right)))
 }
 
 /**
