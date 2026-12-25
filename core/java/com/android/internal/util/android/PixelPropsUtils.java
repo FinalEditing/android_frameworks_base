@@ -37,6 +37,7 @@ import android.os.Process;
 import android.os.SystemProperties;
 import android.os.UserHandle;
 import android.provider.Settings;
+import android.security.pif.PlayIntegritySpoofService;
 import android.util.ArraySet;
 import android.util.Log;
 
@@ -286,7 +287,8 @@ public final class PixelPropsUtils {
         if (!sIsExcluded
                 && ppTargets.contains(packageName)
                 && !sIsMainlineDevice
-                && sPixelPropsSpoofEnabled) {
+                && sPixelPropsSpoofEnabled
+                && !isIntegritySpoofed(packageName, processName)) {
 
             // Resolve model profile from cache, falling back to hardcoded defaults
             final boolean isTablet = isDeviceTablet(context);
@@ -349,6 +351,12 @@ public final class PixelPropsUtils {
             return;
         }
         applyAppSpecificProps(packageName);
+    }
+
+    /** DroidGuard shares the package of GMS, but already has the fingerprint of PIF. */
+    private static boolean isIntegritySpoofed(String packageName, String processName) {
+        return packageName.equals(PACKAGE_GMS)
+                && PlayIntegritySpoofService.getInstance().shouldSpoof(processName);
     }
 
     /** Build fields of [profile], including the ones an app can compare to the fingerprint. */
