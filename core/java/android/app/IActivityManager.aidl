@@ -1133,15 +1133,12 @@ interface IActivityManager {
     List<String> getSandboxEnabledSpoofSettings(String packageName, int userId);
     String getSandboxSpoofedSetting(String callingPackage, String settingName, int userId);
 
-    String getSpoofTrickyStoreTarget();
-
-    String getSpoofTrickyStoreKeyBox();
-
-    String getSpoofTrickyStorePatch();
+    IBinder getSpoofAttestationProcessor();
 
     Bundle getDuckRkpState();
     void setDuckRkpEnabled(boolean enabled);
     void provisionDuckRkp();
+    String getSpoofTrickyStoreKeyBox();
     void setSpoofTrickyStoreKeyBox(String keybox);
 
     void releaseMemory(int minAdj, int maxKillCount, boolean includeUIProcesses, boolean skipCamera);
