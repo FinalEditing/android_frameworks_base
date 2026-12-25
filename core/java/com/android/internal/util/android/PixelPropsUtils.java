@@ -92,10 +92,6 @@ public final class PixelPropsUtils {
     private static final Map<String, Object> propsToChangeGeneric;
     private static final Map<String, ArrayList<String>> propsToKeep;
 
-    // Pixel device codename ("mustang" = Pixel 10 Pro XL) used as the GMS spoof target
-    // for Mosey / Quick Share — Phenotype gates key on the exact model.
-    private static final String MOSEY_PIXEL_CODENAME = "mustang";
-
     private static volatile Set<String> mLauncherPkgs;
     private static volatile Set<String> mExemptedUidPkgs;
 
@@ -296,16 +292,16 @@ public final class PixelPropsUtils {
             final boolean isTablet = isDeviceTablet(context);
             Map<String, Object> resolvedProps = null;
             try {
-                // GMS is pinned to the Mosey codename so Quick Share Phenotype gates
+                // Quick Share's Phenotype gates only accept some models, so GMS always gets
+                // the newest phone for Mosey, whichever model or form factor is picked
                 final boolean moseySpoofEnabled = sPpTargets != null
                         && sPpTargets.contains("com.google.android.mosey");
-                final String defaultCodename = isTablet
-                        ? "tangorpro" : PixelDeviceRepository.getDefaultPhoneCodename();
+                final String newestPhone = PixelDeviceRepository.getDefaultPhoneCodename();
                 final String codename = (packageName.equals(PACKAGE_GMS) && moseySpoofEnabled)
-                        ? MOSEY_PIXEL_CODENAME
+                        ? newestPhone
                         : (sPpModel != null && !sPpModel.isEmpty()
                                 ? sPpModel
-                                : defaultCodename);
+                                : (isTablet ? "tangorpro" : newestPhone));
                 final PixelDeviceRepository.PixelProfile profile =
                         PixelDeviceRepository.getProfileByCodename(
                                 context, codename, isTablet);
