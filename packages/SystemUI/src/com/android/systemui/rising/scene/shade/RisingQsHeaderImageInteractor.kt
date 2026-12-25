@@ -69,6 +69,9 @@ constructor(
 ) {
     private val headerMachine by lazy { StatusBarHeaderMachine(context) }
 
+    /** Shared by all panels, so that the animation carries over between them. */
+    val player = QsHeaderImagePlayer()
+
     val config: StateFlow<QsHeaderImageConfig> =
         conflatedCallbackFlow {
                 var current = RisingQsHeaderImageConfig()
