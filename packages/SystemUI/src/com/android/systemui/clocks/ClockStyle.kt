@@ -990,8 +990,8 @@ class ClockStyle @JvmOverloads constructor(
         val color = if (scrim.shouldBlendWithMainColor()) {
             ColorUtils.blendARGB(scrim.colors.mainColor, tint, Color.alpha(tint) / 255f)
         } else tint
-        val scrimColor = (color and 0xFFFFFF) or
-            ((scrim.viewAlpha.coerceIn(0f, 1f) * 255f).toInt() shl 24)
+        val alpha = (scrim.viewAlpha.coerceIn(0f, 1f) * 255f).toInt()
+        val scrimColor = if (alpha == 255) 0 else (color and 0xFFFFFF) or (alpha shl 24)
         if (geometry.wallpaperScrimColor != scrimColor) {
             previewGeometries[key] = geometry.copy(wallpaperScrimColor = scrimColor)
         }
