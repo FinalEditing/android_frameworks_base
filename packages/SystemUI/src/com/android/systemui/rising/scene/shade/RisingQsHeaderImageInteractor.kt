@@ -27,10 +27,15 @@ import com.android.systemui.tuner.TunerService
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** The QS header image options, as the legacy NotificationPanelViewController read them. */
@@ -103,8 +108,19 @@ constructor(
             }
             .stateIn(applicationScope, SharingStarted.Eagerly, RisingQsHeaderImageConfig())
 
-    /** The current header image, while something collects it. */
-    val image: Flow<QsHeaderImage> = conflatedCallbackFlow {
+    /**
+     * The current header image. It stays loaded while the option is on: decoding it only once the
+     * shade opens is too late for the first half of the animation.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val image: StateFlow<QsHeaderImage> =
+        config
+            .map { it.isEnabled }
+            .distinctUntilChanged()
+            .flatMapLatest { isEnabled -> if (isEnabled) headerImages() else flowOf(NO_IMAGE) }
+            .stateIn(applicationScope, SharingStarted.Eagerly, NO_IMAGE)
+
+    private fun headerImages(): Flow<QsHeaderImage> = conflatedCallbackFlow {
         var last: Drawable? = null
         val observer =
             object : StatusBarHeaderMachine.IStatusBarHeaderMachineObserver {
@@ -128,6 +144,7 @@ constructor(
     }
 
     private companion object {
+        val NO_IMAGE = QsHeaderImage(null, force = true)
         const val STATUS_BAR_CUSTOM_HEADER = "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER
         const val STATUS_BAR_CUSTOM_HEADER_HEIGHT =
             "system:" + Settings.System.STATUS_BAR_CUSTOM_HEADER_HEIGHT

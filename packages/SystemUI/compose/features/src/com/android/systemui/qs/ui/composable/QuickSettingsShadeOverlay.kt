@@ -103,6 +103,8 @@ import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.development.ui.compose.BuildNumber
 import com.android.systemui.development.ui.viewmodel.BuildNumberViewModel
+import com.android.systemui.rising.scene.shade.QsHeaderImagePanelLayer
+import com.android.systemui.rising.scene.shade.QuickSettingsShadeHeaderImageElement
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.media.remedia.ui.compose.Media
 import com.android.systemui.media.remedia.ui.compose.MediaPresentationStyle
@@ -270,6 +272,12 @@ constructor(
                 enableTransparency = contentViewModel.isTransparencyEnabled,
                 addShadow = contentViewModel.addShadow,
                 onScrimClicked = contentViewModel::onScrimClicked,
+                backdrop = {
+                    QsHeaderImagePanelLayer(
+                        quickSettingsContainerViewModel.shadeHeaderViewModel.risingQsHeaderImageInteractor,
+                        QuickSettingsShadeHeaderImageElement,
+                    )
+                },
                 onBackgroundPlaced = { bounds, topRadius, bottomRadius ->
                     contentViewModel.onShadeOverlayBoundsChanged(bounds)
                     contentViewModel.onPanelShapeInWindowChanged(

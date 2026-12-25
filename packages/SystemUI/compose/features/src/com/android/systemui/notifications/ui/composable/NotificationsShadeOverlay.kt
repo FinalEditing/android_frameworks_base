@@ -55,6 +55,9 @@ import com.android.systemui.Flags
 import com.android.systemui.blur.ui.composable.blur
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.rising.scene.shade.NotificationsShadeHeaderImageElement
+import com.android.systemui.rising.scene.shade.RisingQsHeaderImageInteractor
+import com.android.systemui.rising.scene.shade.QsHeaderImagePanelLayer
 import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.keyguard.ui.composable.elements.LockscreenElements
 import com.android.systemui.lifecycle.rememberViewModel
@@ -97,6 +100,7 @@ constructor(
     private val jankMonitor: InteractionJankMonitor,
     private val lockscreenElements: LockscreenElements,
     private val risingDependencies: RisingNotificationsShadeDependencies,
+    private val risingQsHeaderImageInteractor: RisingQsHeaderImageInteractor,
 ) : Overlay {
     override val key = Overlays.NotificationsShade
 
@@ -185,6 +189,12 @@ constructor(
                     .container(shadeContainerState),
             onScrimClicked = viewModel::onScrimClicked,
             onBackgroundPlaced = { bounds, _, _ -> viewModel.onShadeOverlayBoundsChanged(bounds) },
+            backdrop = {
+                QsHeaderImagePanelLayer(
+                    risingQsHeaderImageInteractor,
+                    NotificationsShadeHeaderImageElement,
+                )
+            },
             header = {
                 if (viewModel.showHeader) {
                     val headerViewModel =

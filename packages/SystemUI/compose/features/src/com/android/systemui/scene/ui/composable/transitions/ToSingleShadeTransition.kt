@@ -47,6 +47,7 @@ fun TransitionBuilder.toSingleShadeTransition(
         fade(ShadeHeader.Elements.CollapsedContentStart)
         fade(ShadeHeader.Elements.CollapsedContentEnd)
         fade(ShadeHeader.Elements.PrivacyChip)
+        fade(QsHeaderImageElement)
     }
 
     fractionRange(start = .58f) {
@@ -60,7 +61,6 @@ fun TransitionBuilder.toSingleShadeTransition(
     }
 
     fade(Shade.Elements.BackgroundScrim)
-    fade(QsHeaderImageElement)
 
     if (!isLargeScreenPortrait) {
         translate(Notifications.Elements.NotificationScrim, Edge.Top, false)

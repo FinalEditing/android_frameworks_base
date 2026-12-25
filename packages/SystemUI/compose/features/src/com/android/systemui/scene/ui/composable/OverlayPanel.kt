@@ -86,6 +86,8 @@ fun ContentScope.OverlayPanel(
     modifier: Modifier = Modifier,
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
+    /** Drawn on the background of the panel, below the header and the content. */
+    backdrop: @Composable () -> Unit = {},
     header: @Composable () -> Unit,
     // RisingOS: applied to the panel, but not to the scrim behind it.
     panelModifier: Modifier = Modifier,
@@ -123,6 +125,7 @@ fun ContentScope.OverlayPanel(
                 enableTransparency = enableTransparency,
                 addShadow = addShadow && panelBackground.alpha > 0f,
                 onBackgroundPlaced = onBackgroundPlaced,
+                backdrop = backdrop,
                 header = header.takeIf { isFullWidth },
                 panelBackground = panelBackground,
                 content = content,
@@ -150,6 +153,7 @@ fun ContentScope.VerticalExpandContainer(
     addShadow: Boolean,
     onBackgroundPlaced: (bounds: Rect, topRadius: Float, bottomRadius: Float) -> Unit = { _, _, _ ->
     },
+    backdrop: @Composable () -> Unit = {},
     header: @Composable (() -> Unit)? = null,
     panelBackground: Color = Colors.panelBackground(enableTransparency),
     content: @Composable () -> Unit,
@@ -196,6 +200,7 @@ fun ContentScope.VerticalExpandContainer(
                     val topRadius = if (isTopRounded) bottomRadius else 0f
                     onBackgroundPlaced(bounds, topRadius, bottomRadius)
                 },
+        backdrop = backdrop,
         header = header,
         content = {
             Box(
@@ -232,6 +237,7 @@ private fun ContentScope.Panel(
     background: Color,
     spec: VerticalExpandContainerSpec,
     modifier: Modifier = Modifier,
+    backdrop: @Composable () -> Unit,
     header: (@Composable () -> Unit)?,
     content: @Composable () -> Unit,
 ) {
@@ -242,6 +248,7 @@ private fun ContentScope.Panel(
                 .verticalExpandContainerBackground(background, spec)
                 .consumePanelTaps()
     ) {
+        Box(Modifier.matchParentSize()) { backdrop() }
         Column {
             header?.invoke()
             content()

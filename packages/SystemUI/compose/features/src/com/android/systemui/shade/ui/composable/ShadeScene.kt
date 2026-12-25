@@ -416,9 +416,22 @@ private fun ContentScope.SingleShade(
         RisingQsHeaderImageLayer(
             headerViewModel.risingQsHeaderImageInteractor,
             Modifier.drawPunchHole {
-                notificationsPlaceholderViewModel.singleShadeRoundedRect(
-                    with(density) { animatedScrimCornerRadius.toPx() }
-                )
+                val scrim =
+                    notificationsPlaceholderViewModel.singleShadeRoundedRect(
+                        with(density) { animatedScrimCornerRadius.toPx() }
+                    )
+                // The scrim comes from the top of the screen when the shade opens. The header shows
+                // through it from the start, so only cut out where the scrim rests.
+                if (
+                    layoutState.isTransitioningFromOrTo(Scenes.Shade) &&
+                        !layoutState.isTransitioningBetween(Scenes.Shade, Scenes.QuickSettings)
+                ) {
+                    val restingTop =
+                        Notifications.Elements.NotificationScrim.targetOffset(Scenes.Shade)?.y
+                    scrim?.copy(top = restingTop ?: scrim.top)
+                } else {
+                    scrim
+                }
             },
         )
         SingleShadeNestedScrollLayout(
