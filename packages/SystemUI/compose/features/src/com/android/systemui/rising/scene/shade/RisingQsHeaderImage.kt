@@ -36,18 +36,48 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.draw.drawWithContent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.android.compose.animation.scene.ContentScope
+import com.android.compose.animation.scene.LowestZIndexContentPicker
+import com.android.compose.animation.scene.MovableElementKey
+import com.android.compose.animation.scene.util.ImmutableArraySet.Companion.immutableArraySetOf
+import com.android.systemui.scene.shared.model.Scenes
+
+/** The QS header image, shared by the collapsed shade and the Quick Settings below it. */
+val QsHeaderImageElement =
+    MovableElementKey(
+        "QsHeaderImage",
+        // Below the header and the tiles of both scenes.
+        LowestZIndexContentPicker(
+            contents = immutableArraySetOf(Scenes.Shade, Scenes.QuickSettings)
+        ),
+    )
 
 /**
- * The RisingOS QS header image, drawn at the top of the Quick Settings scene behind the header.
+ * The RisingOS QS header image, drawn at the top of the shade and of the Quick Settings scene,
+ * behind the header.
  * The image fades out at its bottom edge (a little more than half of its height, as in the legacy
  * shade) and the shadow setting dims it. Like before, it is not shown in landscape.
  */
 @Composable
-fun RisingQsHeaderImage(interactor: RisingQsHeaderImageInteractor, modifier: Modifier = Modifier) {
+fun ContentScope.RisingQsHeaderImageLayer(
+    interactor: RisingQsHeaderImageInteractor,
+    modifier: Modifier = Modifier,
+) {
     val config by interactor.config.collectAsStateWithLifecycle()
     if (!config.isEnabled) return
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) return
-    val image by interactor.image.collectAsStateWithLifecycle(initialValue = QsHeaderImage(null, true))
+
+    MovableElement(QsHeaderImageElement, modifier) {
+        content { QsHeaderImageContent(interactor, config) }
+    }
+}
+
+@Composable
+private fun QsHeaderImageContent(
+    interactor: RisingQsHeaderImageInteractor,
+    config: RisingQsHeaderImageConfig,
+) {
+    val image by interactor.image.collectAsStateWithLifecycle(initialValue = RisingQsHeaderImage(null, true))
     if (image.drawable == null) return
 
     val fadeFraction = 0.555f
@@ -61,8 +91,7 @@ fun RisingQsHeaderImage(interactor: RisingQsHeaderImageInteractor, modifier: Mod
         update = { view -> view.showHeaderImage(image) },
         onRelease = { view -> view.stopHeaderAnimation() },
         modifier =
-            modifier
-                .fillMaxWidth()
+            Modifier.fillMaxWidth()
                 .height(config.heightDp.dp)
                 .graphicsLayer {
                     alpha = (255 - config.shadow) / 255f
@@ -84,7 +113,7 @@ fun RisingQsHeaderImage(interactor: RisingQsHeaderImageInteractor, modifier: Mod
     )
 }
 
-private fun ImageView.showHeaderImage(image: QsHeaderImage) {
+private fun ImageView.showHeaderImage(image: RisingQsHeaderImage) {
     val next: Drawable = image.drawable ?: return
     var current = drawable
     if (current is TransitionDrawable && current.numberOfLayers > 0) {

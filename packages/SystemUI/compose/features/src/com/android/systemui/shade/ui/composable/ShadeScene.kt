@@ -16,6 +16,7 @@
 
 package com.android.systemui.shade.ui.composable
 
+import com.android.systemui.rising.scene.shade.RisingQsHeaderImageLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -93,6 +94,7 @@ import com.android.systemui.common.ui.compose.windowinsets.CutoutLocation
 import com.android.systemui.common.ui.compose.windowinsets.LocalDisplayCutout
 import com.android.systemui.compose.modifiers.sysuiResTag
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.headline.shared.StatusBarHeadline
 import com.android.systemui.lifecycle.ExclusiveActivatable
 import com.android.systemui.lifecycle.rememberViewModel
 import com.android.systemui.notifications.intelligence.rules.shared.NotificationRulesUi
@@ -411,6 +413,14 @@ private fun ContentScope.SingleShade(
             }
 
         ShadePanelScrim(viewModel.isTransparencyEnabled)
+        RisingQsHeaderImageLayer(
+            headerViewModel.risingQsHeaderImageInteractor,
+            Modifier.drawPunchHole {
+                notificationsPlaceholderViewModel.singleShadeRoundedRect(
+                    with(density) { animatedScrimCornerRadius.toPx() }
+                )
+            },
+        )
         SingleShadeNestedScrollLayout(
             shadeSession = shadeSession,
             viewModel = notificationsPlaceholderViewModel,
@@ -594,6 +604,7 @@ private fun ContentScope.SplitShade(
                 .thenIf(brightnessMirrorShowing) { Modifier.gesturesDisabled() }
     ) {
         ShadePanelScrim(viewModel.isTransparencyEnabled)
+        RisingQsHeaderImageLayer(headerViewModel.risingQsHeaderImageInteractor)
 
         Column(modifier = Modifier.fillMaxSize()) {
             CollapsedShadeHeader(

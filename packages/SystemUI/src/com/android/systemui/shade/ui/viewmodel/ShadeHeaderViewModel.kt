@@ -109,7 +109,7 @@ constructor(
     @ShadeDisplayAware systemBarUtilsState: SystemBarUtilsState,
     @Assisted private val ignoreTestHarness: Boolean,
     risingShadeHeaderInteractor: RisingShadeHeaderInteractor,
-    /** RisingOS QS header image, drawn by the Quick Settings scene. */
+    /** RisingOS QS QS header image, drawn by the shade and the Quick Settings scenes. */
     val risingQsHeaderImageInteractor: RisingQsHeaderImageInteractor,
     private val batteryMeterViewControllerFactory: BatteryMeterViewController.Factory,
 ) : HydratedActivatable() {
