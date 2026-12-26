@@ -125,8 +125,15 @@ public class NotificationShelf extends ActivatableNotificationView {
     private boolean mCanInteract;
     private NotificationStackScrollLayout mHostLayout;
     private NotificationRoundnessManager mRoundnessManager;
+    private static final int STYLE_PILL = 0;
+    private static final int STYLE_CIRCLES = 1;
+    private static final int STYLE_CLEAN = 2;
+
     private ContentObserver mNotificationDesignObserver;
-    private boolean mAlignToCenter = false;
+    private int mHorizontalAlignment = NotificationIconContainer.ALIGN_LEFT;
+    private int mIconStyle = STYLE_PILL;
+    private int mVerticalOffsetPx = 0;
+    private int mHorizontalMarginPx = 0;
     private boolean mMotoCompactNotificationsEnabled;
     private boolean mMotoCompactDesign;
     private int mMotoCompactIconSpacing;
@@ -218,13 +225,37 @@ public class NotificationShelf extends ActivatableNotificationView {
             @Override
             public void onChange(boolean selfChange) {
                 updateNotificationDesignSettings();
+                if (mHostLayout != null) {
+                    updateMotoCompactDesign();
+                }
                 if (mAmbientState != null && mHostLayout != null) {
                     updateAppearance();
+                    mHostLayout.requestLayout();
                 }
             }
         };
         mContext.getContentResolver().registerContentObserver(
                 Settings.System.getUriFor(Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED),
+                false,
+                mNotificationDesignObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.LOCKSCREEN_NOTIF_ICONS_ALIGNMENT),
+                false,
+                mNotificationDesignObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.LOCKSCREEN_NOTIF_ICONS_STYLE),
+                false,
+                mNotificationDesignObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.LOCKSCREEN_NOTIF_ICONS_OFFSET_Y),
+                false,
+                mNotificationDesignObserver,
+                UserHandle.USER_ALL);
+        mContext.getContentResolver().registerContentObserver(
+                Settings.System.getUriFor(Settings.System.LOCKSCREEN_NOTIF_ICONS_MARGIN_X),
                 false,
                 mNotificationDesignObserver,
                 UserHandle.USER_ALL);
@@ -244,16 +275,28 @@ public class NotificationShelf extends ActivatableNotificationView {
     }
 
     private void updateNotificationDesignSettings() {
-        mAlignToCenter = isCenterAlignmentEnabled();
+        mHorizontalAlignment = readHorizontalAlignment();
+        mIconStyle = readIconStyle();
+        final float density = getResources().getDisplayMetrics().density;
+        final int offsetYDp = Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                Settings.System.LOCKSCREEN_NOTIF_ICONS_OFFSET_Y,
+                0,
+                UserHandle.USER_CURRENT);
+        final int marginXDp = Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                Settings.System.LOCKSCREEN_NOTIF_ICONS_MARGIN_X,
+                0,
+                UserHandle.USER_CURRENT);
+        mVerticalOffsetPx = Math.round(MathUtils.constrain(offsetYDp, -120, 180) * density);
+        mHorizontalMarginPx = Math.round(MathUtils.constrain(marginXDp, 0, 64) * density);
         applyAlignToCenterToChildren();
         final boolean wasEnabled = mMotoCompactNotificationsEnabled;
-        mMotoCompactNotificationsEnabled =
-                Settings.Secure.getIntForUser(mContext.getContentResolver(),
-                        Settings.Secure.LOCK_SCREEN_NOTIFICATION_MINIMALISM, 1,
-                        UserHandle.USER_CURRENT) == 1
+        final boolean minimalismEnabled = NotificationMinimalism.isEnabled()
                 && Settings.Secure.getIntForUser(mContext.getContentResolver(),
-                        Settings.Secure.LOCK_SCREEN_MOTO_COMPACT_NOTIFICATIONS, 0,
+                        Settings.Secure.LOCK_SCREEN_NOTIFICATION_MINIMALISM, 1,
                         UserHandle.USER_CURRENT) == 1;
+        mMotoCompactNotificationsEnabled = minimalismEnabled && mIconStyle == STYLE_CIRCLES;
         if (wasEnabled != mMotoCompactNotificationsEnabled && mHostLayout != null) {
             mHostLayout.onMotoCompactDesignChanged();
         }
@@ -392,27 +435,96 @@ public class NotificationShelf extends ActivatableNotificationView {
         return mMotoCompactApps.size();
     }
 
-    private boolean isCenterAlignmentEnabled() {
-        return Settings.System.getIntForUser(
+    private int readHorizontalAlignment() {
+        if (!NotificationMinimalism.isEnabled()) {
+            return NotificationIconContainer.ALIGN_LEFT;
+        }
+        int raw = Settings.System.getIntForUser(
                 mContext.getContentResolver(),
-                Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
-                0,
-                UserHandle.USER_CURRENT) == 1;
+                Settings.System.LOCKSCREEN_NOTIF_ICONS_ALIGNMENT,
+                -1,
+                UserHandle.USER_CURRENT);
+        if (raw < 0) {
+            int legacyCenter = Settings.System.getIntForUser(
+                    mContext.getContentResolver(),
+                    Settings.System.NOTIFICATION_ICONS_CENTER_ALIGNED,
+                    0,
+                    UserHandle.USER_CURRENT);
+            return legacyCenter == 1
+                    ? NotificationIconContainer.ALIGN_CENTER
+                    : NotificationIconContainer.ALIGN_LEFT;
+        }
+        return MathUtils.constrain(raw,
+                NotificationIconContainer.ALIGN_LEFT,
+                NotificationIconContainer.ALIGN_RIGHT);
+    }
+
+    private int readIconStyle() {
+        if (!NotificationMinimalism.isEnabled()) {
+            return STYLE_PILL;
+        }
+        int raw = Settings.System.getIntForUser(
+                mContext.getContentResolver(),
+                Settings.System.LOCKSCREEN_NOTIF_ICONS_STYLE,
+                -1,
+                UserHandle.USER_CURRENT);
+        if (raw < 0) {
+            int legacyMoto = Settings.Secure.getIntForUser(
+                    mContext.getContentResolver(),
+                    Settings.Secure.LOCK_SCREEN_MOTO_COMPACT_NOTIFICATIONS,
+                    0,
+                    UserHandle.USER_CURRENT);
+            return legacyMoto == 1 ? STYLE_CIRCLES : STYLE_PILL;
+        }
+        return MathUtils.constrain(raw, STYLE_PILL, STYLE_CLEAN);
+    }
+
+    private float getLockscreenDesignFactor() {
+        if (mAmbientState == null) return 0f;
+        final boolean onLockscreen = SceneContainerFlag.isEnabled()
+                ? mAmbientState.isCurrentSceneLockscreen()
+                : mAmbientState.isOnKeyguard();
+        if (!onLockscreen) return 0f;
+        final float fractionToShade = SceneContainerFlag.isEnabled()
+                ? Interpolators.STANDARD.getInterpolation(mAmbientState.getLStoShadeProgress())
+                : Interpolators.STANDARD.getInterpolation(mAmbientState.getFractionToShade());
+        return 1f - MathUtils.constrain(fractionToShade, 0f, 1f);
+    }
+
+    private int getEffectiveHorizontalEdgeInsetPx() {
+        return Math.round(mHorizontalMarginPx * getLockscreenDesignFactor());
+    }
+
+    private float computeShelfLeft(float fullWidth, float actualWidth) {
+        final float maxLeft = Math.max(0f, fullWidth - actualWidth);
+        final float margin = getEffectiveHorizontalEdgeInsetPx();
+        if (mHorizontalAlignment == NotificationIconContainer.ALIGN_CENTER) {
+            return maxLeft / 2f;
+        } else if (mHorizontalAlignment == NotificationIconContainer.ALIGN_RIGHT) {
+            return Math.max(0f, maxLeft - margin);
+        } else {
+            return Math.min(margin, maxLeft);
+        }
     }
 
     private void applyAlignToCenterToChildren() {
         if (mShelfIcons instanceof NotificationShelfIconContainer) {
-            ((NotificationShelfIconContainer) mShelfIcons).setAlignToCenter(isShelfCentered());
+            NotificationShelfIconContainer container = (NotificationShelfIconContainer) mShelfIcons;
+            container.setShelfHorizontalAlignment(mHorizontalAlignment);
+            container.setShelfEdgeInset(getEffectiveHorizontalEdgeInsetPx());
         }
     }
 
     private boolean isShelfCentered() {
-        return mAlignToCenter || mMotoCompactDesign;
+        return mHorizontalAlignment == NotificationIconContainer.ALIGN_CENTER;
     }
 
     public void setAlignToCenter(boolean alignToCenter) {
-        if (mAlignToCenter == alignToCenter) return;
-        mAlignToCenter = alignToCenter;
+        int next = alignToCenter
+                ? NotificationIconContainer.ALIGN_CENTER
+                : NotificationIconContainer.ALIGN_LEFT;
+        if (mHorizontalAlignment == next) return;
+        mHorizontalAlignment = next;
         applyAlignToCenterToChildren();
         updateIfNeeded();
     }
@@ -598,6 +710,14 @@ public class NotificationShelf extends ActivatableNotificationView {
                     yTranslation = Math.max(yTranslation, hunBottom + mPaddingBetweenElements);
                 }
             }
+            final float lockFactor = getLockscreenDesignFactor();
+            if (NotificationMinimalism.isEnabled() && lockFactor > 0f && mVerticalOffsetPx != 0
+                    && mHostLayout != null) {
+                final float minTop = mStatusBarHeight;
+                final float maxTop = Math.max(minTop, mHostLayout.getHeight() - viewState.height);
+                yTranslation = MathUtils.constrain(
+                        yTranslation + mVerticalOffsetPx * lockFactor, minTop, maxTop);
+            }
             viewState.setYTranslation(yTranslation, "NotificationShelf.updateState.visible");
         }
         updateIfNeeded();
@@ -611,9 +731,14 @@ public class NotificationShelf extends ActivatableNotificationView {
         if (mShelfIcons != null) {
             mShelfIcons.setAlignToEnd(isAlignedToEnd());
             mShelfIcons.setActualLayoutWidth((int) actualWidth);
+            applyAlignToCenterToChildren();
         }
-        if (isShelfCentered()) {
-            setCenteredBackground(actualWidth);
+        if (NotificationMinimalism.isEnabled()) {
+            final int pillWidth = (int) actualWidth;
+            setBackgroundWidth(pillWidth);
+            if (mBackgroundNormal != null) {
+                mBackgroundNormal.setTranslationX(computeShelfLeft(getWidth(), pillWidth));
+            }
         } else {
             setBackgroundWidth((int) actualWidth);
             if (mBackgroundNormal != null) {
@@ -621,17 +746,6 @@ public class NotificationShelf extends ActivatableNotificationView {
             }
         }
         mActualWidth = actualWidth;
-    }
-
-    private void setCenteredBackground(float actualWidth) {
-        final int pillWidth = (int) actualWidth;
-        setBackgroundWidth(pillWidth);
-
-        if (mBackgroundNormal != null) {
-            final float screenWidth = getWidth();
-            final float leftOffset = (screenWidth - pillWidth) / 2f;
-            mBackgroundNormal.setTranslationX(leftOffset);
-        }
     }
 
     @Override
@@ -647,13 +761,12 @@ public class NotificationShelf extends ActivatableNotificationView {
     public void getBoundsOnScreen(Rect outRect, boolean clipToParent) {
         super.getBoundsOnScreen(outRect, clipToParent);
         final int actualWidth = getActualWidth();
-        if (isShelfCentered()) {
-            final int fullWidth = outRect.width();
-            final int left = outRect.left + (fullWidth - actualWidth) / 2;
+        if (NotificationMinimalism.isEnabled()) {
+            final int left = outRect.left + Math.round(computeShelfLeft(outRect.width(), actualWidth));
             outRect.left = left;
             outRect.right = left + actualWidth;
         } else {
-            final boolean alignedToRight = isAlignedToRight();
+            final boolean alignedToRight = isLayoutRtl();
             if (alignedToRight) {
                 outRect.left = outRect.right - actualWidth;
             } else {
@@ -703,11 +816,9 @@ public class NotificationShelf extends ActivatableNotificationView {
     public boolean pointInView(float localX, float localY, float slop) {
         final float left, right;
 
-        if (isShelfCentered()) {
-            final float screenWidth = getWidth();
-            final float actualWidth = getActualWidth();
-            left = (screenWidth - actualWidth) / 2f;
-            right = left + actualWidth;
+        if (NotificationMinimalism.isEnabled()) {
+            left = getShelfLeftBound();
+            right = getShelfRightBound();
         } else {
             left = getShelfLeftBound();
             right = getShelfRightBound();
@@ -725,6 +836,9 @@ public class NotificationShelf extends ActivatableNotificationView {
      */
     @VisibleForTesting
     public float getShelfLeftBound() {
+        if (NotificationMinimalism.isEnabled()) {
+            return computeShelfLeft(getWidth(), getActualWidth());
+        }
         if (isAlignedToRight()) {
             return getWidth() - getActualWidth();
         } else {
@@ -737,6 +851,9 @@ public class NotificationShelf extends ActivatableNotificationView {
      */
     @VisibleForTesting
     public float getShelfRightBound() {
+        if (NotificationMinimalism.isEnabled()) {
+            return getShelfLeftBound() + getActualWidth();
+        }
         if (isAlignedToRight()) {
             return getWidth();
         } else {
@@ -746,6 +863,9 @@ public class NotificationShelf extends ActivatableNotificationView {
 
     @VisibleForTesting
     public boolean isAlignedToRight() {
+        if (NotificationMinimalism.isEnabled()) {
+            return mHorizontalAlignment == NotificationIconContainer.ALIGN_RIGHT;
+        }
         return isAlignedToEnd() ^ isLayoutRtl();
     }
 
@@ -930,7 +1050,10 @@ public class NotificationShelf extends ActivatableNotificationView {
             }
             updateContinuousClipping(row);
         }
-        boolean hideBackground = isHidden;
+        boolean hideBackground = isHidden
+                || (NotificationMinimalism.isEnabled()
+                        && mIconStyle == STYLE_CLEAN
+                        && getLockscreenDesignFactor() > 0.5f);
         setHideBackground(hideBackground);
         if (mNotGoneIndex == -1) {
             mNotGoneIndex = notGoneIndex;

@@ -30,13 +30,19 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.database.ContentObserver;
 import android.hardware.usb.UsbManager;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.PowerSaveState;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.IndentingPrintWriter;
+
+import lineageos.providers.LineageSettings;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -80,6 +86,7 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
     private static final String TAG = "BatteryController";
 
     private static final String ACTION_LEVEL_TEST = "com.android.systemui.BATTERY_LEVEL_TEST";
+    public static final String BYPASS_CHARGING_ACTIVE_SETTING = "lineage_bypass_charging_active";
 
     private final Lazy<BatteryEstimateProvider> mEstimateProvider;
     private final EnhancedEstimates mEstimates;
@@ -105,8 +112,11 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
     private boolean mAodPowerSave;
     private boolean mForceNightModePowerSave;
     private boolean mWirelessCharging;
+    private boolean mIsHalBatteryDefender = false;
+    private boolean mIsBypassCharging = false;
     private boolean mIsBatteryDefender = false;
     private boolean mIsIncompatibleCharging = false;
+    private ContentObserver mBypassObserver;
     private boolean mTestMode = false;
     @VisibleForTesting
     boolean mHasReceivedBattery = false;
@@ -178,8 +188,53 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
         }
         mDemoModeController.addCallback(this);
         mDumpManager.registerDumpable(TAG, this);
+        registerBypassObserver();
+        updateBypassChargingState();
         updatePowerSave();
         updateEstimateInBackground();
+    }
+
+    private void registerBypassObserver() {
+        if (mBypassObserver != null) {
+            return;
+        }
+        mBypassObserver = new ContentObserver(mMainHandler) {
+            @Override
+            public void onChange(boolean selfChange, Uri uri) {
+                updateBypassChargingState();
+            }
+        };
+        try {
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor(BYPASS_CHARGING_ACTIVE_SETTING),
+                    false,
+                    mBypassObserver,
+                    UserHandle.USER_ALL);
+        } catch (Exception ignored) {
+            // ContentResolver may be unavailable in unit test environments.
+        }
+    }
+
+    private void updateBypassChargingState() {
+        boolean serviceBypassActive = false;
+        try {
+            serviceBypassActive = Settings.Global.getInt(
+                    mContext.getContentResolver(), BYPASS_CHARGING_ACTIVE_SETTING, 0) != 0;
+        } catch (Exception ignored) {
+            // Ignore in test environments without SettingsProvider.
+        }
+
+        final boolean isBypassCharging = mPluggedIn && serviceBypassActive;
+        final boolean isBatteryDefender = mIsHalBatteryDefender || isBypassCharging;
+
+        if (isBypassCharging != mIsBypassCharging) {
+            mIsBypassCharging = isBypassCharging;
+            fireIsBypassChargingChanged();
+        }
+        if (isBatteryDefender != mIsBatteryDefender) {
+            mIsBatteryDefender = isBatteryDefender;
+            fireIsBatteryDefenderChanged();
+        }
     }
 
     @Override
@@ -199,6 +254,8 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
         ipw.println(mCharged);
         ipw.print("mIsBatteryDefender=");
         ipw.println(mIsBatteryDefender);
+        ipw.print("mIsBypassCharging=");
+        ipw.println(mIsBypassCharging);
         ipw.print("mIsIncompatibleCharging=");
         ipw.println(mIsIncompatibleCharging);
         ipw.print("mPowerSave=");
@@ -252,6 +309,7 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
         cb.onBatteryUnknownStateChanged(mStateUnknown);
         cb.onWirelessChargingChanged(mWirelessCharging);
         cb.onIsBatteryDefenderChanged(mIsBatteryDefender);
+        cb.onIsBypassChargingChanged(mIsBypassCharging);
         cb.onIsIncompatibleChargingChanged(mIsIncompatibleCharging);
     }
 
@@ -306,11 +364,8 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
             }
 
             int chargingStatus = intent.getIntExtra(EXTRA_CHARGING_STATUS, CHARGING_POLICY_DEFAULT);
-            boolean isBatteryDefender = isBatteryDefenderMode(chargingStatus);
-            if (isBatteryDefender != mIsBatteryDefender) {
-                mIsBatteryDefender = isBatteryDefender;
-                fireIsBatteryDefenderChanged();
-            }
+            mIsHalBatteryDefender = isBatteryDefenderMode(chargingStatus);
+            updateBypassChargingState();
             if (mPluggedChargingSource != previousPluggedChargingSource) {
                 updatePowerSave();
             }
@@ -396,6 +451,11 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
     @Override
     public boolean isPluggedInWireless() {
         return mPluggedChargingSource == BatteryManager.BATTERY_PLUGGED_WIRELESS;
+    }
+
+    @Override
+    public boolean isBypassCharging() {
+        return mIsBypassCharging;
     }
 
     /**
@@ -573,6 +633,10 @@ public class BatteryControllerImpl extends BroadcastReceiver implements BatteryC
 
     private void fireIsBatteryDefenderChanged() {
         dispatchSafeChange((callback) -> callback.onIsBatteryDefenderChanged(mIsBatteryDefender));
+    }
+
+    private void fireIsBypassChargingChanged() {
+        dispatchSafeChange((callback) -> callback.onIsBypassChargingChanged(mIsBypassCharging));
     }
 
     private void fireIsIncompatibleChargingChanged() {

@@ -64,8 +64,10 @@ import android.content.IntentFilter;
 import android.content.pm.UserInfo;
 import android.content.res.ColorStateList;
 import android.content.res.Resources;
+import android.database.ContentObserver;
 import android.graphics.Color;
 import android.hardware.biometrics.BiometricSourceType;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.IBatteryPropertiesRegistrar;
@@ -97,6 +99,9 @@ import com.android.keyguard.logging.KeyguardLogger;
 import com.android.settingslib.Utils;
 import com.android.settingslib.fuelgauge.BatteryStatus;
 import com.android.systemui.Flags;
+import com.android.systemui.statusbar.policy.BatteryControllerImpl;
+
+import lineageos.providers.LineageSettings;
 import com.android.systemui.biometrics.AuthController;
 import com.android.systemui.biometrics.FaceHelpMessageDeferral;
 import com.android.systemui.biometrics.FaceHelpMessageDeferralFactory;
@@ -240,8 +245,11 @@ public class KeyguardIndicationController {
 
     /** Whether the battery defender is triggered. */
     private boolean mBatteryDefender;
+    /** Whether hardware bypass charging is actively engaged while plugged in. */
+    private boolean mBypassChargingActive;
     /** Whether the battery defender is triggered with the device plugged. */
     private boolean mEnableBatteryDefender;
+    private ContentObserver mBypassChargingObserver;
     private boolean mBatteryDead;
     private boolean mIncompatibleCharger;
     private float mChargingWattage;
@@ -485,6 +493,8 @@ public class KeyguardIndicationController {
 
         mStatusBarStateListener.onDozingChanged(mStatusBarStateController.isDozing());
         mStatusBarStateListener.onDreamingChanged(mStatusBarStateController.isDreaming());
+
+        registerBypassChargingObserver();
 
         mCurrentDivider = mContext.getResources().getInteger(R.integer.config_currentInfoDivider);
 
@@ -1381,7 +1391,11 @@ public class KeyguardIndicationController {
      * Assumption: device is charging
      */
     protected String computePowerIndication() {
-        if (mBatteryDefender) {
+        if (mBypassChargingActive) {
+            String percentage = NumberFormat.getPercentInstance().format(mBatteryLevel / 100f);
+            return mContext.getResources().getString(
+                    R.string.keyguard_plugged_in_bypass_charging, percentage);
+        } else if (mBatteryDefender) {
             String percentage = NumberFormat.getPercentInstance().format(mBatteryLevel / 100f);
             return mContext.getResources().getString(
                     R.string.keyguard_plugged_in_charging_limited, percentage);
@@ -1680,9 +1694,10 @@ public class KeyguardIndicationController {
             mBatteryLevel = status.level;
             mBatteryPresent = status.present;
             mTemperature = status.temperature;
-            mBatteryDefender = isBatteryDefender(status);
+            mBypassChargingActive = isBypassChargingActive(status);
+            mBatteryDefender = isBatteryDefender(status) || mBypassChargingActive;
             mBatteryDead = status.isDead();
-            // when the battery is overheated, device doesn't charge so only guard on pluggedIn:
+            // when the battery is overheated or in bypass, device doesn't charge so only guard on pluggedIn:
             mEnableBatteryDefender = mBatteryDefender && status.isPluggedIn();
             mIncompatibleCharger = status.incompatibleCharger.orElse(false);
             if (ScrimUtils.get().isKeyguardShowing()) {
@@ -1991,6 +2006,51 @@ public class KeyguardIndicationController {
     /** Return true if the device is under the battery defender mode. */
     protected boolean isBatteryDefender(BatteryStatus status) {
         return status.isBatteryDefender();
+    }
+
+    private void registerBypassChargingObserver() {
+        if (mBypassChargingObserver != null) {
+            return;
+        }
+        mBypassChargingObserver = new ContentObserver(mHandler) {
+            @Override
+            public void onChange(boolean selfChange, @Nullable Uri uri) {
+                final boolean wasBypass = mBypassChargingActive;
+                final boolean wasEnableDefender = mEnableBatteryDefender;
+                mBypassChargingActive = isBypassChargingActive(mBatteryStatus);
+                mBatteryDefender = (mBatteryStatus != null && isBatteryDefender(mBatteryStatus))
+                        || mBypassChargingActive;
+                mEnableBatteryDefender = mBatteryDefender
+                        && mBatteryStatus != null && mBatteryStatus.isPluggedIn();
+                if ((wasBypass != mBypassChargingActive
+                        || wasEnableDefender != mEnableBatteryDefender)
+                        && ScrimUtils.get().isKeyguardShowing()) {
+                    updateDeviceEntryIndication(false);
+                }
+            }
+        };
+        try {
+            mContext.getContentResolver().registerContentObserver(
+                    Settings.Global.getUriFor(BatteryControllerImpl.BYPASS_CHARGING_ACTIVE_SETTING),
+                    false,
+                    mBypassChargingObserver,
+                    UserHandle.USER_ALL);
+        } catch (Exception ignored) {
+            // ContentResolver unavailable in unit test contexts.
+        }
+    }
+
+    private boolean isBypassChargingActive(@Nullable BatteryStatus status) {
+        if (status == null || !status.isPluggedIn()) {
+            return false;
+        }
+        try {
+            return Settings.Global.getInt(
+                    mContext.getContentResolver(),
+                    BatteryControllerImpl.BYPASS_CHARGING_ACTIVE_SETTING, 0) != 0;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /** Return true if the device has power plugged in. */

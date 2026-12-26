@@ -91,8 +91,12 @@ constructor(
     }
 
     override fun addViews(constraintLayout: ConstraintLayout) {
-        shouldShowSmartspace = keyguardSmartspaceViewModel.isSmartspaceEnabled
-        if (!shouldShowSmartspace) return
+        removeViews(constraintLayout)
+        shouldShowSmartspace =
+            keyguardSmartspaceViewModel.isSmartspaceEnabled && !smartspaceController.isCustomClockEnabled
+        if (!shouldShowSmartspace) {
+            return
+        }
 
         smartspaceView =
             smartspaceController.buildAndConnectView(context)?.also {
@@ -126,8 +130,12 @@ constructor(
     }
 
     override fun bindData(constraintLayout: ConstraintLayout) {
-        if (!shouldShowSmartspace) return
+
         disposableHandle?.dispose()
+        disposableHandle = null
+        if (!keyguardSmartspaceViewModel.isSmartspaceEnabled || smartspaceController.isCustomClockEnabled) {
+            return
+        }
         disposableHandle =
             KeyguardSmartspaceViewBinder.bind(
                 constraintLayout,
@@ -138,7 +146,10 @@ constructor(
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
-        if (!shouldShowSmartspace) return
+        if (!keyguardSmartspaceViewModel.isSmartspaceEnabled || smartspaceController.isCustomClockEnabled) {
+            hideSmartspaceViews(constraintSet)
+            return
+        }
         val dateWeatherPaddingStart = KeyguardSmartspaceViewModel.getDateWeatherStartMargin(context)
         val smartspaceHorizontalPadding =
             KeyguardSmartspaceViewModel.getSmartspaceHorizontalMargin(context)
@@ -341,6 +352,25 @@ constructor(
         shouldShowSmartspace = false
     }
 
+    private fun hideSmartspaceViews(constraintSet: ConstraintSet) {
+        val ids = intArrayOf(
+            sharedR.id.bc_smartspace_view,
+            sharedR.id.date_smartspace_view,
+            sharedR.id.date_smartspace_view_large,
+            sharedR.id.weather_smartspace_view,
+            sharedR.id.weather_smartspace_view_large,
+        )
+        val existing = constraintSet.knownIds
+        constraintSet.apply {
+            for (id in ids) {
+                if (id in existing) {
+                    setVisibility(id, GONE)
+                    setAlpha(id, 0f)
+                }
+            }
+        }
+    }
+
     private fun updateVisibility(constraintSet: ConstraintSet, isLargeClockVisible: Boolean) {
 
         // This may update the visibility of the smartspace views
@@ -376,12 +406,9 @@ constructor(
                 setVisibility(sharedR.id.date_smartspace_view_large, GONE)
             }
 
-            // Custom clock styles draw their own date, so this one would sit over them.
+            // Custom clock styles draw their own date, so hide stock Smartspace views.
             if (smartspaceController.isCustomClockEnabled) {
-                setVisibility(sharedR.id.date_smartspace_view, GONE)
-                setAlpha(sharedR.id.date_smartspace_view, 0f)
-                setVisibility(sharedR.id.date_smartspace_view_large, GONE)
-                setAlpha(sharedR.id.date_smartspace_view_large, 0f)
+                hideSmartspaceViews(constraintSet)
             }
         }
     }

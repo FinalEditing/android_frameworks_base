@@ -413,9 +413,9 @@ fun CircleBatteryBody(
         // Draw colored arc representing charge level
         if (level != null && level > 0) {
             drawArc(
-                if (colors is BatteryColors.Custom) {
+                if (colors is BatteryColors.Custom || attr is BatteryGlyph.Defend) {
                     colors.fill
-                } else if (attr is BatteryGlyph.Bolt || attr is BatteryGlyph.Defend) {
+                } else if (attr is BatteryGlyph.Bolt) {
                     BatteryColors.DarkTheme.Charging.fill
                 } else if (attr is BatteryGlyph.Plus) {
                     BatteryColors.DarkTheme.PowerSave.fill

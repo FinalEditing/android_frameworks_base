@@ -7799,7 +7799,28 @@ public final class Settings {
         public static final String ADAPTIVE_PLAYBACK_TIMEOUT = "adaptive_playback_timeout";
 
         @android.annotation.Hide
+        @Readable
         public static final String NOTIFICATION_ICONS_CENTER_ALIGNED = "notification_icons_center_aligned";
+
+        @android.annotation.Hide
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_ALIGNMENT =
+                "lockscreen_notif_icons_alignment";
+
+        @android.annotation.Hide
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_STYLE =
+                "lockscreen_notif_icons_style";
+
+        @android.annotation.Hide
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_OFFSET_Y =
+                "lockscreen_notif_icons_offset_y";
+
+        @android.annotation.Hide
+        @Readable
+        public static final String LOCKSCREEN_NOTIF_ICONS_MARGIN_X =
+                "lockscreen_notif_icons_margin_x";
 
         @android.annotation.Hide
         public static final String LOCK_SCREEN_NOTIFICATIONS_ANCHOR_POSITION = "lock_screen_notifications_anchor_position";
