@@ -56,7 +56,7 @@ public class WifiIcons {
     }
 
     public static int[] getWifiConnectionStrengthBasedOnFlag() {
-        if (newStatusBarIcons()) {
+        if (useNewStatusBarIcons()) {
             return new int[] {
                 R.string.accessibility_no_wifi,
                 R.string.accessibility_wifi_one_bar,

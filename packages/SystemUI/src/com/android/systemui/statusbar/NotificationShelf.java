@@ -480,7 +480,7 @@ public class NotificationShelf extends ActivatableNotificationView {
                 : mAmbientState.isOnKeyguard();
         if (!onLockscreen) return 0f;
         final float fractionToShade = SceneContainerFlag.isEnabled()
-                ? Interpolators.STANDARD.getInterpolation(mAmbientState.getLStoShadeProgress())
+                ? Interpolators.STANDARD.getInterpolation(mAmbientState.getShelfWidthFraction())
                 : Interpolators.STANDARD.getInterpolation(mAmbientState.getFractionToShade());
         return 1f - MathUtils.constrain(fractionToShade, 0f, 1f);
     }
