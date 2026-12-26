@@ -72,7 +72,7 @@ constructor(
     /** Shared by all panels, so that the animation carries over between them. */
     val player = QsHeaderImagePlayer()
 
-    val config: StateFlow<QsHeaderImageConfig> =
+    val config: StateFlow<RisingQsHeaderImageConfig> =
         conflatedCallbackFlow {
                 var current = RisingQsHeaderImageConfig()
                 val tunable =

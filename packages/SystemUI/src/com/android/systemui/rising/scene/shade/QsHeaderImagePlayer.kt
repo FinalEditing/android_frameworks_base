@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.android.systemui.evolution.scene.shade
+package com.android.systemui.rising.scene.shade
 
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
