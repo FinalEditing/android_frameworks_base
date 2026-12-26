@@ -27,6 +27,7 @@ import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Background
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.dagger.MobileSummaryLog
 import com.android.systemui.statusbar.pipeline.ims.data.repository.CommonImsRepository
@@ -168,6 +169,8 @@ constructor(
     @Background private val scope: CoroutineScope,
     commonImsRepo: CommonImsRepository,
     private val context: Context,
+    private val featureFlagsClassic: FeatureFlagsClassic,
+    systemSettingsRepository: SystemSettingsRepository,
 ) : MobileIconsInteractor {
 
     // Weak reference lookup for created interactors
@@ -346,33 +349,36 @@ constructor(
             }
             .stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
 
+    private val combineSignalIconsEnabled: Flow<Boolean> =
+        systemSettingsRepository.boolSetting(KEY_COMBINE_SIGNAL_ICONS, defaultValue = true)
+
     override val isStackable =
         if (NewStatusBarIcons.isEnabled) {
-            icons.flatMapLatest { icons ->
-                if (icons.isEmpty()) {
-                    flowOf(false)
-                } else {
-                    combine(icons.map { it.signalLevelIcon }) { signalLevelIcons ->
-                        // These are only stackable if:
-                        // - They are CellularTypeIconModel
-                        // - There's exactly two
-                        // - They have the same number of levels
-                        val cellularIcons =
-                            if (NewSatelliteIcon.isEnabled) {
-                                signalLevelIcons.filterIsInstance<
-                                    SignalIconModel.CellularTypeIconModel
-                                >()
-                            } else {
-                                signalLevelIcons.filterIsInstance<
-                                    SignalIconModel.CellularTypeIconModel.Cellular
-                                >()
+            combine(
+                icons.flatMapLatest { icons ->
+                    if (icons.isEmpty()) {
+                        flowOf(false)
+                    } else {
+                        combine(icons.map { it.signalLevelIcon }) { signalLevelIcons ->
+                            val cellularIcons =
+                                if (NewSatelliteIcon.isEnabled) {
+                                    signalLevelIcons.filterIsInstance<
+                                        SignalIconModel.CellularTypeIconModel
+                                    >()
+                                } else {
+                                    signalLevelIcons.filterIsInstance<
+                                        SignalIconModel.CellularTypeIconModel.Cellular
+                                    >()
+                                }
+                            cellularIcons.let {
+                                it.size == 2 && it[0].numberOfLevels == it[1].numberOfLevels
                             }
-
-                        cellularIcons.let {
-                            it.size == 2 && it[0].numberOfLevels == it[1].numberOfLevels
                         }
                     }
-                }
+                },
+                combineSignalIconsEnabled,
+            ) { canStack, combineEnabled ->
+                canStack && combineEnabled
             }
         } else {
             flowOf(false)
@@ -527,5 +533,6 @@ constructor(
 
     companion object {
         private const val LOGGING_PREFIX = "Intr"
+        const val KEY_COMBINE_SIGNAL_ICONS = "status_bar_combine_signal_icons"
     }
 }

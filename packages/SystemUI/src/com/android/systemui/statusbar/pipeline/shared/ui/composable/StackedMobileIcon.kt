@@ -28,6 +28,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -37,6 +38,8 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,12 +49,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.android.systemui.common.ui.compose.load
 import com.android.systemui.res.R
 import com.android.systemui.statusbar.pipeline.mobile.ui.compose.TextIcon
+import com.android.systemui.statusbar.pipeline.mobile.ui.SignalIconLoader
+import com.android.systemui.statusbar.pipeline.mobile.ui.SignalIconLoader.DotShapeStyle
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.DualSim
 import com.android.systemui.statusbar.pipeline.mobile.ui.model.NetworkType
 import com.android.systemui.statusbar.pipeline.mobile.ui.viewmodel.StackedMobileIconViewModel
@@ -75,11 +83,18 @@ import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobil
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.RoamingIconHeightSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.RoamingIconPaddingTopSp
 import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.SecondaryBarHeightSp
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ThemedDotHeightSp
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ThemedIconHeightSp
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ThemedIconWidthSp
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ThemedPrimaryMaxHeightSp
+import com.android.systemui.statusbar.pipeline.shared.ui.composable.StackedMobileIconDimensions.ThemedVerticalGapSp
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
- * The dual sim icon that shows both connections stacked vertically with the active connection on
- * top
+ * The dual sim icon that shows both connections stacked vertically with the active data connection
+ * on top, or side-by-side trimmed theme icons when a custom signal/icon pack overlay is enabled.
  */
 @Composable
 fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier = Modifier) {
@@ -147,7 +162,30 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
             }
         }
 
-        StackedMobileIcon(viewModel = dualSim, color = contentColor)
+        if (viewModel.useCustomOverlays) {
+            if (viewModel.useStackedThemedOverlays) {
+                ThemedStackedMobileIcon(
+                    viewModel = dualSim,
+                    dotShapeStyle = viewModel.dotShapeStyle,
+                    overlayVersion = viewModel.overlayVersion,
+                    color = contentColor,
+                    contentDescription = viewModel.contentDescription,
+                )
+            } else {
+                StackedMobileIconOverlay(
+                    viewModel = dualSim,
+                    overlayVersion = viewModel.overlayVersion,
+                    color = contentColor,
+                    contentDescription = viewModel.contentDescription,
+                )
+            }
+        } else {
+            StackedMobileIconCanvas(
+                viewModel = dualSim,
+                color = contentColor,
+                contentDescription = viewModel.contentDescription,
+            )
+        }
 
         if (viewModel.isRoamingVisible) {
             val height = with(LocalDensity.current) { RoamingIconHeightSp.toDp() }
@@ -164,10 +202,216 @@ fun StackedMobileIcon(viewModel: StackedMobileIconViewModel, modifier: Modifier 
 }
 
 @Composable
-private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifier = Modifier) {
+private fun rememberThemedSignalBitmap(
+    loader: SignalIconLoader,
+    level: Int,
+    numberOfLevels: Int,
+    overlayVersion: Int,
+    targetHeightPx: Int,
+): ImageBitmap? =
+    remember(level, numberOfLevels, overlayVersion, targetHeightPx) {
+        loader.loadThemedSignalBitmap(
+            level = level,
+            numberOfLevels = numberOfLevels,
+            targetHeightPx = targetHeightPx,
+        )?.asImageBitmap()
+    }
+
+@Composable
+private fun StackedMobileIconOverlay(
+    viewModel: DualSim,
+    overlayVersion: Int,
+    color: Color,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val iconHeight = with(density) { IconHeightSp.toDp() }
+    val targetHeightPx = with(density) { IconHeightSp.roundToPx() }
+    val loader = remember(context) { SignalIconLoader.getInstance(context) }
+
+    val primaryBitmap = rememberThemedSignalBitmap(
+        loader = loader,
+        level = viewModel.primary.level,
+        numberOfLevels = viewModel.primary.numberOfLevels,
+        overlayVersion = overlayVersion,
+        targetHeightPx = targetHeightPx,
+    )
+    val secondaryBitmap = rememberThemedSignalBitmap(
+        loader = loader,
+        level = viewModel.secondary.level,
+        numberOfLevels = viewModel.secondary.numberOfLevels,
+        overlayVersion = overlayVersion,
+        targetHeightPx = targetHeightPx,
+    )
+
+    if (primaryBitmap == null || secondaryBitmap == null) {
+        StackedMobileIconCanvas(viewModel, color, contentDescription, modifier)
+        return
+    }
+
+    val spacing = with(density) { spacedBy(IconSpacingSp.toDp()) }
+
+    Row(
+        horizontalArrangement = spacing,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        Image(
+            bitmap = primaryBitmap,
+            contentDescription = contentDescription,
+            modifier = Modifier.height(iconHeight),
+            colorFilter = ColorFilter.tint(color, BlendMode.SrcIn),
+            contentScale = ContentScale.FillHeight,
+        )
+        Image(
+            bitmap = secondaryBitmap,
+            contentDescription = null,
+            modifier = Modifier.height(iconHeight),
+            colorFilter = ColorFilter.tint(color, BlendMode.SrcIn),
+            contentScale = ContentScale.FillHeight,
+        )
+    }
+}
+
+@Composable
+private fun ThemedStackedMobileIcon(
+    viewModel: DualSim,
+    dotShapeStyle: DotShapeStyle,
+    overlayVersion: Int,
+    color: Color,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val loader = remember(context) { SignalIconLoader.getInstance(context) }
+
+    val primaryLevels = viewModel.primary.numberOfLevels
+    val primaryLevel = viewModel.primary.level
+    val secondaryBars = max(1, viewModel.secondary.numberOfLevels - 1)
+    val dotCount = max(1, primaryLevels - 1)
+    val normalizedSecondaryLevel =
+        normalizeBarLevel(viewModel.secondary.level, secondaryBars, dotCount)
+
+    val targetHeightPx = with(density) { ThemedPrimaryMaxHeightSp.roundToPx().coerceAtLeast(16) }
+    val primaryBitmap = rememberThemedSignalBitmap(
+        loader = loader,
+        level = primaryLevel,
+        numberOfLevels = primaryLevels,
+        overlayVersion = overlayVersion,
+        targetHeightPx = targetHeightPx,
+    )
+
+    if (primaryBitmap == null) {
+        StackedMobileIconCanvas(
+            viewModel = viewModel,
+            color = color,
+            contentDescription = contentDescription,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val iconSize = with(density) { ThemedIconWidthSp.toDp() to ThemedIconHeightSp.toDp() }
+    val tintFilter = remember(color) { ColorFilter.tint(color, BlendMode.SrcIn) }
+
+    Canvas(
+        modifier
+            .width(iconSize.first)
+            .height(iconSize.second)
+            .semantics { contentDescription?.let { this.contentDescription = it } }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    ) {
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        scale(if (rtl) -1f else 1f, 1f) {
+            val dotHeightPx = ThemedDotHeightSp.toPx()
+            val verticalGapPx = ThemedVerticalGapSp.toPx()
+            val maxPrimaryHeightPx = size.height - dotHeightPx - verticalGapPx
+
+            // Scale trimmed primary themed icon proportionally inside upper area
+            val srcW = primaryBitmap.width.toFloat().coerceAtLeast(1f)
+            val srcH = primaryBitmap.height.toFloat().coerceAtLeast(1f)
+            val scaleFactor = min(size.width / srcW, maxPrimaryHeightPx / srcH)
+            val dstW = (srcW * scaleFactor).roundToInt().coerceAtLeast(1)
+            val dstH = (srcH * scaleFactor).roundToInt().coerceAtLeast(1)
+            val dstX = ((size.width - dstW) / 2f).roundToInt()
+            val dstY = (maxPrimaryHeightPx - dstH).roundToInt().coerceAtLeast(0)
+
+            drawImage(
+                image = primaryBitmap,
+                srcOffset = IntOffset.Zero,
+                srcSize = IntSize(primaryBitmap.width, primaryBitmap.height),
+                dstOffset = IntOffset(dstX, dstY),
+                dstSize = IntSize(dstW, dstH),
+                colorFilter = tintFilter,
+            )
+
+            // Secondary SIM dots aligned underneath the primary themed icon
+            val dotGapPx = if (dotCount >= 5) 1.5.sp.toPx() else 2.sp.toPx()
+            val totalDotsGapPx = dotGapPx * (dotCount - 1)
+            val dotWidthPx = (size.width - totalDotsGapPx) / dotCount
+            val dotYOffsetPx = size.height - dotHeightPx
+
+            var xOffsetPx = 0f
+            for (bar in 1..dotCount) {
+                val dotColor =
+                    if (normalizedSecondaryLevel >= bar) color else color.copy(alpha = 0.3f)
+                when (dotShapeStyle) {
+                    DotShapeStyle.CIRCLE -> {
+                        val radius = min(dotWidthPx, dotHeightPx) / 2f
+                        drawCircle(
+                            color = dotColor,
+                            radius = radius,
+                            center = Offset(xOffsetPx + dotWidthPx / 2f, dotYOffsetPx + dotHeightPx / 2f),
+                        )
+                    }
+                    DotShapeStyle.SHARP -> {
+                        drawRoundRect(
+                            color = dotColor,
+                            topLeft = Offset(xOffsetPx, dotYOffsetPx),
+                            size = Size(dotWidthPx, dotHeightPx),
+                            cornerRadius = CornerRadius(0.5.sp.toPx()),
+                        )
+                    }
+                    DotShapeStyle.PILL -> {
+                        val corner = min(dotWidthPx, dotHeightPx) / 2f
+                        drawRoundRect(
+                            color = dotColor,
+                            topLeft = Offset(xOffsetPx, dotYOffsetPx),
+                            size = Size(dotWidthPx, dotHeightPx),
+                            cornerRadius = CornerRadius(corner),
+                        )
+                    }
+                }
+                xOffsetPx += dotWidthPx + dotGapPx
+            }
+
+            if (viewModel.primary.showExclamationMark) {
+                drawExclamationCutout(color)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackedMobileIconCanvas(
+    viewModel: DualSim,
+    color: Color,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
     // Removing 1 to get the real number of bars
-    val numberOfBars = max(viewModel.primary.numberOfLevels, viewModel.secondary.numberOfLevels) - 1
-    val dimensions = if (numberOfBars == 5) FiveBarsDimensions else FourBarsDimensions
+    val primaryBars = max(1, viewModel.primary.numberOfLevels - 1)
+    val secondaryBars = max(1, viewModel.secondary.numberOfLevels - 1)
+    val numberOfBars = max(primaryBars, secondaryBars)
+    val normalizedSecondaryLevel =
+        normalizeBarLevel(viewModel.secondary.level, secondaryBars, numberOfBars)
+    val normalizedPrimaryLevel =
+        normalizeBarLevel(viewModel.primary.level, primaryBars, numberOfBars)
+
+    val dimensions = if (numberOfBars >= 5) FiveBarsDimensions else FourBarsDimensions
     val iconSize =
         with(LocalDensity.current) { dimensions.totalWidth.toDp() to IconHeightSp.toDp() }
 
@@ -187,31 +431,27 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
             val baseBarHeightPx = dimensions.barBaseHeight.toPx()
 
             var xOffsetPx = 0f
+            val dotYOffsetPx = size.height - dotHeightPx
             for (bar in 1..numberOfBars) {
-                // Bottom dots representing secondary sim
-                val dotYOffsetPx = size.height - dotHeightPx
-                if (bar <= viewModel.secondary.numberOfLevels) {
-                    drawMobileIconBar(
-                        level = viewModel.secondary.level,
-                        bar = bar,
-                        topLeft = Offset(xOffsetPx, dotYOffsetPx),
-                        size = Size(barWidthPx, dotHeightPx),
-                        activeColor = color,
-                    )
-                }
+                // Bottom pill dots representing secondary sim
+                drawMobileIconBar(
+                    level = normalizedSecondaryLevel,
+                    bar = bar,
+                    topLeft = Offset(xOffsetPx, dotYOffsetPx),
+                    size = Size(barWidthPx, dotHeightPx),
+                    activeColor = color,
+                )
 
-                // Top bars representing primary sim
-                if (bar <= viewModel.primary.numberOfLevels) {
-                    val barHeightPx = baseBarHeightPx + (BarsLevelIncrementSp.toPx() * (bar - 1))
-                    val barYOffsetPx = dotYOffsetPx - verticalPaddingPx - barHeightPx
-                    drawMobileIconBar(
-                        level = viewModel.primary.level,
-                        bar = bar,
-                        topLeft = Offset(xOffsetPx, barYOffsetPx),
-                        size = Size(barWidthPx, barHeightPx),
-                        activeColor = color,
-                    )
-                }
+                // Top ascending pill bars representing primary (active data) sim
+                val barHeightPx = baseBarHeightPx + (BarsLevelIncrementSp.toPx() * (bar - 1))
+                val barYOffsetPx = dotYOffsetPx - verticalPaddingPx - barHeightPx
+                drawMobileIconBar(
+                    level = normalizedPrimaryLevel,
+                    bar = bar,
+                    topLeft = Offset(xOffsetPx, barYOffsetPx),
+                    size = Size(barWidthPx, barHeightPx),
+                    activeColor = color,
+                )
 
                 xOffsetPx += barWidthPx + horizontalPaddingPx
             }
@@ -223,6 +463,13 @@ private fun StackedMobileIcon(viewModel: DualSim, color: Color, modifier: Modifi
     }
 }
 
+private fun normalizeBarLevel(level: Int, sourceBars: Int, targetBars: Int): Int {
+    if (level <= 0) return 0
+    if (sourceBars == targetBars) return level.coerceIn(0, targetBars)
+    return Math.round(level.toFloat() * targetBars.toFloat() / sourceBars.toFloat())
+        .coerceIn(1, targetBars)
+}
+
 private fun DrawScope.drawMobileIconBar(
     level: Int,
     bar: Int,
@@ -230,7 +477,7 @@ private fun DrawScope.drawMobileIconBar(
     size: Size,
     activeColor: Color,
     inactiveColor: Color = activeColor.copy(alpha = .3f),
-    cornerRadius: CornerRadius = CornerRadius(size.width / 2),
+    cornerRadius: CornerRadius = CornerRadius(min(size.width, size.height) / 2),
 ) {
     drawRoundRect(
         color = if (level >= bar) activeColor else inactiveColor,
@@ -294,7 +541,7 @@ private object FiveBarsDimensions :
     )
 
 private object StackedMobileIconDimensions {
-    // Common dimensions
+    // Common dimensions matching Lunaris-AOSP & NewStatusBarIcons baseline
     val IconHeightSp = 12.sp
     val IconSpacingSp = 2.sp
     val BarsVerticalPaddingSp = 1.5.sp
@@ -304,6 +551,13 @@ private object StackedMobileIconDimensions {
     val HdCallingBadgePaddingSp = 4.sp // 6.sp total after the HD calling badge
     val RoamingIconHeightSp = 10.sp
     val RoamingIconPaddingTopSp = 1.sp
+
+    // Optional stacked themed icon dimensions
+    val ThemedIconHeightSp = 14.sp
+    val ThemedIconWidthSp = 16.5.sp
+    val ThemedDotHeightSp = 2.75.sp
+    val ThemedVerticalGapSp = 1.5.sp
+    val ThemedPrimaryMaxHeightSp = 9.75.sp
 
     // Exclamation cutout dimensions
     val ExclamationCutoutRadiusSp = 5.sp

@@ -41,6 +41,7 @@ import com.android.systemui.kairos.stateOf
 import com.android.systemui.kairos.util.nameTag
 import com.android.systemui.log.table.TableLogBuffer
 import com.android.systemui.log.table.logDiffsForTable
+import com.android.systemui.shared.settings.data.repository.SystemSettingsRepository
 import com.android.systemui.statusbar.core.NewStatusBarIcons
 import com.android.systemui.statusbar.pipeline.dagger.MobileSummaryLog
 import com.android.systemui.statusbar.pipeline.mobile.NewSatelliteIcon
@@ -157,6 +158,8 @@ constructor(
     userSetupRepo: UserSetupRepository,
     private val context: Context,
     commonImsRepo: CommonImsRepository,
+    private val featureFlagsClassic: FeatureFlagsClassic,
+    private val systemSettingsRepository: SystemSettingsRepository,
 ) : MobileIconsInteractorKairos, BaseKairosActivatableWithBuilder() {
 
     override val mobileIsDefault: State<Boolean> =
@@ -314,31 +317,36 @@ constructor(
             .applyLatestSpecForKey(name = nameTag("MobileIconsInteractorKairosImpl.icons"))
     }
 
+    private val combineSignalIconsEnabled: State<Boolean> = buildState {
+        systemSettingsRepository
+            .boolSetting(
+                MobileIconsInteractorImpl.KEY_COMBINE_SIGNAL_ICONS,
+                defaultValue = true,
+            )
+            .toState(initialValue = true)
+    }
+
     override val isStackable: State<Boolean> =
         if (NewStatusBarIcons.isEnabled) {
-            icons.flatMap { iconsBySubId: Map<Int, MobileIconInteractorKairos> ->
-                iconsBySubId.values
-                    .map { it.signalLevelIcon }
-                    .combine { signalLevelIcons ->
-                        // These are only stackable if:
-                        // - They are CellularTypeIconModel
-                        // - There's exactly two
-                        // - They have the same number of levels
-                        val cellularIcons =
-                            if (NewSatelliteIcon.isEnabled) {
-                                signalLevelIcons.filterIsInstance<
-                                    SignalIconModel.CellularTypeIconModel
-                                >()
-                            } else {
-                                signalLevelIcons.filterIsInstance<
-                                    SignalIconModel.CellularTypeIconModel.Cellular
-                                >()
+            combine(
+                icons.flatMap { iconsBySubId: Map<Int, MobileIconInteractorKairos> ->
+                    iconsBySubId.values
+                        .map { it.signalLevelIcon }
+                        .combine { signalLevelIcons ->
+                            val cellularIcons =
+                                if (NewSatelliteIcon.isEnabled) {
+                                    signalLevelIcons.filterIsInstance<
+                                        SignalIconModel.CellularTypeIconModel
+                                    >()
+                                } else {
+                                    signalLevelIcons.filterIsInstance<
+                                        SignalIconModel.CellularTypeIconModel.Cellular
+                                    >()
+                                }
+                            cellularIcons.let {
+                                it.size == 2 && it[0].numberOfLevels == it[1].numberOfLevels
                             }
-
-                        cellularIcons.let {
-                            it.size == 2 && it[0].numberOfLevels == it[1].numberOfLevels
                         }
-                    }
             }
         } else {
             stateOf(false)
