@@ -1331,7 +1331,7 @@ final class UpdatableFontDir {
                     FontManager.RESULT_ERROR_DOWNGRADING,
                     "Downgrading font file is forbidden.");
         }
-        return fontFileInfo;
+        return fontFileInfo.getFile();
     }
 
     private FontFileInfo installSupplementalFontFile(FileDescriptor fd, byte[] pkcs7Signature)
@@ -1508,7 +1508,7 @@ final class UpdatableFontDir {
             }
 
             success = true;
-            return newFontFile;
+            return fontFileInfo;
         } finally {
             if (!success) {
                 FileUtils.deleteContentsAndDir(newDir);

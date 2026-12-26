@@ -576,7 +576,7 @@ public class NotificationIconContainer extends ViewGroup {
 
     /** We need this to keep icons ordered from right to left when RTL. */
     protected float getRtlIconTranslationX(IconState iconState, View iconView) {
-        if (mUseExplicitHorizontalAlignment && NotificationMinimalism.isEnabled()) {
+        if (mUseExplicitHorizontalAlignment) {
             float iconLeft = getLeftBound();
             float iconRight = getRightBound();
             return Math.max(0f,
@@ -599,8 +599,7 @@ public class NotificationIconContainer extends ViewGroup {
      * @return The right boundary (not the RTL compatible end) of the area that icons can be added.
      */
     protected float getRightBound() {
-        if ((mAlignToCenter || mUseExplicitHorizontalAlignment)
-                && NotificationMinimalism.isEnabled()) {
+        if (mAlignToCenter || mUseExplicitHorizontalAlignment) {
             float contentWidth = computeVisibleIconsWidth();
             float blockLeft = alignedBlockLeft(contentWidth);
             return Math.min(getActualWidth(), blockLeft + contentWidth - getActualPaddingEnd());
@@ -690,8 +689,7 @@ public class NotificationIconContainer extends ViewGroup {
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.
      */
     protected float getLeftBound() {
-        if ((mAlignToCenter || mUseExplicitHorizontalAlignment)
-                && NotificationMinimalism.isEnabled()) {
+        if (mAlignToCenter || mUseExplicitHorizontalAlignment) {
             float contentWidth = computeVisibleIconsWidth();
             float blockLeft = alignedBlockLeft(contentWidth);
             return blockLeft + getActualPaddingStart();

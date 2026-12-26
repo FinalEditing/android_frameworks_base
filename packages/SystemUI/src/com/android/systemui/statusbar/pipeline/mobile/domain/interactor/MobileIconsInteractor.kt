@@ -169,7 +169,6 @@ constructor(
     @Background private val scope: CoroutineScope,
     commonImsRepo: CommonImsRepository,
     private val context: Context,
-    private val featureFlagsClassic: FeatureFlagsClassic,
     systemSettingsRepository: SystemSettingsRepository,
 ) : MobileIconsInteractor {
 

@@ -168,12 +168,8 @@ constructor(
             constrainHeight(ambientPeekId, ConstraintSet.MATCH_CONSTRAINT)
             setVisibility(ambientPeekId, peekVisibility)
 
-            if (NotificationMinimalism.isEnabled || isFullWidthShade) {
-                connect(nicId, START, PARENT_ID, START, horizontalMargin)
-                connect(nicId, END, PARENT_ID, END, horizontalMargin)
-            } else {
-                // Don't create a start constraint, so the icons can hopefully right-align.
-            }
+            connect(nicId, START, PARENT_ID, START, horizontalMargin)
+            connect(nicId, END, PARENT_ID, END, horizontalMargin)
 
             constrainHeight(nicId, height)
         }
@@ -200,7 +196,6 @@ constructor(
     }
 
     private fun getHorizontalAlignment(): Int {
-        if (!NotificationMinimalism.isEnabled) return NotificationIconContainer.ALIGN_LEFT
         val raw = Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.LOCKSCREEN_NOTIF_ICONS_ALIGNMENT,
@@ -224,7 +219,6 @@ constructor(
     }
 
     private fun getHorizontalEdgeInsetPx(): Int {
-        if (!NotificationMinimalism.isEnabled) return 0
         val marginDp = Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.LOCKSCREEN_NOTIF_ICONS_MARGIN_X,
@@ -235,7 +229,6 @@ constructor(
     }
 
     private fun getVerticalOffsetPx(): Int {
-        if (!NotificationMinimalism.isEnabled) return 0
         val offsetDp = Settings.System.getIntForUser(
             context.contentResolver,
             Settings.System.LOCKSCREEN_NOTIF_ICONS_OFFSET_Y,

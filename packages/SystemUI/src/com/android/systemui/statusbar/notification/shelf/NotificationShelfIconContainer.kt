@@ -67,9 +67,6 @@ constructor(context: Context, attrs: AttributeSet? = null) :
      * @return The left boundary (not the RTL compatible start) of the area that icons can be added.
      */
     public override fun getLeftBound(): Float {
-        if (!NotificationMinimalism.isEnabled) {
-            return super.getLeftBound()
-        }
         return (alignedBlockLeft() + actualPaddingStart).coerceAtLeast(0f)
     }
 
@@ -78,9 +75,6 @@ constructor(context: Context, attrs: AttributeSet? = null) :
      */
     @VisibleForTesting
     public override fun getRightBound(): Float {
-        if (!NotificationMinimalism.isEnabled) {
-            return super.getRightBound()
-        }
         return (alignedBlockLeft() + actualWidth - actualPaddingEnd)
             .coerceAtMost(width.toFloat())
     }
@@ -91,9 +85,6 @@ constructor(context: Context, attrs: AttributeSet? = null) :
      * when RTL.
      */
     override fun getRtlIconTranslationX(iconState: IconState, iconView: View): Float {
-        if (!NotificationMinimalism.isEnabled) {
-            return super.getRtlIconTranslationX(iconState, iconView)
-        }
         if (!isLayoutRtl) {
             return iconState.xTranslation
         }
@@ -107,9 +98,6 @@ constructor(context: Context, attrs: AttributeSet? = null) :
     @VisibleForTesting
     val isAlignedToRight: Boolean
         get() {
-            if (!NotificationMinimalism.isEnabled) {
-                return isLayoutRtl
-            }
             return shelfAlignment == ALIGN_RIGHT
         }
 }

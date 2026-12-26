@@ -200,7 +200,7 @@ public class SignalDrawable extends DrawableWrapper {
 
     @Override
     protected boolean onLevelChange(int packedState) {
-        if (newStatusBarIcons()) {
+        if (mUseNewStatusBarIcons) {
             int level = unpackLevel(packedState);
             int resId = getDrawableResForLevel(level);
             if (mCurrentDrawableResId != resId) {
@@ -350,7 +350,7 @@ public class SignalDrawable extends DrawableWrapper {
             canvas.drawPath(isRoaming ? mScaledRoamingPath : mScaledAttributionPath,
                     mForegroundPaint);
         }
-        if (!newStatusBarIcons() && hasVolte() && !isInState(STATE_CARRIER_CHANGE)) {
+        if (!mUseNewStatusBarIcons && hasVolte() && !isInState(STATE_CARRIER_CHANGE)) {
             // VoLTE at start|top, floating above the signal bars
             mCutoutPath.reset();
             mCutoutPath.setFillType(FillType.WINDING);

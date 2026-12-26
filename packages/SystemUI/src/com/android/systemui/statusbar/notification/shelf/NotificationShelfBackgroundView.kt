@@ -174,9 +174,6 @@ constructor(context: Context, attrs: AttributeSet? = null) :
     /** @return whether the alignment of the notification shelf is right. */
     @VisibleForTesting
     public override fun isAlignedToRight(): Boolean {
-        if (!NotificationMinimalism.isEnabled) {
-            return super.isAlignedToRight()
-        }
         // Shelf positions mBackgroundNormal explicitly via translationX for Left/Center/Right.
         return false
     }

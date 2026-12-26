@@ -6886,48 +6886,48 @@ public final class Settings {
         /**
          * Custom number of flash pulses for a standard flash notification event (default 2,
          * range 1..20).
-         * @hide
          */
+        @Hide
         public static final String FLASH_NOTIFICATION_PULSE_COUNT =
                 "flash_notification_pulse_count";
 
         /**
          * Selected speed preset for flash notifications (0=very slow, 1=slow, 2=normal,
          * 3=fast, 4=very fast, 5=custom; default 2).
-         * @hide
          */
+        @Hide
         public static final String FLASH_NOTIFICATION_SPEED_PRESET =
                 "flash_notification_speed_preset";
 
         /**
          * Custom flash-on duration in milliseconds for notification pulses (default 350,
          * range 50..2000).
-         * @hide
          */
+        @Hide
         public static final String FLASH_NOTIFICATION_ON_DURATION_MS =
                 "flash_notification_on_duration_ms";
 
         /**
          * Custom flash-off duration in milliseconds between notification pulses (default 250,
          * range 50..2000).
-         * @hide
          */
+        @Hide
         public static final String FLASH_NOTIFICATION_OFF_DURATION_MS =
                 "flash_notification_off_duration_ms";
 
         /**
          * Custom camera flashlight strength percentage for flash notifications (default 100,
          * range 1..100).
-         * @hide
          */
+        @Hide
         public static final String FLASH_NOTIFICATION_TORCH_STRENGTH =
                 "flash_notification_torch_strength";
 
         /**
          * Custom flash speed percentage multiplier for incoming calls and alarms (default 100
          * for 1.0x = 700 ms on / 700 ms off, range 25..500).
-         * @hide
          */
+        @Hide
         public static final String FLASH_NOTIFICATION_CALL_ALARM_SPEED =
                 "flash_notification_call_alarm_speed";
 

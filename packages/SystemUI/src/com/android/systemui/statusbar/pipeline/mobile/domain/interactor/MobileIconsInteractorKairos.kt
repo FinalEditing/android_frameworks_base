@@ -158,7 +158,6 @@ constructor(
     userSetupRepo: UserSetupRepository,
     private val context: Context,
     commonImsRepo: CommonImsRepository,
-    private val featureFlagsClassic: FeatureFlagsClassic,
     private val systemSettingsRepository: SystemSettingsRepository,
 ) : MobileIconsInteractorKairos, BaseKairosActivatableWithBuilder() {
 
@@ -317,7 +316,7 @@ constructor(
             .applyLatestSpecForKey(name = nameTag("MobileIconsInteractorKairosImpl.icons"))
     }
 
-    private val combineSignalIconsEnabled: State<Boolean> = buildState {
+    private val combineSignalIconsEnabled: State<Boolean> = builder.buildState {
         systemSettingsRepository
             .boolSetting(
                 MobileIconsInteractorImpl.KEY_COMBINE_SIGNAL_ICONS,
@@ -347,6 +346,10 @@ constructor(
                                 it.size == 2 && it[0].numberOfLevels == it[1].numberOfLevels
                             }
                         }
+                },
+                combineSignalIconsEnabled,
+            ) { canStack, combineEnabled ->
+                canStack && combineEnabled
             }
         } else {
             stateOf(false)
