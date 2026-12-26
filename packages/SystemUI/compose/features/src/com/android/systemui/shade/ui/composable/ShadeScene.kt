@@ -447,33 +447,35 @@ private fun ContentScope.SingleShade(
                 )
             },
             mediaAndQqsHeader = {
-                if (qsStyle == RisingQsStyle.Stock) {
-                    StockQuickQuickSettings(
-                        viewModel = viewModel,
-                        notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
-                        shadeContainerState = shadeContainerState,
-                        startMargin = startMargin,
-                        scrimCornerRadius = { animatedScrimCornerRadius },
-                        visualOffset = visualOffsetProvider,
-                    )
-                } else if (viewModel.isQsEnabled) {
-                    // RisingOS: the collapsed panel (QQS) of the QS fragment.
-                    risingQsStyleViewModel.sceneQsHost.QuickQuickSettings(
-                        scope = this@SingleShade,
-                        modifier =
-                            Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
-                                .offset {
-                                    // Centering offset when the shade is being dragged down.
-                                    val down = visualOffsetProvider().fastCoerceAtLeast(0)
-                                    IntOffset(x = 0, y = down / 2)
-                                }
-                                .drawPunchHole {
-                                    notificationsPlaceholderViewModel.singleShadeRoundedRect(
-                                        with(density) { animatedScrimCornerRadius.toPx() }
-                                    )
-                                }
-                                .padding(bottom = 16.dp),
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (qsStyle == RisingQsStyle.Stock) {
+                        StockQuickQuickSettings(
+                            viewModel = viewModel,
+                            notificationsPlaceholderViewModel = notificationsPlaceholderViewModel,
+                            shadeContainerState = shadeContainerState,
+                            startMargin = startMargin,
+                            scrimCornerRadius = { animatedScrimCornerRadius },
+                            visualOffset = visualOffsetProvider,
+                        )
+                    } else if (viewModel.isQsEnabled) {
+                        // RisingOS: the collapsed panel (QQS) of the QS fragment.
+                        risingQsStyleViewModel.sceneQsHost.QuickQuickSettings(
+                            scope = this@SingleShade,
+                            modifier =
+                                Modifier.element(QuickSettings.Elements.QuickQuickSettingsAndMedia)
+                                    .offset {
+                                        // Centering offset when the shade is being dragged down.
+                                        val down = visualOffsetProvider().fastCoerceAtLeast(0)
+                                        IntOffset(x = 0, y = down / 2)
+                                    }
+                                    .drawPunchHole {
+                                        notificationsPlaceholderViewModel.singleShadeRoundedRect(
+                                            with(density) { animatedScrimCornerRadius.toPx() }
+                                        )
+                                    }
+                                    .padding(bottom = 16.dp),
+                        )
+                    }
                 }
             },
             scrollableScrim = { onContentHeightChanged, isScrimAtRest ->
