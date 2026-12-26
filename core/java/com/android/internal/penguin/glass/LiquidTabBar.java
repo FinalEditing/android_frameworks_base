@@ -15,12 +15,18 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderNode;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.widget.Checkable;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -28,78 +34,79 @@ import android.widget.TextView;
 import com.android.internal.dynamicanimation.animation.FloatValueHolder;
 import com.android.internal.dynamicanimation.animation.SpringAnimation;
 import com.android.internal.dynamicanimation.animation.SpringForce;
-import com.android.internal.graphics.ColorUtils;
 
-import java.util.Locale;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.WeakHashMap;
 
 final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         View.OnLayoutChangeListener {
 
-    interface NormalListener {
-        void onNormal(float normal);
-    }
-
-    private static final float SIDE_MARGIN_DP = 20f;
+    private static final float SIDE_MARGIN_DP = 16f;
+    private static final float SIDE_MARGIN_COMPACT_DP = 12f;
     private static final float INNER_PADDING_DP = 4f;
     private static final float HEIGHT_DP = 64f;
-    private static final float BLUR_DP = 20f;
-    private static final float LENS_DP = 24f;
+    private static final float MIN_TAB_WIDTH_DP = 44f;
     private static final float PRESSED_SCALE = 78f / 56f;
 
-    private static final int ACCENT_LIGHT = 0xFF0088FF;
-    private static final int ACCENT_DARK = 0xFF0091FF;
-    private static final int LABEL_LIGHT = 0xFF1C1C1E;
-    private static final int LABEL_DARK = 0xFFF2F2F7;
-
-    private static final String[] NATIVE_TABS = {"shorts"};
-
     final ViewGroup mBar;
+    private final GlassStyle mStyle;
     private final float mDensity;
     private final LiquidGlass mGlass = new LiquidGlass();
     private final Pill mPill = new Pill();
     private Drawable mOriginalBackground;
     private final float mOriginalElevation;
     private final android.view.ViewOutlineProvider mOriginalOutline;
-    private final NormalListener mListener;
+    private final Drawable mOriginalForeground;
+
+    private final List<ViewGroup> mWrappers = new ArrayList<>();
+    private final List<Drawable> mWrapperBackgrounds = new ArrayList<>();
+    private final List<Drawable> mWrapperForegrounds = new ArrayList<>();
+    private final List<Float> mWrapperElevations = new ArrayList<>();
+    private final HashMap<View, Float> mHiddenDividers = new HashMap<>();
 
     private final LiquidMotion mMotion = new LiquidMotion(PRESSED_SCALE, this::onMotion);
     private final Lens mLens = new Lens();
-    private final Drawable mOriginalForeground;
 
     private final FloatValueHolder mOffset = new FloatValueHolder();
     private final SpringAnimation mOffsetSpring = new SpringAnimation(mOffset);
-    private final FloatValueHolder mNormal = new FloatValueHolder();
-    private final SpringAnimation mNormalSpring = new SpringAnimation(mNormal);
-    private boolean mWantNative;
     private final float mTouchSlop;
     private boolean mDragging;
     private boolean mMoved;
     private float mDownX;
     private float mLastX;
 
-    private final RectF mFloatCapsule = new RectF();
     private final RectF mCapsule = new RectF();
+    private final RectF mSpan = new RectF();
     private final Rect mTmp = new Rect();
+    private final int[] mWindowLocation = new int[2];
+
     private ViewGroup mItems;
+    // Visually sorted left-to-right tabs and their measured bounds in mBar coordinates.
+    private final List<View> mSortedTabs = new ArrayList<>();
+    private final List<RectF> mTabRects = new ArrayList<>();
     private int mSelected = -1;
     private int mItemCount;
     private boolean mDark;
-    private boolean mGlassOn;
+    private boolean mSpanFound;
     private int mAddedPadding;
     private int mLastGlassKey;
-    private float mLabelLuminance = -1f;
-    private final java.util.ArrayList<View[]> mTabParts = new java.util.ArrayList<>();
+    private float mSideMarginDp = SIDE_MARGIN_DP;
+
+    private final List<View[]> mTabParts = new ArrayList<>();
     private final WeakHashMap<ImageView, ColorStateList> mOrigTint = new WeakHashMap<>();
     private final WeakHashMap<TextView, ColorStateList> mOrigText = new WeakHashMap<>();
-    private boolean mRestored;
-    private final java.util.ArrayList<View> mBackdrops = new java.util.ArrayList<>();
-    private final java.util.HashMap<View, Drawable> mStripped = new java.util.HashMap<>();
 
-    LiquidTabBar(ViewGroup bar, NormalListener listener) {
+    private ViewGroup mInsetItems;
+    private int mItemsMarginStart;
+    private int mItemsMarginEnd;
+
+    LiquidTabBar(ViewGroup bar) {
         mBar = bar;
-        mListener = listener;
         mDensity = bar.getResources().getDisplayMetrics().density;
+        mStyle = GlassStyle.read(bar.getContext());
         mOriginalBackground = bar.getBackground();
         mOriginalElevation = bar.getElevation();
         mOriginalOutline = bar.getOutlineProvider();
@@ -108,10 +115,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         mOffsetSpring.setSpring(new SpringForce().setDampingRatio(1f).setStiffness(300f));
         mOffsetSpring.setMinimumVisibleChange(0.5f);
         mOffsetSpring.addUpdateListener((anim, value, velocity) -> onMotion());
-        mNormalSpring.setSpring(new SpringForce().setDampingRatio(1f).setStiffness(250f));
-        mNormalSpring.setMinimumVisibleChange(0.002f);
-        mNormalSpring.addUpdateListener((anim, value, velocity) -> onNormalChanged());
-        mNormalSpring.addEndListener((anim, canceled, value, velocity) -> onNormalChanged());
 
         bar.setBackground(mPill);
         bar.setForeground(mLens);
@@ -120,13 +123,94 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         bar.addOnLayoutChangeListener(this);
         bar.getViewTreeObserver().addOnPreDrawListener(this);
         restyleMaterialItems();
+        clearWrappers();
         relayout();
+    }
+
+    private void clearWrappers() {
+        ViewParent p = mBar.getParent();
+        while (p instanceof ViewGroup parent && mWrappers.size() < 3
+                && parent.getParent() instanceof ViewGroup
+                && parent.getHeight() > 0
+                && parent.getHeight() <= mBar.getHeight() + dp(28f)) {
+            mWrappers.add(parent);
+            mWrapperBackgrounds.add(parent.getBackground());
+            mWrapperForegrounds.add(parent.getForeground());
+            mWrapperElevations.add(parent.getElevation());
+            parent.setBackground(null);
+            if (isBorderOrFlatDrawable(parent.getForeground())) {
+                parent.setForeground(null);
+            }
+            parent.setElevation(0f);
+            p = parent.getParent();
+        }
+    }
+
+    private static boolean isBorderOrFlatDrawable(Drawable d) {
+        return d instanceof ColorDrawable
+                || d instanceof GradientDrawable
+                || d instanceof LayerDrawable;
+    }
+
+    private void restoreWrappers() {
+        for (int i = 0; i < mWrappers.size(); i++) {
+            mWrappers.get(i).setBackground(mWrapperBackgrounds.get(i));
+            mWrappers.get(i).setForeground(mWrapperForegrounds.get(i));
+            mWrappers.get(i).setElevation(mWrapperElevations.get(i));
+        }
+        mWrappers.clear();
+        mWrapperBackgrounds.clear();
+        mWrapperForegrounds.clear();
+        mWrapperElevations.clear();
+    }
+
+    private void hideHairlineDividers() {
+        int bw = mBar.getWidth();
+        if (bw <= 0) return;
+        float maxH = (float) Math.ceil(3f * mDensity);
+        float edgeTol = dp(6f);
+
+        hideDividerChildren(mBar, bw, maxH, edgeTol, 0);
+        for (int i = 0; i < mWrappers.size(); i++) {
+            hideDividerChildren(mWrappers.get(i), bw, maxH, edgeTol, 0);
+        }
+    }
+
+    private void hideDividerChildren(ViewGroup group, int bw, float maxH, float edgeTol, int depth) {
+        if (depth > 2) return;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            int ch = child.getHeight();
+            if (ch > 0 && ch <= maxH && child.getWidth() >= bw * 0.85f) {
+                mTmp.set(0, 0, child.getWidth(), ch);
+                try {
+                    group.offsetDescendantRectToMyCoords(child, mTmp);
+                } catch (IllegalArgumentException e) {
+                    continue;
+                }
+                if (mTmp.top <= edgeTol || Math.abs(group.getHeight() - mTmp.bottom) <= edgeTol) {
+                    if (!mHiddenDividers.containsKey(child)) {
+                        mHiddenDividers.put(child, child.getAlpha());
+                    }
+                    if (child.getAlpha() != 0f) child.setAlpha(0f);
+                }
+            } else if (child instanceof ViewGroup g && ch > maxH && g.getWidth() >= bw * 0.85f) {
+                hideDividerChildren(g, bw, maxH, edgeTol, depth + 1);
+            }
+        }
+    }
+
+    private void restoreDividers() {
+        for (HashMap.Entry<View, Float> e : mHiddenDividers.entrySet()) {
+            e.getKey().setAlpha(e.getValue());
+        }
+        mHiddenDividers.clear();
     }
 
     void remove() {
         mMotion.cancel();
         mOffsetSpring.cancel();
-        mNormalSpring.cancel();
         mBar.setScaleX(1f);
         mBar.setScaleY(1f);
         mBar.setTranslationX(0f);
@@ -135,9 +219,10 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         mBar.getViewTreeObserver().removeOnPreDrawListener(this);
         LiquidGlass.removeFrom(mBar);
         restoreColors();
-        restoreBackdrops();
+        restoreDividers();
         setAddedPadding(0);
         restoreItemsInset();
+        restoreWrappers();
         mBar.setBackground(mOriginalBackground);
         mBar.setElevation(mOriginalElevation);
         mBar.setOutlineProvider(mOriginalOutline);
@@ -145,18 +230,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
 
     private float dp(float v) {
         return v * mDensity;
-    }
-
-    private static float lerp(float a, float b, float t) {
-        return a + (b - a) * t;
-    }
-
-    private float normal() {
-        return Math.max(0f, Math.min(1f, mNormal.getValue()));
-    }
-
-    private float inner() {
-        return dp(INNER_PADDING_DP) * (1f - normal());
     }
 
     private void setAddedPadding(int added) {
@@ -177,148 +250,153 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         int w = mBar.getWidth();
         int h = mBar.getHeight();
         if (w == 0 || h == 0) return;
-        float contentTop = mBar.getPaddingTop();
-        float contentBottom = h - mBar.getPaddingBottom();
-        float height = Math.min(dp(HEIGHT_DP), contentBottom - contentTop);
-        float cy = (contentTop + contentBottom) / 2f;
-        float side = dp(SIDE_MARGIN_DP);
-        mFloatCapsule.set(side, cy - height / 2f, w - side, cy + height / 2f);
 
         mItems = findItems(mBar);
-        applyGeometry();
+        int tabCount = countVisibleTabs(mItems);
+        // Use tighter side margin on 5-6 tab bars (e.g. Facebook) so icons keep breathing room.
+        mSideMarginDp = tabCount >= 5 ? SIDE_MARGIN_COMPACT_DP : SIDE_MARGIN_DP;
+
+        float contentTop = mBar.getPaddingTop();
+        float contentBottom = h - mBar.getPaddingBottom();
+        contentBottom = Math.min(contentBottom, h - navigationOverlap(h));
+        if (contentBottom - contentTop < dp(40f)) {
+            contentTop = mBar.getPaddingTop();
+            contentBottom = h - mBar.getPaddingBottom();
+        }
+        float height = Math.min(dp(HEIGHT_DP), Math.max(dp(44f), contentBottom - contentTop));
+        float cy = (contentTop + contentBottom) / 2f;
+        if (mItems != null && tabContentSpan(mItems, mSpan)) {
+            cy = Math.max(contentTop + height / 2f,
+                    Math.min(contentBottom - height / 2f, mSpan.centerY()));
+        }
+        float side = dp(mSideMarginDp);
+        mCapsule.set(side, cy - height / 2f, w - side, cy + height / 2f);
+
+        mDark = isDark();
+        int key = ((int) mCapsule.left * 31 + (int) mCapsule.top * 17
+                + (int) mCapsule.right * 7 + (int) mCapsule.bottom) * 2 + (mDark ? 1 : 0);
+        if (key != mLastGlassKey) {
+            mLastGlassKey = key;
+            mGlass.setShape(mCapsule.left, mCapsule.top, mCapsule.right, mCapsule.bottom,
+                            height / 2f)
+                    .setLens(mStyle.lensDepth(mDensity), mStyle.lensDepth(mDensity), 0f)
+                    .setLook(mStyle.blurRadius(mDensity), 1.2f, mStyle.rim(mDark),
+                            mStyle.wash(mDark))
+                    .applyTo(mBar);
+        }
+
+        // Clamp horizontal inset so dense 5-6 tab bars (Facebook etc.) never crush their icons.
+        int desiredInset = Math.round(dp(mSideMarginDp + INNER_PADDING_DP));
+        if (tabCount >= 2) {
+            int maxSafeInset = Math.max(0, Math.round((w - tabCount * dp(MIN_TAB_WIDTH_DP)) / 2f));
+            desiredInset = Math.min(desiredInset, maxSafeInset);
+        }
+        if (mItems == mBar) {
+            if (mBar.getPaddingStart() < desiredInset) mAddedPadding = 0;
+            setAddedPadding(desiredInset);
+        } else {
+            insetItems(desiredInset);
+        }
+
+        rebuildSortedTabs();
         collectTabParts();
-        collectBackdrops();
-        stripBackdrops();
+        hideHairlineDividers();
         updateSelection(mSelected >= 0);
         recolorTabs();
-    }
-
-    private void applyGeometry() {
-        int w = mBar.getWidth();
-        int h = mBar.getHeight();
-        if (w == 0 || h == 0 || mFloatCapsule.isEmpty()) return;
-        float n = normal();
-        mCapsule.set(lerp(mFloatCapsule.left, 0f, n), lerp(mFloatCapsule.top, 0f, n),
-                lerp(mFloatCapsule.right, w, n), lerp(mFloatCapsule.bottom, h, n));
-        mDark = isDark();
-
-        if (n >= 0.999f) {
-            if (mGlassOn) {
-                LiquidGlass.removeFrom(mBar);
-                mGlassOn = false;
-            }
-        } else {
-            int key = ((int) mCapsule.left * 31 + (int) mCapsule.top * 17
-                    + (int) mCapsule.right * 7 + (int) mCapsule.bottom) * 2 + (mDark ? 1 : 0);
-            if (!mGlassOn || key != mLastGlassKey) {
-                mLastGlassKey = key;
-                mGlassOn = true;
-                mGlass.setShape(mCapsule.left, mCapsule.top, mCapsule.right, mCapsule.bottom,
-                                mFloatCapsule.height() / 2f * (1f - n))
-                        .setLens(dp(LENS_DP), dp(LENS_DP) * (1f - n), 0f)
-                        .setLook(dp(BLUR_DP), 1.5f, mDark ? 0.35f : 0.5f,
-                                mDark ? LiquidGlass.TINT_DARK : LiquidGlass.TINT_LIGHT)
-                        .applyTo(mBar);
-            }
-        }
-        setItemsInset(Math.round((dp(SIDE_MARGIN_DP) + dp(INNER_PADDING_DP)) * (1f - n)));
         mPill.invalidateSelf();
-    }
-
-    private void onNormalChanged() {
-        applyGeometry();
-        stripBackdrops();
         mLens.invalidateSelf();
-        if (mListener != null) mListener.onNormal(normal());
     }
 
-    private void setNative(boolean on) {
-        if (on == mWantNative) return;
-        mWantNative = on;
-        mNormalSpring.animateToFinalPosition(on ? 1f : 0f);
+    /** How far the bar reaches into the navigation bar or gesture area at the bottom. */
+    private int navigationOverlap(int height) {
+        WindowInsets insets = mBar.getRootWindowInsets();
+        View root = mBar.getRootView();
+        if (insets == null || root == null || root.getHeight() == 0) return 0;
+        int bottom = insets.getInsets(WindowInsets.Type.navigationBars()
+                | WindowInsets.Type.mandatorySystemGestures()).bottom;
+        if (bottom <= 0) return 0;
+        mBar.getLocationInWindow(mWindowLocation);
+        int overlap = mWindowLocation[1] + height - (root.getHeight() - bottom);
+        return Math.max(0, Math.min(overlap, height));
     }
 
-    private boolean selectedTabIsNative() {
-        if (mSelected < 0) return false;
-        View tab = tabAt(mSelected);
-        return tab != null && labelMatches(tab, 3);
+    /** Vertical span of visible icons and labels in the tabs, in bar coordinates. */
+    private boolean tabContentSpan(ViewGroup items, RectF out) {
+        out.setEmpty();
+        mSpanFound = false;
+        for (int i = 0; i < items.getChildCount(); i++) {
+            View child = items.getChildAt(i);
+            if (child.getVisibility() == View.VISIBLE) addContent(child, out, 0);
+        }
+        return mSpanFound;
     }
 
-    private static boolean labelMatches(View v, int depth) {
-        if (matchesNative(v.getContentDescription())) return true;
-        if (v instanceof TextView text && matchesNative(text.getText())) return true;
-        if (depth > 0 && v instanceof ViewGroup g) {
-            for (int i = 0; i < g.getChildCount(); i++) {
-                if (labelMatches(g.getChildAt(i), depth - 1)) return true;
+    private void addContent(View v, RectF out, int depth) {
+        if (v.getVisibility() != View.VISIBLE || v.getWidth() == 0 || v.getHeight() == 0) return;
+        boolean leaf = v instanceof ImageView
+                || (v instanceof TextView t && t.getText() != null && t.length() > 0);
+        if (leaf) {
+            mTmp.set(0, 0, v.getWidth(), v.getHeight());
+            try {
+                mBar.offsetDescendantRectToMyCoords(v, mTmp);
+            } catch (IllegalArgumentException e) {
+                return;
             }
-        }
-        return false;
-    }
-
-    private static boolean matchesNative(CharSequence s) {
-        if (s == null || s.length() == 0) return false;
-        String lower = s.toString().toLowerCase(Locale.ROOT);
-        for (String key : NATIVE_TABS) {
-            if (lower.contains(key)) return true;
-        }
-        return false;
-    }
-
-    private void collectBackdrops() {
-        mBackdrops.clear();
-        int bw = mBar.getWidth();
-        int bh = mBar.getHeight();
-        View cur = mBar;
-        for (int level = 0; level < 3; level++) {
-            if (!(cur.getParent() instanceof ViewGroup)) break;
-            ViewGroup g = (ViewGroup) cur.getParent();
-            if (g.getWidth() < bw * 0.9f || g.getHeight() <= 0 || g.getHeight() > bh + dp(48f)) {
-                break;
+            if (!mSpanFound) {
+                mSpanFound = true;
+                out.set(mTmp);
+            } else {
+                out.union(mTmp.left, mTmp.top, mTmp.right, mTmp.bottom);
             }
-            mBackdrops.add(g);
-            cur = g;
-        }
-        collectBackdropChildren(mBar, bw, bh, 0);
-    }
-
-    private void collectBackdropChildren(ViewGroup group, int bw, int bh, int depth) {
-        if (depth > 3) return;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View c = group.getChildAt(i);
-            if (c.getWidth() < bw * 0.9f || c.getHeight() < bh * 0.5f) continue;
-            mBackdrops.add(c);
-            if (c instanceof ViewGroup g) collectBackdropChildren(g, bw, bh, depth + 1);
-        }
-    }
-
-    private void stripBackdrops() {
-        if (normal() > 0.001f) {
-            restoreBackdrops();
             return;
         }
-        for (int i = 0; i < mBackdrops.size(); i++) {
-            View v = mBackdrops.get(i);
-            Drawable bg = v.getBackground();
-            if (bg == null) continue;
-            if (!mStripped.containsKey(v)) mStripped.put(v, bg);
-            v.setBackground(null);
+        if (depth < 6 && v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) addContent(g.getChildAt(i), out, depth + 1);
         }
     }
 
-    private void restoreBackdrops() {
-        if (mStripped.isEmpty()) return;
-        for (java.util.Map.Entry<View, Drawable> e : mStripped.entrySet()) {
-            e.getKey().setBackground(e.getValue());
+    private static int countVisibleTabs(ViewGroup items) {
+        if (items == null) return 0;
+        int n = 0;
+        for (int i = 0; i < items.getChildCount(); i++) {
+            View c = items.getChildAt(i);
+            if (c.getVisibility() == View.VISIBLE && c.getWidth() > 0) n++;
         }
-        mStripped.clear();
+        return n;
+    }
+
+    /** Collects visible tabs sorted visually left-to-right so LTR and Arabic RTL both align exactly. */
+    private void rebuildSortedTabs() {
+        mSortedTabs.clear();
+        mTabRects.clear();
+        if (mItems == null) return;
+        List<View> raw = new ArrayList<>();
+        List<RectF> rects = new ArrayList<>();
+        for (int i = 0; i < mItems.getChildCount(); i++) {
+            View child = mItems.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) continue;
+            mTmp.set(0, 0, child.getWidth(), child.getHeight());
+            try {
+                mBar.offsetDescendantRectToMyCoords(child, mTmp);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            raw.add(child);
+            rects.add(new RectF(mTmp));
+        }
+        Integer[] order = new Integer[raw.size()];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, Comparator.comparingDouble(i -> rects.get(i).left));
+        for (int idx : order) {
+            mSortedTabs.add(raw.get(idx));
+            mTabRects.add(rects.get(idx));
+        }
     }
 
     private void collectTabParts() {
         mTabParts.clear();
-        if (mItems == null) return;
-        for (int i = 0; i < mItems.getChildCount(); i++) {
-            View child = mItems.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) continue;
+        for (int i = 0; i < mSortedTabs.size(); i++) {
+            View child = mSortedTabs.get(i);
             View[] parts = new View[6];
             parts[5] = child;
             collect(child, parts);
@@ -351,44 +429,32 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     }
 
     private void recolorTabs() {
-        float n = normal();
-        if (n >= 0.999f) {
-            if (!mRestored) {
-                restoreColors();
-                mRestored = true;
-            }
-            return;
-        }
-        mRestored = false;
-        int accent = isDark() ? ACCENT_DARK : ACCENT_LIGHT;
-        int label = isDark() ? LABEL_DARK : LABEL_LIGHT;
+        boolean dark = isDark();
+        int accent = mStyle.accent(dark);
+        int label = mStyle.label(dark);
         for (int i = 0; i < mTabParts.size(); i++) {
             View[] parts = mTabParts.get(i);
             int color = i == mSelected ? accent : label;
             if (parts[0] != null && parts[0].getBackground() != null) parts[0].setBackground(null);
             for (int j = 4; j < 6; j++) {
-                if (parts[j] != null
-                        && parts[j].getBackground() instanceof android.graphics.drawable.RippleDrawable) {
+                if (parts[j] != null && parts[j].getBackground() instanceof RippleDrawable) {
                     parts[j].setBackground(null);
                 }
             }
+            // Only tint icons that originally carried a tint list (preserves avatars & multi-color icons).
             if (parts[1] instanceof ImageView icon) {
                 if (!mOrigTint.containsKey(icon)) mOrigTint.put(icon, icon.getImageTintList());
-                ColorStateList orig = mOrigTint.get(icon);
-                int c = n > 0f && orig != null
-                        ? ColorUtils.blendARGB(color, orig.getDefaultColor(), n) : color;
-                ColorStateList tint = icon.getImageTintList();
-                if (tint == null || tint.getDefaultColor() != c || tint.isStateful()) {
-                    icon.setImageTintList(ColorStateList.valueOf(c));
+                if (mOrigTint.get(icon) != null) {
+                    ColorStateList tint = icon.getImageTintList();
+                    if (tint == null || tint.getDefaultColor() != color || tint.isStateful()) {
+                        icon.setImageTintList(ColorStateList.valueOf(color));
+                    }
                 }
             }
             for (int j = 2; j < 4; j++) {
                 if (parts[j] instanceof TextView text) {
                     if (!mOrigText.containsKey(text)) mOrigText.put(text, text.getTextColors());
-                    ColorStateList orig = mOrigText.get(text);
-                    int c = n > 0f && orig != null
-                            ? ColorUtils.blendARGB(color, orig.getDefaultColor(), n) : color;
-                    if (text.getCurrentTextColor() != c) text.setTextColor(c);
+                    if (text.getCurrentTextColor() != color) text.setTextColor(color);
                 }
             }
         }
@@ -409,28 +475,13 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         }
     }
 
-    private ViewGroup mInsetItems;
-    private int mItemsMarginStart;
-    private int mItemsMarginEnd;
-    private int mItemsInset;
-
-    private void setItemsInset(int inset) {
-        if (mItems == null) return;
-        if (mItems == mBar) {
-            if (mBar.getPaddingStart() < inset) mAddedPadding = 0;
-            setAddedPadding(inset);
-            return;
-        }
+    private void insetItems(int inset) {
+        if (mItems == null || mItems == mBar || mItems == mInsetItems) return;
         if (!(mItems.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
-        if (mInsetItems != mItems) {
-            restoreItemsInset();
-            mInsetItems = mItems;
-            mItemsMarginStart = lp.getMarginStart();
-            mItemsMarginEnd = lp.getMarginEnd();
-            mItemsInset = 0;
-        }
-        if (inset == mItemsInset) return;
-        mItemsInset = inset;
+        restoreItemsInset();
+        mInsetItems = mItems;
+        mItemsMarginStart = lp.getMarginStart();
+        mItemsMarginEnd = lp.getMarginEnd();
         lp.setMarginStart(mItemsMarginStart + inset);
         lp.setMarginEnd(mItemsMarginEnd + inset);
         mItems.setLayoutParams(lp);
@@ -444,21 +495,33 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
             mInsetItems.setLayoutParams(lp);
         }
         mInsetItems = null;
-        mItemsInset = 0;
     }
 
+    /** Detects a horizontal tab row in both LTR and Arabic RTL layouts. */
     private ViewGroup findItems(ViewGroup group) {
-        int visible = 0;
-        int lastRight = Integer.MIN_VALUE / 2;
-        boolean row = true;
+        List<Rect> rects = new ArrayList<>();
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) continue;
-            if (child.getLeft() < lastRight - 2) row = false;
-            lastRight = child.getRight();
-            visible++;
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0
+                    || child.getHeight() == 0) continue;
+            rects.add(new Rect(child.getLeft(), child.getTop(), child.getRight(), child.getBottom()));
         }
-        if (row && visible >= 2 && visible <= 6) return group;
+        if (rects.size() >= 2 && rects.size() <= 6) {
+            rects.sort(Comparator.comparingInt(r -> r.left));
+            boolean row = true;
+            int tol = Math.round(dp(4f));
+            for (int i = 1; i < rects.size(); i++) {
+                Rect prev = rects.get(i - 1);
+                Rect cur = rects.get(i);
+                int minH = Math.min(prev.height(), cur.height());
+                int overlapY = Math.min(prev.bottom, cur.bottom) - Math.max(prev.top, cur.top);
+                if (cur.left < prev.right - tol || overlapY < minH / 2) {
+                    row = false;
+                    break;
+                }
+            }
+            if (row) return group;
+        }
         for (int i = 0; i < group.getChildCount(); i++) {
             if (group.getChildAt(i) instanceof ViewGroup child) {
                 ViewGroup found = findItems(child);
@@ -489,16 +552,20 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
             mSelected = -1;
             return;
         }
-        int count = 0;
+        if (mSortedTabs.size() != countVisibleTabs(mItems)) {
+            rebuildSortedTabs();
+            collectTabParts();
+        }
+        int count = mSortedTabs.size();
         int selected = -1;
-        for (int i = 0; i < mItems.getChildCount(); i++) {
-            View child = mItems.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) continue;
-            if (selected < 0 && isSelected(child, 2)) selected = count;
-            count++;
+        for (int i = 0; i < count; i++) {
+            if (selected < 0 && isSelected(mSortedTabs.get(i), 2)) {
+                selected = i;
+                break;
+            }
         }
         mItemCount = count;
-        mMotion.setMax(count - 1);
+        mMotion.setMax(Math.max(count - 1, 0));
         if (selected < 0 || selected == mSelected) return;
         if (mSelected < 0 || !animate || Float.isNaN(mMotion.value())) {
             mMotion.snapTo(selected);
@@ -507,7 +574,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         }
         mSelected = selected;
         mPill.invalidateSelf();
-        setNative(selectedTabIsNative());
     }
 
     @Override
@@ -515,12 +581,16 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         if (mBar.getBackground() != mPill) {
             mOriginalBackground = mBar.getBackground();
             mBar.setBackground(mPill);
-            mGlassOn = false;
+            mLastGlassKey = 0;
             relayout();
         }
         if (mBar.getElevation() != 0f) mBar.setElevation(0f);
+        if (!mHiddenDividers.isEmpty()) {
+            for (View div : mHiddenDividers.keySet()) {
+                if (div.getAlpha() != 0f) div.setAlpha(0f);
+            }
+        }
         if (mItems != null && !mDragging) updateSelection(true);
-        stripBackdrops();
         recolorTabs();
         return true;
     }
@@ -529,7 +599,6 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
         float x = ev.getX();
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                if (normal() > 0.01f) return;
                 if (!mCapsule.contains(x, ev.getY()) || mSelected < 0 || mItemCount < 2) return;
                 mDragging = true;
                 mMoved = false;
@@ -546,8 +615,9 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
                 mLastX = x;
                 if (Math.abs(x - mDownX) > mTouchSlop) mMoved = true;
                 if (dx != 0f && mMoved) {
-                    float rtl = mBar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1f : 1f;
-                    mMotion.updateValue(mMotion.target() + rtl * dx / tabWidth());
+                    float step = Math.max(tabWidth(), 1f);
+                    // mSortedTabs is already ordered left-to-right, so +dx always moves +index.
+                    mMotion.updateValue(mMotion.target() + dx / step);
                     mOffset.setValue(mOffset.getValue() + dx);
                     onMotion();
                 }
@@ -556,7 +626,7 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
             case MotionEvent.ACTION_CANCEL:
                 if (!mDragging) return;
                 mDragging = false;
-                int target = Math.round(mMotion.target());
+                int target = Math.max(0, Math.min(mItemCount - 1, Math.round(mMotion.target())));
                 boolean up = ev.getActionMasked() == MotionEvent.ACTION_UP;
                 if (up && mMoved && target != mSelected) {
                     View tab = tabAt(target);
@@ -573,67 +643,77 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     }
 
     private float tabWidth() {
-        return pillWidth();
-    }
-
-    private float pillWidth() {
         int count = Math.max(mItemCount, 1);
-        return (mCapsule.width() - 2f * inner()) / count;
+        return (mCapsule.width() - 2f * dp(INNER_PADDING_DP)) / count;
     }
 
     private float indexAt(float x) {
-        float index = (float) Math.floor((x - mCapsule.left - inner()) / tabWidth());
-        if (mBar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) index = mItemCount - 1 - index;
+        if (!mTabRects.isEmpty()) {
+            int best = 0;
+            float bestDist = Float.MAX_VALUE;
+            for (int i = 0; i < mTabRects.size(); i++) {
+                RectF r = mTabRects.get(i);
+                if (x >= r.left && x <= r.right) return i;
+                float d = Math.abs(x - r.centerX());
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = i;
+                }
+            }
+            return best;
+        }
+        float inner = dp(INNER_PADDING_DP);
+        float index = (float) Math.floor((x - mCapsule.left - inner) / Math.max(tabWidth(), 1f));
         return Math.max(0, Math.min(mItemCount - 1, index));
     }
 
     private View tabAt(int index) {
-        if (mItems == null) return null;
-        int seen = 0;
-        for (int i = 0; i < mItems.getChildCount(); i++) {
-            View child = mItems.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) continue;
-            if (seen++ == index) return child;
-        }
-        return null;
-    }
-
-    private float pillCenterX() {
-        float v = mMotion.value();
-        if (mBar.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) v = mItemCount - 1 - v;
-        return mCapsule.left + inner() + (v + 0.5f) * tabWidth();
+        if (index < 0 || index >= mSortedTabs.size()) return null;
+        return mSortedTabs.get(index);
     }
 
     private void onMotion() {
-        float press = mMotion.press();
-        float w = Math.max(mBar.getWidth(), 1);
-        float barScale = 1f + dp(16f) / w * press;
-        mBar.setScaleX(barScale);
-        mBar.setScaleY(barScale);
-        float fraction = Math.max(-1f, Math.min(1f, mOffset.getValue() / w));
-        float eased = 1f - (1f - Math.abs(fraction)) * (1f - Math.abs(fraction));
-        mBar.setTranslationX(dp(4f) * Math.signum(fraction) * eased);
+        // Capsule stays steady; only the frosted droplet navigator animates.
         mPill.invalidateSelf();
         mLens.invalidateSelf();
     }
 
     private boolean pillRect(RectF out) {
-        if (mSelected < 0 || Float.isNaN(mMotion.value()) || mCapsule.isEmpty()) return false;
-        if (normal() >= 0.999f) return false;
-        float v = mMotion.velocity() / 10f;
-        float w = pillWidth() * mMotion.scaleX()
-                / (1f - Math.max(-0.2f, Math.min(0.2f, v * 0.75f)));
-        float h = (mCapsule.height() - 2f * inner()) * mMotion.scaleY()
-                * (1f - Math.max(-0.2f, Math.min(0.2f, v * 0.25f)));
-        float cx = pillCenterX();
+        float v = mMotion.value();
+        if (mSelected < 0 || Float.isNaN(v) || mCapsule.isEmpty() || mItemCount == 0) return false;
+        float inner = dp(INNER_PADDING_DP);
+        float cx;
+        float baseW;
+        if (mTabRects.size() == mItemCount && mItemCount > 0) {
+            float clamped = Math.max(0f, Math.min(mItemCount - 1, v));
+            int i0 = (int) Math.floor(clamped);
+            int i1 = Math.min(mItemCount - 1, i0 + 1);
+            float t = clamped - i0;
+            RectF r0 = mTabRects.get(i0);
+            RectF r1 = mTabRects.get(i1);
+            cx = r0.centerX() + (r1.centerX() - r0.centerX()) * t;
+            baseW = r0.width() + (r1.width() - r0.width()) * t;
+        } else {
+            baseW = tabWidth();
+            cx = mCapsule.left + inner + (v + 0.5f) * baseW;
+        }
+        float speed = mMotion.velocity() / 10f;
+        float w = baseW * mMotion.scaleX() / (1f - Math.max(-0.2f, Math.min(0.2f, speed * 0.75f)));
+        float h = (mCapsule.height() - 2f * inner) * mMotion.scaleY()
+                * (1f - Math.max(-0.2f, Math.min(0.2f, speed * 0.25f)));
+        float minLeft = mCapsule.left + inner;
+        float maxRight = mCapsule.right - inner;
+        w = Math.min(w, Math.max(dp(24f), maxRight - minLeft));
+        float left = Math.max(minLeft, Math.min(maxRight - w, cx - w / 2f));
         float cy = mCapsule.centerY();
-        out.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        out.set(left, cy - h / 2f, left + w, cy + h / 2f);
         return true;
     }
 
     private void restyleMaterialItems() {
-        int accent = isDark() ? ACCENT_DARK : ACCENT_LIGHT;
-        int label = isDark() ? LABEL_DARK : LABEL_LIGHT;
+        boolean dark = isDark();
+        int accent = mStyle.accent(dark);
+        int label = mStyle.label(dark);
         ColorStateList colors = new ColorStateList(
                 new int[][] {{android.R.attr.state_checked}, {android.R.attr.state_selected}, {}},
                 new int[] {accent, accent, label});
@@ -644,15 +724,21 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     }
 
     private boolean isDark() {
-        if (mLabelLuminance < 0f) {
-            TextView label = findLabel(mBar);
-            if (label != null) {
-                mLabelLuminance = android.graphics.Color.luminance(label.getCurrentTextColor());
+        int night = mBar.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+        if (night == Configuration.UI_MODE_NIGHT_YES) return true;
+        if (night == Configuration.UI_MODE_NIGHT_NO) {
+            if (mOriginalBackground instanceof ColorDrawable cd
+                    && android.graphics.Color.alpha(cd.getColor()) > 200) {
+                return android.graphics.Color.luminance(cd.getColor()) < 0.4f;
             }
+            return false;
         }
-        if (mLabelLuminance >= 0f) return mLabelLuminance > 0.25f;
-        return (mBar.getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        TextView label = findLabel(mBar);
+        if (label != null) {
+            return android.graphics.Color.luminance(label.getCurrentTextColor()) > 0.25f;
+        }
+        return false;
     }
 
     private static TextView findLabel(View v) {
@@ -677,19 +763,20 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
     }
 
     private final class Pill extends Drawable {
-        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mShadow = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF mRect = new RectF();
         private android.graphics.Bitmap mShadowBitmap;
         private float mShadowW;
         private float mShadowH;
+        private boolean mShadowDark;
 
-        private void drawShadow(Canvas canvas, float alpha) {
-            RectF cap = mFloatCapsule;
+        private void drawShadow(Canvas canvas) {
             float pad = dp(10f) * 2f;
-            if (mShadowBitmap == null || mShadowW != cap.width() || mShadowH != cap.height()) {
-                mShadowW = cap.width();
-                mShadowH = cap.height();
+            if (mShadowBitmap == null || mShadowW != mCapsule.width()
+                    || mShadowH != mCapsule.height() || mShadowDark != mDark) {
+                mShadowW = mCapsule.width();
+                mShadowH = mCapsule.height();
+                mShadowDark = mDark;
                 int bw = Math.max(1, Math.round(mShadowW + 2 * pad));
                 int bh = Math.max(1, Math.round(mShadowH + 2 * pad));
                 mShadowBitmap = android.graphics.Bitmap.createBitmap(bw, bh,
@@ -701,44 +788,16 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
                 c.drawRoundRect(pad, pad, pad + mShadowW, pad + mShadowH, r, r, mShadow);
                 mShadow.setMaskFilter(null);
             }
-            int a = Math.round((mDark ? 0x33 : 0x1A) * alpha);
-            mShadow.setColor(a << 24);
-            canvas.drawBitmap(mShadowBitmap, cap.left - pad, cap.top - pad, mShadow);
+            mShadow.setColor(mDark ? 0x33000000 : 0x1A000000);
+            canvas.drawBitmap(mShadowBitmap, mCapsule.left - pad, mCapsule.top - pad, mShadow);
         }
 
         @Override
         public void draw(Canvas canvas) {
             if (mCapsule.isEmpty()) return;
-            float n = normal();
-            if (n > 0f && mOriginalBackground != null) {
-                int w = mBar.getWidth();
-                int h = mBar.getHeight();
-                mOriginalBackground.setBounds(0, 0, w, h);
-                if (n >= 0.999f) {
-                    mOriginalBackground.draw(canvas);
-                } else {
-                    int save = canvas.saveLayerAlpha(0f, 0f, w, h, Math.round(255 * n));
-                    mOriginalBackground.draw(canvas);
-                    canvas.restoreToCount(save);
-                }
-            }
-            if (n >= 0.999f) return;
-            drawShadow(canvas, 1f - n);
-
+            drawShadow(canvas);
             if (!pillRect(mRect)) return;
-            float press = mMotion.press();
-            float h = mRect.height();
-            int base = mDark ? 0xFFFFFF : 0x000000;
-            int alpha = Math.round(255 * 0.10f * (1f - press) * (1f - n));
-            if (alpha > 0) {
-                mPaint.setColor((alpha << 24) | base);
-                canvas.drawRoundRect(mRect, h / 2f, h / 2f, mPaint);
-            }
-            int shade = Math.round(255 * 0.03f * press * (1f - n));
-            if (shade > 0) {
-                mPaint.setColor(shade << 24);
-                canvas.drawRoundRect(mRect, h / 2f, h / 2f, mPaint);
-            }
+            mStyle.drawNavigator(canvas, mRect, mMotion.press(), mDark, mDensity);
         }
 
         @Override
@@ -761,6 +820,7 @@ final class LiquidTabBar implements ViewTreeObserver.OnPreDrawListener,
 
         @Override
         public void draw(Canvas canvas) {
+            if (!mCapsule.isEmpty()) mStyle.drawRim(canvas, mCapsule, mDark, mDensity);
             float press = mMotion.press();
             if (press < 0.01f || !canvas.isHardwareAccelerated() || !pillRect(mRect)) return;
             int w = Math.max(1, Math.round(mRect.width()));

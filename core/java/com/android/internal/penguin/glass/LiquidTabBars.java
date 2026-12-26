@@ -17,23 +17,29 @@ import android.view.ViewParent;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.WeakHashMap;
 
 /**
+ * PenguinOS Liquid Glass bottom tab bars.
+ *
  * @hide
  */
 public final class LiquidTabBars {
     private static final String TAG = "LiquidTabBars";
 
     public static final String SETTING_ENABLED = "penguin_glass_tab_bars";
+    public static final String SETTING_EXCLUDED = "penguin_glass_tab_bars_excluded";
+    /** Apps whose content stays above the bar; every other app's runs under it. */
+    public static final String SETTING_INLINE = "penguin_glass_tab_bars_inline";
 
-    private static final String[] DISABLED_PACKAGES = {
-            "com.google.android.apps.photos",
-            "com.google.android.GoogleCamera",
-    };
+    /** Used only while SETTING_EXCLUDED has never been set by the user. */
+    public static final String DEFAULT_EXCLUDED =
+            "com.google.android.apps.photos,com.google.android.GoogleCamera";
 
     private static final String[] BAR_CLASSES = {
             "BottomNavigationView", "NavigationBarView", "PivotBar", "BottomNavigation",
@@ -45,22 +51,24 @@ public final class LiquidTabBars {
     private static final long SCAN_INTERVAL_MS = 500;
     private static final long EAGER_MS = 3000;
 
+    private final boolean mFloat;
     private final float mDensity;
     private final List<LiquidTabBar> mBars = new ArrayList<>();
-    private Floater mFloater;
     private ComposeTabBar mComposeBar;
     private long mNextComposeScan;
     private int mComposeMisses;
     private final WeakHashMap<View, Boolean> mPadded = new WeakHashMap<>();
+    private final HashMap<View, Float> mHiddenDividers = new HashMap<>();
     private long mLastScan;
     private boolean mScanPending;
+    private final long mCreated;
+    private final int[] mLocation = new int[2];
 
-    private LiquidTabBars(Context context) {
+    private LiquidTabBars(Context context, boolean floatOverContent) {
+        mFloat = floatOverContent;
         mDensity = context.getResources().getDisplayMetrics().density;
         mCreated = SystemClock.uptimeMillis();
     }
-
-    private final long mCreated;
 
     public static LiquidTabBars create(Context context) {
         if (Process.myUid() < Process.FIRST_APPLICATION_UID) return null;
@@ -68,11 +76,23 @@ public final class LiquidTabBars {
             if (Settings.Secure.getInt(context.getContentResolver(), SETTING_ENABLED, 0) == 0) {
                 return null;
             }
-            if (Arrays.asList(DISABLED_PACKAGES).contains(context.getPackageName())) return null;
-            return new LiquidTabBars(context);
+            String pkg = context.getPackageName();
+            if (isExcluded(context, pkg)) return null;
+            return new LiquidTabBars(context, !listed(context, SETTING_INLINE, pkg));
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    private static boolean isExcluded(Context context, String pkg) {
+        String raw = Settings.Secure.getString(context.getContentResolver(), SETTING_EXCLUDED);
+        String list = raw == null ? DEFAULT_EXCLUDED : raw;
+        return !list.isEmpty() && Arrays.asList(list.split(",")).contains(pkg);
+    }
+
+    private static boolean listed(Context context, String key, String pkg) {
+        String list = Settings.Secure.getString(context.getContentResolver(), key);
+        return list != null && !list.isEmpty() && Arrays.asList(list.split(",")).contains(pkg);
     }
 
     public void onLayout(View root) {
@@ -86,7 +106,7 @@ public final class LiquidTabBars {
                 mBars.remove(i);
             }
         }
-        if (mBars.isEmpty()) mFloater = null;
+        if (mBars.isEmpty()) restoreDividers();
         if (mComposeBar != null) {
             if (mComposeBar.mView.isAttachedToWindow() && mComposeBar.update()) {
                 attached = true;
@@ -120,12 +140,10 @@ public final class LiquidTabBars {
                     mComposeBar.setPoll(() -> {
                         if (root.isAttachedToWindow()) onLayout(root);
                     });
-                }
-                if (mComposeBar == null) {
-                    mNextComposeScan = now + (SCAN_INTERVAL_MS << mComposeMisses);
-                    mComposeMisses = Math.min(mComposeMisses + 1, 2);
-                } else {
                     mComposeMisses = 0;
+                } else {
+                    mComposeMisses = Math.min(mComposeMisses + 1, 4);
+                    mNextComposeScan = now + (SCAN_INTERVAL_MS << mComposeMisses);
                 }
             }
             if (mComposeBar == null && !mScanPending) {
@@ -138,15 +156,12 @@ public final class LiquidTabBars {
             return;
         }
         try {
-            mBars.add(new LiquidTabBar(found, this::onNormal));
-            mFloater = floatOverContent(found);
+            mBars.add(new LiquidTabBar(found));
+            hideSiblingDividers(found);
+            if (mFloat) floatOverContent(found);
         } catch (RuntimeException e) {
             Log.w(TAG, "Could not restyle " + found.getClass().getName(), e);
         }
-    }
-
-    private void onNormal(float normal) {
-        if (mFloater != null) mFloater.setNormal(normal);
     }
 
     public boolean onTouch(MotionEvent ev) {
@@ -169,23 +184,19 @@ public final class LiquidTabBars {
         return false;
     }
 
-    private final int[] mLocation = new int[2];
-
     private void findCompose(ViewGroup group, int rootHeight) {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (child.getVisibility() != View.VISIBLE || child.getWidth() == 0) continue;
             child.getLocationInWindow(mLocation);
-            if (mLocation[1] + child.getHeight() < rootHeight - 4) continue;
+            if (mLocation[1] + child.getHeight() < rootHeight - Math.round(6 * mDensity)) continue;
             if (child.getAccessibilityNodeProvider() != null) {
                 try {
-                    mComposeBar = ComposeTabBar.find(child);
+                    mComposeBar = ComposeTabBar.find(child, mFloat);
                 } catch (RuntimeException e) {
                     Log.w(TAG, "Could not look for a Compose tab bar", e);
                 }
-                if (mComposeBar != null) {
-                    return;
-                }
+                if (mComposeBar != null) return;
             }
             if (child instanceof ViewGroup g) {
                 findCompose(g, rootHeight);
@@ -212,7 +223,7 @@ public final class LiquidTabBars {
         }
         int[] loc = new int[2];
         v.getLocationInWindow(loc);
-        if (loc[1] + h < rootHeight - 4) return false;
+        if (loc[1] + h < rootHeight - Math.round(6 * mDensity)) return false;
         return matches(v.getClass(), BAR_CLASSES);
     }
 
@@ -226,138 +237,142 @@ public final class LiquidTabBars {
         return false;
     }
 
-    private interface Step {
-        void apply(float normal);
+    private boolean isHairlineDivider(View v, int refWidth) {
+        if (v.getVisibility() != View.VISIBLE) return false;
+        int h = v.getHeight();
+        return h > 0 && h <= Math.ceil(3f * mDensity) && v.getWidth() >= refWidth * 0.85f;
     }
 
-    private static final class Floater {
-        private final ArrayList<Step> mSteps = new ArrayList<>();
-
-        void add(Step step) {
-            mSteps.add(step);
-        }
-
-        void setNormal(float normal) {
-            for (int i = 0; i < mSteps.size(); i++) mSteps.get(i).apply(normal);
+    /** Hides 1px-3dp horizontal divider lines sitting flush above the bar or its wrapper. */
+    private void hideSiblingDividers(ViewGroup bar) {
+        int bw = bar.getWidth();
+        int maxGap = Math.round(4f * mDensity);
+        View cur = bar;
+        for (int level = 0; level < 3; level++) {
+            if (!(cur.getParent() instanceof ViewGroup parent)) break;
+            int curTop = cur.getTop();
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View sibling = parent.getChildAt(i);
+                if (sibling == cur) continue;
+                if (isHairlineDivider(sibling, bw)
+                        && Math.abs(sibling.getBottom() - curTop) <= maxGap) {
+                    if (!mHiddenDividers.containsKey(sibling)) {
+                        mHiddenDividers.put(sibling, sibling.getAlpha());
+                    }
+                    sibling.setAlpha(0f);
+                }
+            }
+            if (parent.getHeight() > bar.getHeight() + Math.round(28f * mDensity)) break;
+            cur = parent;
         }
     }
 
-    private Floater floatOverContent(ViewGroup bar) {
+    private void restoreDividers() {
+        if (mHiddenDividers.isEmpty()) return;
+        for (HashMap.Entry<View, Float> e : mHiddenDividers.entrySet()) {
+            e.getKey().setAlpha(e.getValue());
+        }
+        mHiddenDividers.clear();
+    }
+
+    private void floatOverContent(ViewGroup bar) {
         ViewParent p = bar.getParent();
-        if (!(p instanceof ViewGroup parent)) return null;
+        if (!(p instanceof ViewGroup parent)) return;
         int barHeight = bar.getHeight();
-        Floater floater = new Floater();
+        int bw = bar.getWidth();
+        int maxGap = Math.round(4f * mDensity);
         View content = null;
         if (parent instanceof LinearLayout ll && ll.getOrientation() == LinearLayout.VERTICAL) {
             int index = parent.indexOfChild(bar);
-            if (index > 0 && bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp) {
-                floater.add(margin(bar, lp.topMargin, barHeight, true));
-                content = parent.getChildAt(index - 1);
+            int contentIndex = index - 1;
+            int dividerHeight = 0;
+            while (contentIndex >= 0 && isHairlineDivider(parent.getChildAt(contentIndex), bw)) {
+                View div = parent.getChildAt(contentIndex);
+                if (!mHiddenDividers.containsKey(div)) mHiddenDividers.put(div, div.getAlpha());
+                div.setAlpha(0f);
+                dividerHeight += div.getHeight();
+                contentIndex--;
+            }
+            if (contentIndex >= 0 && bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp) {
+                lp.topMargin -= (barHeight + dividerHeight);
+                bar.setLayoutParams(lp);
+                content = parent.getChildAt(contentIndex);
             }
         } else {
+            int edgeTop = bar.getTop();
+            View divider = null;
             for (int i = 0; i < parent.getChildCount(); i++) {
                 View child = parent.getChildAt(i);
-                if (child == bar || Math.abs(child.getBottom() - bar.getTop()) > 2) continue;
-                Step step = extendToBottom(child, bar, barHeight);
-                if (step != null) {
-                    floater.add(step);
+                if (child == bar) continue;
+                if (isHairlineDivider(child, bw) && Math.abs(child.getBottom() - edgeTop) <= maxGap) {
+                    divider = child;
+                    edgeTop = child.getTop();
+                    break;
+                }
+            }
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View child = parent.getChildAt(i);
+                if (child == bar || child == divider) continue;
+                if (Math.abs(child.getBottom() - edgeTop) > maxGap) continue;
+                int targetId = divider != null && divider.getId() != View.NO_ID
+                        ? divider.getId() : bar.getId();
+                if (extendToBottom(child, bar, targetId, barHeight)) {
                     content = child;
                     break;
                 }
             }
         }
-        if (content != null) padScrollers(content, floater, barHeight);
-        floater.setNormal(0f);
-        return floater;
+        if (content != null) padScrollers(content, barHeight);
     }
 
-    private static Step margin(View view, int base, int barHeight, boolean top) {
-        return n -> {
-            if (!(view.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
-            int v = base - Math.round(barHeight * (1f - n));
-            if ((top ? lp.topMargin : lp.bottomMargin) == v) return;
-            if (top) lp.topMargin = v;
-            else lp.bottomMargin = v;
-            view.setLayoutParams(lp);
-        };
-    }
-
-    private static Step extendToBottom(View child, View bar, int barHeight) {
+    private static boolean extendToBottom(View child, View bar, int targetId, int barHeight) {
         ViewGroup.LayoutParams lp = child.getLayoutParams();
-        int barId = bar.getId();
-        if (lp instanceof RelativeLayout.LayoutParams rl
-                && rl.getRule(RelativeLayout.ABOVE) == barId) {
-            return relative(child, barId);
-        }
-        if (hasConstraint(lp, barId)) {
-            return constraint(child, barId);
-        }
-        if (lp instanceof ViewGroup.MarginLayoutParams m && m.bottomMargin >= barHeight - 2) {
-            return margin(child, m.bottomMargin, barHeight, false);
-        }
-        return null;
-    }
-
-    private static Step relative(View child, int barId) {
-        boolean[] floating = {false};
-        return n -> {
-            boolean f = n < 0.5f;
-            if (f == floating[0]) return;
-            if (!(child.getLayoutParams() instanceof RelativeLayout.LayoutParams rl)) return;
-            floating[0] = f;
-            if (f) {
+        if (lp instanceof RelativeLayout.LayoutParams rl) {
+            int above = rl.getRule(RelativeLayout.ABOVE);
+            if (above == bar.getId() || (targetId != View.NO_ID && above == targetId)) {
                 rl.removeRule(RelativeLayout.ABOVE);
                 rl.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            } else {
-                rl.removeRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-                rl.addRule(RelativeLayout.ABOVE, barId);
+                child.setLayoutParams(rl);
+                return true;
             }
-            child.setLayoutParams(rl);
-        };
+        }
+        if (setConstraint(lp, bar.getId()) || (targetId != bar.getId() && setConstraint(lp, targetId))) {
+            child.setLayoutParams(lp);
+            return true;
+        }
+        if (lp instanceof ViewGroup.MarginLayoutParams m && m.bottomMargin >= barHeight - 2) {
+            m.bottomMargin -= barHeight;
+            child.setLayoutParams(m);
+            return true;
+        }
+        return false;
     }
 
-    private static boolean hasConstraint(ViewGroup.LayoutParams lp, int barId) {
-        if (barId == View.NO_ID) return false;
+    private static boolean setConstraint(ViewGroup.LayoutParams lp, int barId) {
         try {
-            return lp.getClass().getField("bottomToTop").getInt(lp) == barId;
+            Class<?> cls = lp.getClass();
+            Field toTop = cls.getField("bottomToTop");
+            if (barId == View.NO_ID || toTop.getInt(lp) != barId) return false;
+            toTop.setInt(lp, -1);
+            cls.getField("bottomToBottom").setInt(lp, 0);
+            return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
         }
     }
 
-    private static Step constraint(View child, int barId) {
-        boolean[] floating = {false};
-        return n -> {
-            boolean f = n < 0.5f;
-            if (f == floating[0]) return;
-            ViewGroup.LayoutParams lp = child.getLayoutParams();
-            try {
-                Class<?> cls = lp.getClass();
-                cls.getField("bottomToTop").setInt(lp, f ? -1 : barId);
-                cls.getField("bottomToBottom").setInt(lp, f ? 0 : -1);
-                floating[0] = f;
-                child.setLayoutParams(lp);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-            }
-        };
-    }
-
-    private void padScrollers(View view, Floater floater, int barHeight) {
-        if (!(view instanceof ViewGroup group)) return;
-        if (matches(view.getClass(), SCROLLER_CLASSES) && !mPadded.containsKey(view)) {
-            mPadded.put(view, true);
-            group.setClipToPadding(false);
-            int base = view.getPaddingBottom();
-            floater.add(n -> {
-                int v = base + Math.round(barHeight * (1f - n));
-                if (view.getPaddingBottom() == v) return;
+    private void padScrollers(View view, int barHeight) {
+        if (view instanceof ViewGroup group) {
+            if (matches(view.getClass(), SCROLLER_CLASSES) && !mPadded.containsKey(view)) {
+                mPadded.put(view, true);
+                group.setClipToPadding(false);
                 view.setPadding(view.getPaddingLeft(), view.getPaddingTop(),
-                        view.getPaddingRight(), v);
-            });
-            return;
-        }
-        for (int i = 0; i < group.getChildCount(); i++) {
-            padScrollers(group.getChildAt(i), floater, barHeight);
+                        view.getPaddingRight(), view.getPaddingBottom() + barHeight);
+                return;
+            }
+            for (int i = 0; i < group.getChildCount(); i++) {
+                padScrollers(group.getChildAt(i), barHeight);
+            }
         }
     }
 }
