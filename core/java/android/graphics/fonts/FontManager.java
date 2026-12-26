@@ -455,6 +455,23 @@ public class FontManager {
 
     @android.annotation.Hide
     @RequiresPermission(Manifest.permission.UPDATE_FONTS)
+    public @ResultCode int installCustomFontFamily(
+            @NonNull List<ParcelFileDescriptor> fontFds,
+            @NonNull int[] fontFdIndices,
+            @NonNull List<FontFamilyUpdateRequest.Font> fonts) {
+        Objects.requireNonNull(fontFds);
+        Objects.requireNonNull(fontFdIndices);
+        Objects.requireNonNull(fonts);
+        FontUpdateRequest familyRequest = new FontUpdateRequest("sans-serif", fonts);
+        try {
+            return mIFontManager.installCustomFontFamily(fontFds, fontFdIndices, familyRequest);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    @android.annotation.Hide
+    @RequiresPermission(Manifest.permission.UPDATE_FONTS)
     public @ResultCode int clearCustomFont() {
         try {
             return mIFontManager.clearCustomFont();

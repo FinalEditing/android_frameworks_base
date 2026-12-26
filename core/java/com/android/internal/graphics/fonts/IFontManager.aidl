@@ -37,6 +37,9 @@ interface IFontManager {
 
     int installCustomFont(in ParcelFileDescriptor fontFd);
 
+    int installCustomFontFamily(in List<ParcelFileDescriptor> fontFds,
+            in int[] fontFdIndices, in FontUpdateRequest familyRequest);
+
     int clearCustomFont();
 
     @nullable String getCustomFontName();

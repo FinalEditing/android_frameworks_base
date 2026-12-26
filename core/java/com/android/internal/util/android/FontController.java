@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.Set;
 
 public class FontController {
@@ -93,17 +94,18 @@ public class FontController {
             "com.google.android.gm"
     ));
 
-    private static final Map<String, Integer> WEIGHT_MAP = new ArrayMap<>();
+    private static final Map<String, Integer> WEIGHT_MAP = new LinkedHashMap<>();
     static {
-        WEIGHT_MAP.put("thin", 100);
+        // Compound weight names must precede their shorter substrings (e.g. semibold before bold).
         WEIGHT_MAP.put("extralight", 200);
+        WEIGHT_MAP.put("semibold", 600);
+        WEIGHT_MAP.put("extrabold", 800);
+        WEIGHT_MAP.put("thin", 100);
         WEIGHT_MAP.put("light", 300);
         WEIGHT_MAP.put("normal", 400);
         WEIGHT_MAP.put("regular", 400);
         WEIGHT_MAP.put("medium", 500);
-        WEIGHT_MAP.put("semibold", 600);
         WEIGHT_MAP.put("bold", 700);
-        WEIGHT_MAP.put("extrabold", 800);
         WEIGHT_MAP.put("black", 900);
 
         WEIGHT_MAP.put("variable-display-large-emphasized", 500);
@@ -200,7 +202,7 @@ public class FontController {
         // Don't remap variable-* families when the default Google Sans Flex
         // font stack is active; let them pass through so optical sizing and
         // ROND axis values in fonts_customization.xml render correctly.
-        if (fontToOverride.contains("variable") && isDefaultFont(currentFont)) {
+        if (fontToOverride.contains("variable") && isDefaultFont(currentFont) && !hasCustomFont()) {
             if (sDebug) logger("Default font active, passing through variable family: " + fontToOverride);
             return null;
         }
@@ -246,7 +248,7 @@ public class FontController {
 
         // Keep the requested weight as is; fontWeightAdjustment is applied by the caller.
         final int clampedWeight = Math.max(1, Math.min(1000, weight));
-        if (!italic) {
+        if (!italic && !hasCustomFont()) {
             Typeface named = TypefaceFactory.resolveNamedVariant(currentFont, clampedWeight, false);
             if (named != null) {
                 logger("Bundled font " + psName + " -> named variant, weight=" + clampedWeight);
@@ -306,10 +308,12 @@ public class FontController {
     private Typeface resolveDefaultTypeface() {
         // First try to resolve the currently active custom font directly
         String currentFont = getCurrentFont();
-        Typeface installed = Typeface.getSystemTypeface(currentFont);
-        if (installed != null) {
-            if (sDebug) logger("resolveDefaultTypeface: resolved current font '" + currentFont + "'");
-            return installed;
+        if (!hasCustomFont() || isOverridableFamily(currentFont)) {
+            Typeface installed = Typeface.getSystemTypeface(currentFont);
+            if (installed != null) {
+                if (sDebug) logger("resolveDefaultTypeface: resolved current font '" + currentFont + "'");
+                return installed;
+            }
         }
         // Family-list ids such as google-sans-flex are not always map keys.
         for (String family : DEFAULT_FONT_FALLBACKS) {
@@ -368,12 +372,14 @@ public class FontController {
             // (e.g. aclonica-semi-bold, nunito-medium) before falling back to
             // dynamic weight building on the base typeface. This gives correct
             // results for fonts that have proper weight files defined.
-            String currentFont = FontController.get().getCurrentFont();
-            Typeface named = resolveNamedVariant(currentFont, weight, isItalic);
-            if (named != null) {
-                if (sDebug) logger("TypefaceFactory.create: resolved named variant for '" +
-                       currentFont + "' weight=" + weight);
-                return named;
+            if (!hasCustomFont()) {
+                String currentFont = FontController.get().getCurrentFont();
+                Typeface named = resolveNamedVariant(currentFont, weight, isItalic);
+                if (named != null) {
+                    if (sDebug) logger("TypefaceFactory.create: resolved named variant for '" +
+                           currentFont + "' weight=" + weight);
+                    return named;
+                }
             }
 
             Typeface result = Typeface.create(base, style);
